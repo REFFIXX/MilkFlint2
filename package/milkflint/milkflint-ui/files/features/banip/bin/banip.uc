@@ -387,7 +387,7 @@ export function sync_custom(force) {
 	if (want != text && !write_atomic(CUSTOM, want, 0o644))
 		return 'error';
 	own.hash = (want == '') ? null : hash(want);
-	mkdir('/etc/milkflint', 0o755);
+	mkdir('/etc/milkflint', 0o700);
 	write_atomic(OWN_FEEDS, sprintf('%.J\n', own), 0o644);
 	return (want == '') ? 'builtin' : 'ours';
 };

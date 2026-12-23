@@ -198,14 +198,14 @@ return {
 				const path = req.args.path;
 				const c = cursor();
 				if (req.args.remove) {
-					if (!match(req.args.section, /^[A-Za-z0-9_]+$/))
+					if (type(req.args.section) != 'string' || !match(req.args.section, /^[A-Za-z0-9_]+$/))
 						return { ok: false };
 					c.delete('samba4', req.args.section);
 				} else {
-					if (!match(name, /^[A-Za-z0-9._-]{1,32}$/) || !safe_path(path))
+					if (type(name) != 'string' || !match(name, /^[A-Za-z0-9._-]{1,32}$/) || !safe_path(path))
 						return { ok: false };
 					let section = req.args.section;
-					if (!match(section, /^[A-Za-z0-9_]+$/))
+					if (type(section) != 'string' || !match(section, /^[A-Za-z0-9_]+$/))
 						section = c.add('samba4', 'sambashare');
 					if (!section || !match(section, /^[A-Za-z0-9_]+$/))
 						return { ok: false };

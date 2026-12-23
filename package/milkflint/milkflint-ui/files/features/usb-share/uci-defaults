@@ -17,6 +17,8 @@ if [ -z "$(uci -q get milkflint.defaults.usb_share_off)" ]; then
 		/etc/init.d/samba4 disable >/dev/null 2>&1 || true
 		/etc/init.d/nfsd stop >/dev/null 2>&1 || true
 		/etc/init.d/nfsd disable >/dev/null 2>&1 || true
+		/etc/init.d/minidlna stop >/dev/null 2>&1 || true
+		/etc/init.d/minidlna disable >/dev/null 2>&1 || true
 	fi
 	uci -q batch <<-UCI
 		set milkflint.defaults=defaults

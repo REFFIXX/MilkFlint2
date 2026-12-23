@@ -108,7 +108,7 @@ function rss_dev() {
 	if (lsdir('/sys/class/net/eth1') != null)
 		return 'eth1';
 	for (let dev in lsdir('/sys/class/net') ?? [])
-		if (match(realpath(`/sys/class/net/${dev}/device/driver`) ?? '', /mtk_soc_eth$/))
+		if (dev != 'eth0' && match(realpath(`/sys/class/net/${dev}/device/driver`) ?? '', /mtk_soc_eth$/))
 			return dev;
 	return 'eth1';
 }

@@ -297,8 +297,8 @@ to{opacity:1;transform:none}
 .fs-brand{display:flex;align-items:center;gap:var(--fs-space-2-5);color:var(--fs-text);font-weight:var(--fs-weight-bold)}
 .fs-logo{width:var(--fs-btn-size);height:var(--fs-btn-size);border-radius:var(--fs-radius);border:var(--fs-hairline);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
 .fs-logo svg{width:20px;height:20px}
-.fs-logo-ring{fill:#002b49}
-:root[data-darkmode="true"] .fs-logo-ring{fill:#e6f4fb}
+.fs-logo-ring{fill:#2d2a2e}
+:root[data-darkmode="true"] .fs-logo-ring{fill:#fcfcfa}
 .fs-wordmark{font-size:var(--fs-type-lg);font-weight:var(--fs-weight-bold);letter-spacing:-.01em}
 .fs-skip{position:fixed;top:8px;inset-inline-start:8px;z-index:var(--fs-z-dropdown);padding:var(--fs-space-2-5) var(--fs-space-4);border-radius:var(--fs-radius);background:var(--fs-accent);color:var(--fs-on-accent);font-weight:var(--fs-weight-bold);font-size:var(--fs-type);text-decoration:none;box-shadow:var(--fs-shadow-pop)}
 .fs-skip:not(:focus){clip-path:inset(50%);width:1px;height:1px;padding:0;overflow:hidden;white-space:nowrap}

@@ -59,7 +59,11 @@ function wan_port(c) {
 		board = {};
 	}
 	const dev = c.get('network', 'wan', 'device') ?? board?.network?.wan?.device;
-	return (type(dev) == 'string' && match(dev, /^[A-Za-z0-9_-]+/)) ? match(dev, /^[A-Za-z0-9_-]+/)[0] : null;
+	if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/))
+		return null;
+	if (dev == 'eth0' || index(dev, '.') >= 0)
+		return null;
+	return dev;
 }
 
 // an interface's IPv4 address and prefix, default gateway and DNS servers, as netifd has them now
@@ -176,7 +180,7 @@ return {
 					if (!(a.proto in [ 'dhcp', 'static' ]))
 						return { error: 'invalid proto' };
 					if (wan_port(c) == null)
-						return { error: 'no WAN port' };
+						return { error: 'no untagged non-conduit WAN port' };
 					request.proto = a.proto;
 					request.bridge_offload = a.bridge_offload == true;
 					if (a.proto == 'static') {

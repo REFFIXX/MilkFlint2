@@ -442,7 +442,7 @@ function read_phy_ports() {
 	const out = [];
 	const candidates = [];
 	for (let dev in sort(lsdir('/sys/class/net') ?? [])) {
-		if (match(dev, /^(wan|sfp[0-9]*|lan[0-9]+|eth[0-9]+)$/))
+		if (match(dev, /^(eth1|lan[1-5]|eth0)$/))
 			push(candidates, dev);
 	}
 	for (let dev in candidates) {

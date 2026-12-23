@@ -3,7 +3,7 @@
 Copy into the live feeds tree before building:
 
 ```sh
-mkdir -p feeds/packages/kernel/v4l2loopback/patches
-cp package/milkflint/patches/feeds-packages/v4l2loopback/*.patch \
-   feeds/packages/kernel/v4l2loopback/patches/
+mkdir -p feeds/packages/net/sqm-scripts/patches
+cp package/milkflint/patches/feeds-packages/sqm-scripts/*.patch \
+   feeds/packages/net/sqm-scripts/patches/
 ```

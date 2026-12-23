@@ -115,6 +115,9 @@ FORBIDDEN_BE14000_PACKAGES = (
     "kmod-sfp",
     "kmod-hwmon-pwmfan",
     "kmod-input-touchscreen-hynitron-cst3530",
+    "mt7988-wo-firmware",
+    "ucode-mod-lvgl",
+    "kmod-dsa-yt922x",
 )
 
 FORBIDDEN_BE14000_STRINGS = (

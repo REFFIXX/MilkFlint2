@@ -13,6 +13,7 @@
 # banIP's custom feed file again from its (maybe newer) catalogue and the
 # page's own feeds, unless that file was edited by hand.
 [ -x /etc/init.d/banip ] || exit 0
+[ -f /etc/config/milkflint ] || touch /etc/config/milkflint
 
 if [ -z "$(uci -q get milkflint.banip)" ]; then
 	uci -q batch <<-UCI

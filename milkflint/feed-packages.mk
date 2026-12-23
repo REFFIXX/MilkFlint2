@@ -5,7 +5,7 @@
 #
 # Kernel modules named with +kmod- have to be selected in diffconfig too.
 # The public kmod feed is built for another kernel, so a missing module is
-# not something opkg can fetch later. Init scripts are classified in
+# not something apk can fetch later. Init scripts are classified in
 # milkflint/boot-policy.txt.
 
 define Package/luci

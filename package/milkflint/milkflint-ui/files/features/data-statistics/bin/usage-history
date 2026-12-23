@@ -79,7 +79,7 @@ function save(samples, persist) {
 	writefile(STATE + '.tmp', payload);
 	rename(STATE + '.tmp', STATE);
 	if (persist) {
-		mkdir('/etc/milkflint');
+		mkdir('/etc/milkflint', 0o700);
 		writefile(SAVED_STATE + '.tmp', payload);
 		rename(SAVED_STATE + '.tmp', SAVED_STATE);
 	}

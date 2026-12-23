@@ -13,7 +13,7 @@ define Package/milkflint-ui
   CATEGORY:=LuCI
   TITLE:=MilkFlint web interface (dashboard and main settings)
   DEPENDS:=+luci-base +luci-theme-footstrap +rpcd +rpcd-mod-ucode +rpcd-mod-iwinfo +uhttpd +uhttpd-mod-ubus +uhttpd-mod-ucode \
-	+ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-resolv +ucode-mod-nl80211 +ucode-mod-socket +ethtool \
+	+ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus +ucode-mod-rtnl +ucode-mod-uloop +ucode-mod-resolv +ucode-mod-nl80211 +ucode-mod-socket +ethtool \
 	+wpad-mbedtls +usteer +mesh11sd
   PKGARCH:=all
   # the account the dnsproxy for devices sent through a VPN runs as (feature
@@ -98,7 +98,7 @@ define Package/milkflint-ui/install
 	$(CP) ./htdocs/* $(1)/www/milkflint/
 	$(INSTALL_DATA) ./files/milkflint.html $(1)/www/milkflint.html
 	# Install the redirect under a unique path, then replace luci-base's owned
-	# handler in postinst to avoid an opkg file ownership collision.
+	# handler in postinst to avoid an apk file ownership collision.
 	$(INSTALL_DIR) $(1)/usr/share/milkflint
 	$(INSTALL_BIN) ./files/luci-redirect.cgi $(1)/usr/share/milkflint/luci-redirect.cgi
 	$(INSTALL_DATA) ./files/acl.json $(1)/usr/share/rpcd/acl.d/milkflint-ui.json

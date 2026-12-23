@@ -96,15 +96,18 @@ const INTERVAL = setting('interval', 10, 2, 300);
 const DIR = PERSIST ? DISK : RAM;
 const START_MS = time() * 1000;
 
-// the WAN port (`ports wan`; `eth1` on the Flint 2), whose
+// the WAN port (`network.wan.device`; `eth1` on the Flint 2), whose
 // link, queues and CAKE the debug counters follow, and Smart Queue's ifb for
 // its downloads (before the functions that use them: a name declared later
 // is a global to them, undeclared)
 function wan_port() {
-	const p = popen('/usr/libexec/milkflint/ports wan 2>/dev/null', 'r');
-	const dev = trim(p?.read('all') ?? '');
+	const p = popen('uci -q get network.wan.device 2>/dev/null', 'r');
+	let dev = trim(p?.read('all') ?? '');
 	p?.close();
-	return match(dev, /^[A-Za-z0-9_-]+$/) ? dev : 'eth1';
+	if (!match(dev, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/))
+		return 'eth1';
+	dev = split(dev, '.')[0];
+	return (dev == '' || dev == 'eth0' || !match(dev, /^[A-Za-z0-9][A-Za-z0-9_-]*$/)) ? 'eth1' : dev;
 }
 const WAN = wan_port();
 const IFB = 'ifb4' + WAN;

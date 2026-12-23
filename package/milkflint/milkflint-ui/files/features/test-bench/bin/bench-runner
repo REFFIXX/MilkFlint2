@@ -90,12 +90,15 @@ if (req.schedule?.dry != true) {
 	system(`${DNS} < /dev/null > /dev/null 2>&1 &`);
 }
 
-// the WAN port (`ports wan`), and Smart Queue's ifb for its downloads (as logs-keeper finds them)
+// the WAN port (`network.wan.device`; `eth1` on the Flint 2), and Smart Queue's ifb for its downloads (as logs-keeper finds them)
 function wan_port() {
-	const p = popen('/usr/libexec/milkflint/ports wan 2>/dev/null', 'r');
-	const dev = trim(p?.read('all') ?? '');
+	const p = popen('uci -q get network.wan.device 2>/dev/null', 'r');
+	let dev = trim(p?.read('all') ?? '');
 	p?.close();
-	return match(dev, /^[A-Za-z0-9_-]+$/) ? dev : 'eth1';
+	if (!match(dev, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/))
+		return 'eth1';
+	dev = split(dev, '.')[0];
+	return (dev == '' || dev == 'eth0' || !match(dev, /^[A-Za-z0-9][A-Za-z0-9_-]*$/)) ? 'eth1' : dev;
 }
 const WAN = wan_port();
 const IFB = 'ifb4' + WAN;

@@ -26,6 +26,7 @@ const PROTECTED = {
 	'mesh11sd': true,
 	'milkflint-bcrypt': true,
 	'milkflint-ui': true,
+	'mt7986-wo-firmware': true,
 	'netifd': true,
 	'openwrt-keyring': true,
 	'procd': true,

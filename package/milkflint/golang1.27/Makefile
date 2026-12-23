@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # MilkFlint: the packages feed's lang/golang/golang1.27 as its openwrt-25.12
-# branch has it (1.27.4; OpenWrt 25.12.6 pins 1.27.1): AdGuard Home 0.107.80
+# branch has it (1.27.4; OpenWrt 25.12.6 pins 1.27.1): adguardhome
 # needs Go 1.27.3 or later. It includes its own copy of golang-version.mk.
 
 include $(TOPDIR)/rules.mk

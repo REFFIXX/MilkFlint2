@@ -373,7 +373,7 @@ while (true) {
 	writefile(STATE + '.tmp', payload);
 	rename(STATE + '.tmp', STATE);
 	if (sample.t - saved_at >= SAVE_EVERY || sample.t < saved_at) {
-		mkdir('/etc/milkflint');
+		mkdir('/etc/milkflint', 0o700);
 		writefile(SAVED_STATE + '.tmp', payload);
 		rename(SAVED_STATE + '.tmp', SAVED_STATE);
 		saved_at = sample.t;

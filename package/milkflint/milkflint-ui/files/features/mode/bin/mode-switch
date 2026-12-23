@@ -66,7 +66,11 @@ function wan_port(c) {
 		board = {};
 	}
 	const dev = c.get('network', 'wan', 'device') ?? board?.network?.wan?.device;
-	return (type(dev) == 'string' && match(dev, /^[A-Za-z0-9_-]+/)) ? match(dev, /^[A-Za-z0-9_-]+/)[0] : null;
+	if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/))
+		return null;
+	if (dev == 'eth0' || index(dev, '.') >= 0)
+		return null;
+	return dev;
 }
 
 function device_section(c, name) {
@@ -146,7 +150,7 @@ function to_ap(req) {
 	const brsec = device_section(c, c.get('network', 'lan', 'device') ?? 'br-lan');
 	const fw = defaults_section(c);
 	if (port == null || brsec == null)
-		return 'no WAN port or LAN bridge';
+		return 'no untagged non-conduit WAN port or LAN bridge';
 
 	// what router mode has, for switching back
 	for (let s in [ 'lan', 'wan', 'wan6' ])
@@ -260,6 +264,8 @@ function to_router() {
 	const c = cursor();
 	const m = c.get_all(SAVED, 'mode');
 	const port = m?.port ?? wan_port(c);
+	if (port == null && (c.get_all(SAVED, 'network_wan') == null || c.get_all(SAVED, 'network_wan6') == null))
+		return 'no untagged non-conduit WAN port';
 	for (let s in [ 'lan', 'wan', 'wan6' ]) {
 		if (!put_back_section(c, `network_${s}`, 'network', s)) {
 			c.delete('network', s);

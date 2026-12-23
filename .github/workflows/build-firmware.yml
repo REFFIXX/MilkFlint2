@@ -56,13 +56,6 @@ jobs:
             python3 python3-setuptools rsync unzip zlib1g-dev file wget cpio \
             nodejs npm
 
-      - name: Cache ccache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ccache
-          key: ccache-firmware-${{ github.sha }}
-          restore-keys: ccache-firmware-
-
       - name: Upstream packages, drivers, and security advisories
         env:
           GH_TOKEN: ${{ github.token }}
@@ -153,6 +146,10 @@ jobs:
             echo "::error::distfeeds.list still lists Burrow on the OpenWrt download server"
             exit 1
           fi
+          if grep -vE '^[[:space:]]*#' "$distfeeds" | grep -q '/logviewer/packages.adb'; then
+            echo "::error::distfeeds.list still lists logviewer on the OpenWrt download server"
+            exit 1
+          fi
           if ! grep -q 'linux-vpn-gui@7.0.0' "${rootfs}/usr/share/ucode/burrow/provider/proton/api.uc"; then
             echo "::error::Proton client version in the image is not linux-vpn-gui@7.0.0"
             exit 1
@@ -194,6 +191,7 @@ jobs:
             usr/share/ucode/wifi/iface.uc \
             usr/share/ucode/wifi/netifd.uc \
             usr/share/ucode/wifi/supplicant.uc \
+            usr/share/ucode/wifi/txq.uc \
             usr/share/ucode/wifi/utils.uc \
             usr/share/ucode/wifi/validate.uc \
             usr/share/hostap/common.uc \
@@ -223,7 +221,7 @@ jobs:
           mkdir -p out
           # Images land flat under filogic/, not in a nested board dir
           shopt -s nullglob
-          bins=(bin/targets/mediatek/filogic/*glinet_gl-mt6000*.bin)
+          bins=(bin/targets/mediatek/filogic/*glinet_gl-mt6000-squashfs-*.bin)
           if [ ${#bins[@]} -eq 0 ]; then
             echo "::error::No glinet_gl-mt6000 images under bin/targets/mediatek/filogic/"
             ls -la bin/targets/mediatek/filogic/ || true
@@ -262,13 +260,15 @@ jobs:
       - name: Release metadata
         id: rel
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            ver="${GITHUB_REF_NAME#v}"
-          else
-            ver=$(sed -n 's/^CONFIG_VERSION_NUMBER="\([^"]*\)"/\1/p' milkflint/diffconfig)
+          ver=$(sed -n 's/^CONFIG_VERSION_NUMBER="\([^"]*\)"/\1/p' milkflint/diffconfig)
+          test -n "$ver"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            if [ "${GITHUB_REF_NAME#v}" != "${ver}" ]; then
+              echo "::error::Tag ${GITHUB_REF_NAME} does not match CONFIG_VERSION_NUMBER=${ver} in milkflint/diffconfig"
+              exit 1
+            fi
           fi
           notes="docs/RELEASE-${ver}.md"
-          test -n "$ver"
           test -f "$notes"
           echo "version=$ver" >> "$GITHUB_OUTPUT"
           echo "notes=$notes" >> "$GITHUB_OUTPUT"
