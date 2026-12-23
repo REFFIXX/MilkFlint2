@@ -1,4 +1,4 @@
-// VLAN networks & physical port / Wi-Fi binding model for MilkFlint4.
+// VLAN networks & physical port / Wi-Fi binding model for MilkFlint2.
 // Each custom VLAN uses a dedicated Linux bridge (br-vlan<vid>) with:
 //   - untagged access ports directly in `ports` (e.g. `lan4`)
 //   - optional 802.1Q tagged trunk ports as `<port>.<vid>` (e.g. `lan3.44`)

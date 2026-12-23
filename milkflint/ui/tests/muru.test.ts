@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  isMuruSupported,
   MURU_ALL_OFF,
   MURU_DEFAULTS,
   muruDriverOptions,
@@ -9,6 +10,7 @@ import {
   muruOf,
   muruWithMaster,
 } from '../src/features/wifi/muru.ts';
+import { isSprSupported } from '../src/features/wifi/spr.ts';
 
 test('muruOf: defaults have download on and upload off', () => {
   assert.deepEqual(
@@ -91,4 +93,33 @@ test('muruNow: leaves out what the band cannot use', () => {
   // Wi-Fi 5: no OFDMA and no uplink multi-user
   assert.equal(muruNow(all, { wifi6: false, muMimo: true }), 'In use now: download MU-MIMO.');
   assert.equal(muruNow(all, { wifi6: false, muMimo: false }), 'In use now: all off.');
+});
+
+test('isMuruSupported: false when debugfs node is absent or status is undefined', () => {
+  assert.equal(isMuruSupported(undefined), false);
+  assert.equal(
+    isMuruSupported({ running: true, supported: false, ofdma_dl: null, ofdma_ul: null, mimo_dl: null, mimo_ul: null }),
+    false,
+  );
+  assert.equal(
+    isMuruSupported({ running: false, supported: false, ofdma_dl: null, ofdma_ul: null, mimo_dl: null, mimo_ul: null }),
+    false,
+  );
+  assert.equal(
+    isMuruSupported({ running: true, supported: true, ofdma_dl: true, ofdma_ul: false, mimo_dl: true, mimo_ul: false }),
+    true,
+  );
+  assert.equal(
+    isMuruSupported({ running: false, supported: true, ofdma_dl: true, ofdma_ul: false, mimo_dl: true, mimo_ul: false }),
+    true,
+  );
+});
+
+test('isSprSupported: false when driver reports no spatial_reuse mode or status is undefined', () => {
+  assert.equal(isSprSupported(undefined), false);
+  assert.equal(isSprSupported({ running: true, mode: null, control: null, offset: null }), false);
+  assert.equal(isSprSupported({ running: false, mode: null, control: null, offset: null }), false);
+  assert.equal(isSprSupported({ running: true, mode: 'auto', control: null, offset: null }), true);
+  assert.equal(isSprSupported({ running: true, mode: 'fixed', control: 0, offset: 10 }), true);
+  assert.equal(isSprSupported({ running: true, mode: 'off', control: null, offset: null }), true);
 });

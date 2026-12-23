@@ -1,6 +1,6 @@
 // Opt-in native LuCI with auto-discovered third-party app launcher and
 // optional maintenance auto-off timer. Off by default: /cgi-bin/luci redirects
-// back to MilkFlint4.
+// back to MilkFlint2.
 import { AppWindowIcon, ClockIcon, ExternalLinkIcon } from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
@@ -160,7 +160,7 @@ export function LuciAccessPage(): ReactElement {
             <ClockIcon />
             <AlertTitle>LuCI access turned off automatically</AlertTitle>
             <AlertDescription>
-              Your maintenance timer ended, so <code className="font-mono">/cgi-bin/luci/</code> redirects back to MilkFlint4.
+              Your maintenance timer ended, so <code className="font-mono">/cgi-bin/luci/</code> redirects back to MilkFlint2.
             </AlertDescription>
           </Alert>
         )}
@@ -177,7 +177,7 @@ export function LuciAccessPage(): ReactElement {
                     id="luci-access"
                     label="LuCI access"
                     {...explain(
-                      'While this is off, /cgi-bin/luci/ comes back to MilkFlint4. Turn it on only for third-party LuCI apps such as Adblock Lean Plus, QoS-Ex and Darkmoon. The web server restarts. Keep core router and Wi-Fi settings in MilkFlint4 so the two interfaces do not overwrite each other.',
+                      'While this is off, /cgi-bin/luci/ comes back to MilkFlint2. Turn it on only for third-party LuCI apps such as Adblock Lean Plus, QoS-Ex and Darkmoon. The web server restarts. Keep core router and Wi-Fi settings in MilkFlint2 so the two interfaces do not overwrite each other.',
                       ['milkflint.luci.access', 'uhttpd.main.ucode_prefix'],
                       { recommended: 'Off unless running a third-party LuCI app' },
                     )}
@@ -292,7 +292,7 @@ export function LuciAccessPage(): ReactElement {
               <AlertTitle>Use LuCI for extra packages, not the core router</AlertTitle>
               <AlertDescription>
                 LuCI is for third-party apps such as Adblock Lean Plus, QoS-Ex and Darkmoon. Keep core router and Wi-Fi settings
-                in MilkFlint4 so the two interfaces do not overwrite each other.
+                in MilkFlint2 so the two interfaces do not overwrite each other.
               </AlertDescription>
             </Alert>
           </>

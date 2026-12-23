@@ -21,7 +21,7 @@ const network = z.object({
   /** dBm */
   signal: z.number().nullable(),
   seen_ms: z.number().optional(),
-  /** The newest standard it offers: be (Wi-Fi 7), ax, ac, n or legacy. */
+  /** The newest standard it offers: be, ax, ac, n or legacy. */
   standard: z.string(),
   security: z.object({
     /** The Privacy bit: with no WPA or RSN element, WEP. */

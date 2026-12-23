@@ -1,5 +1,5 @@
 // Shared Updates card: installed apk version from ubus, release-based copy,
-// no Check/Install against a missing MilkFlint4 feed (AGH + banIP pages).
+// no Check/Install against a missing MilkFlint2 feed (AGH + banIP pages).
 import 'virtual:milkflint-themes.css';
 import '@/styles.css';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -72,7 +72,7 @@ test('AdGuard Home Updates card shows installed version and no Check against a f
   );
   await expect.element(screen.getByRole('heading', { name: 'Package updates', exact: true })).toBeVisible();
   await expect.element(screen.getByText('v0.107.80')).toBeVisible();
-  await expect.element(screen.getByText(/MilkFlint4 release image/)).toBeVisible();
+  await expect.element(screen.getByText(/MilkFlint2 release image/)).toBeVisible();
   await expect.element(screen.getByRole('link', { name: /GitHub releases/ })).toBeVisible();
   expect(screen.container.querySelectorAll('button').length).toBeGreaterThan(0);
   for (const b of screen.container.querySelectorAll('button')) {
@@ -90,5 +90,5 @@ test('banIP Package updates card shows installed version and points at firmware 
   await expect.element(screen.getByRole('heading', { name: 'Package updates', exact: true })).toBeVisible();
   await expect.element(screen.getByText('v1.9.1 (build 2)')).toBeVisible();
   await expect.element(screen.getByRole('link', { name: /Upgrade firmware/ })).toBeVisible();
-  await expect.element(screen.getByText(/MilkFlint4 release image/)).toBeVisible();
+  await expect.element(screen.getByText(/MilkFlint2 release image/)).toBeVisible();
 });

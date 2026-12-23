@@ -101,7 +101,7 @@ export function shareOf(blocked: number, queries: number): string | undefined {
 }
 
 /**
- * Feed update/rollback choice (safe stub). Used when a MilkFlint4 package
+ * Feed update/rollback choice (safe stub). Used when a MilkFlint2 package
  * feed exists; the UI card stays release-based while PACKAGE_FEED_READY is false.
  */
 export interface UpdateChoice {

@@ -14,5 +14,5 @@ import { proof } from './proof.ts';
 
 export const themes: readonly Theme[] = [monokaiMilk, honeyMilk, plainMilk, proof, minimamilk];
 
-/** The theme a new router starts with (MilkFlint4: Monokai milk). */
+/** The theme a new router starts with (MilkFlint2: Monokai milk). */
 export const DEFAULT_THEME_ID = monokaiMilk.id;

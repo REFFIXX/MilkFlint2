@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import type { RegRule } from '@/lib/api/wireless';
 import { href } from '@/lib/router';
-import { blockOf, describeBlock, isPsc6g } from './channels';
+import { blockOf, describeBlock } from './channels';
 import { explain } from '@/components/explain';
 import {
   channelLimit,
@@ -63,7 +63,7 @@ export function RadioFields({
   // the 20 MHz channels the chosen channel and width take up (unknown on Auto)
   const width = form.modePrefix === 'NOHT' || form.width === '' ? 20 : Number(form.width);
   const block = form.channel === 'auto' ? undefined : blockOf(form.band, Number(form.channel), width);
-  // 5 and 6 GHz blocks are fixed; 2.4 GHz pairs with the channel 4 above (1–6) or below (7–13)
+  // 5 GHz blocks are fixed; 2.4 GHz pairs with the channel 4 above (1–6) or below (7–13)
   const fixedBlocks = form.band !== '2g';
   const widestOn = (channel: string, prefix: string): string =>
     widthsOn(channel, available.find((m) => m.prefix === prefix)?.widths ?? []).at(-1) ?? '';
@@ -114,7 +114,7 @@ export function RadioFields({
         ]
           .filter((s) => s !== '')
           .join(' ');
-  const beamformingShown = ['VHT', 'HE', 'EHT'].includes(form.modePrefix);
+  const beamformingShown = ['VHT', 'HE'].includes(form.modePrefix);
   const htmode = form.modePrefix === 'NOHT' ? 'NOHT' : `${form.modePrefix}${form.width}`;
 
   return (
@@ -197,15 +197,11 @@ export function RadioFields({
           id={id('channel')}
           label="Channel"
           {...explain(
-            form.band === '6g'
-              ? block === undefined
-                ? 'On Flint 4, prefer a Preferred Scanning Channel (PSC: 5, 21, 37, 53, … every 16 / 80 MHz) instead of Auto — ACS on dual MLD (5 + 6 GHz) can deadlock, and MilkFlint defaults to PSC 37. Phones mainly scan PSCs; non-PSC channels are harder to find.'
-                : `At ${String(width)} MHz this takes up channels ${describeBlock(form.band, block)}. Prefer a Preferred Scanning Channel (PSC: 5, 21, 37, 53, …) as primary so phones find the AP quickly; non-PSC primaries rely on out-of-band discovery. Channel ${form.channel} is the primary.`
-              : block === undefined
-                ? 'Auto picks the quietest one at start-up.'
-                : block.length === 1
-                  ? `One 20 MHz channel${dfs.size > 0 ? '; DFS marks the ones that need a radar check first' : ''}.`
-                  : `At ${String(width)} MHz this takes up channels ${describeBlock(form.band, block)}${fixedBlocks ? ', whichever of them you pick' : ''}. Channel ${form.channel} is the primary: the network announces itself there, and devices that can’t use the whole width use the part it’s in.`,
+            block === undefined
+              ? 'Auto picks the quietest one at start-up.'
+              : block.length === 1
+                ? `One 20 MHz channel${dfs.size > 0 ? '; DFS marks the ones that need a radar check first' : ''}.`
+                : `At ${String(width)} MHz this takes up channels ${describeBlock(form.band, block)}${fixedBlocks ? ', whichever of them you pick' : ''}. Channel ${form.channel} is the primary: the network announces itself there, and devices that can’t use the whole width use the part it’s in.`,
             [`${radio}.channel`],
           )}
         >
@@ -226,7 +222,6 @@ export function RadioFields({
               {channels.map((c) => (
                 <SelectItem key={c.mhz} value={String(c.channel)}>
                   {c.channel} ({(c.mhz / 1000).toFixed(3)} GHz)
-                  {form.band === '6g' && isPsc6g(c.channel) ? ' · PSC' : ''}
                   {dfs.has(c.mhz) ? ' · DFS, radar check' : ''}
                 </SelectItem>
               ))}
@@ -260,10 +255,10 @@ export function RadioFields({
           label="Transmit power"
           {...explain(
             limit === undefined
-              ? 'Maximum allowed lets the radio use the highest power permitted by your country code and hardware. You can also choose a specific value up to 30 dBm (1000 mW). The driver (cfg80211/regdb) and radio calibration still clamp actual output to legal and hardware limits. You are responsible for complying with local regulations; MilkFlint4 takes no responsibility for radio power settings.'
+              ? 'Maximum allowed lets the radio use the highest power permitted by your country code and hardware. You can also choose a specific value up to 30 dBm (1000 mW). The driver (cfg80211/regdb) and radio calibration still clamp actual output to legal and hardware limits. You are responsible for complying with local regulations; MilkFlint2 takes no responsibility for radio power settings.'
               : form.channel === 'auto'
-                ? `Country limit is up to ${String(limit)} dBm (${String(Math.round(10 ** (limit / 10)))} mW), depending on the channel Auto picks. You can request higher values up to 30 dBm (1000 mW), though cfg80211/regdb and hardware calibration may clamp actual output. You are responsible for local regulatory compliance; MilkFlint4 takes no responsibility for radio power settings.`
-                : `Country limit is ${String(limit)} dBm (${String(Math.round(10 ** (limit / 10)))} mW) on channel ${form.channel}. You can request higher values up to 30 dBm (1000 mW), though cfg80211/regdb and hardware calibration may clamp actual output. You are responsible for local regulatory compliance; MilkFlint4 takes no responsibility for radio power settings.`,
+                ? `Country limit is up to ${String(limit)} dBm (${String(Math.round(10 ** (limit / 10)))} mW), depending on the channel Auto picks. You can request higher values up to 30 dBm (1000 mW), though cfg80211/regdb and hardware calibration may clamp actual output. You are responsible for local regulatory compliance; MilkFlint2 takes no responsibility for radio power settings.`
+                : `Country limit is ${String(limit)} dBm (${String(Math.round(10 ** (limit / 10)))} mW) on channel ${form.channel}. You can request higher values up to 30 dBm (1000 mW), though cfg80211/regdb and hardware calibration may clamp actual output. You are responsible for local regulatory compliance; MilkFlint2 takes no responsibility for radio power settings.`,
             [`${radio}.txpower`],
             { recommended: 'Maximum allowed' },
           )}
@@ -298,7 +293,7 @@ export function RadioFields({
             {overLimit && (
               <p className="text-xs text-warning">
                 Above the {limit} dBm country limit. Actual output may still be clamped by the driver and hardware calibration.
-                You are responsible for complying with local regulations; MilkFlint4 assumes no liability for radio power
+                You are responsible for complying with local regulations; MilkFlint2 assumes no liability for radio power
                 settings.
               </p>
             )}
@@ -414,7 +409,7 @@ export function RadioFields({
               label="MU-MIMO"
               status={form.beamforming ? undefined : 'Needs beamforming.'}
               {...explain(
-                'Beamforming to several devices at once for better multi-client throughput. Recommended: On on this Flint 4 (MT7996). Turn Off if a particular client keeps dropping when the air is busy — some older cards mishandle MU-MIMO.',
+                'Beamforming to several devices at once for better multi-client throughput. Recommended: On on this Flint 2 (MT7915E). Turn Off if a particular client keeps dropping when the air is busy — some older cards mishandle MU-MIMO.',
                 [`${radio}.mu_beamformer`, `${radio}.he_mu_beamformer`, `${radio}.mu_beamformee`],
               )}
             >

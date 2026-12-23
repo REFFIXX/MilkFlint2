@@ -1,6 +1,6 @@
 // Flow offload, OpenWrt packet steering, CPU governor, TCP congestion control,
 // and conntrack limit with live kernel readback so enabled settings are verified.
-// Wireless Ethernet Dispatch is not offered: it is not a Flint 4 default.
+// Wireless Ethernet Dispatch is not offered: it is not a Flint 2 default.
 import { type ReactElement, useState } from 'react';
 import { z } from 'zod';
 import { ApplyStatus } from '@/components/apply-status';
@@ -143,7 +143,7 @@ export function TuningPage(): ReactElement {
     <>
       <PageHeader
         title="Performance tuning"
-        description="How the Flint 4 moves packets and tunes kernel defaults. Live readbacks confirm what is actually running right now."
+        description="How the Flint 2 moves packets and tunes kernel defaults. Live readbacks confirm what is actually running right now."
       />
       <div className="flex flex-col gap-4">
         <ApplyStatus state={toast} />

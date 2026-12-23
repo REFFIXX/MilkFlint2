@@ -22,8 +22,9 @@ import { airtimeBandsOf, airtimeOf, airtimeOption } from './airtime';
 import { HOLD_BACK_OPTIONS, holdBackOf } from './hold-back';
 import { type MloForm, mloOf } from './mlo';
 import { inBand, type RadioForm, type RadioOptions, radiosCountry, type WifiData } from './model';
-import { muruOf, muruOption } from './muru';
+import { isMuruSupported, muruOf, muruOption } from './muru';
 import { sprOf, sprOption } from './spatial-reuse';
+import { isSprSupported } from './spr';
 import { twtOf, twtOption } from './twt';
 
 /** If the radio can't list them: the likeliest ones. */
@@ -140,8 +141,10 @@ export async function loadWifi(part: WifiPart): Promise<WifiData> {
           dfs: [],
           cacMs: {},
           spr: undefined,
+          sprSupported: false,
           twtLimits: false,
           muru: undefined,
+          muruSupported: false,
         };
         return;
       }
@@ -162,8 +165,10 @@ export async function loadWifi(part: WifiPart): Promise<WifiData> {
         dfs,
         cacMs: Object.fromEntries((radar?.channels ?? []).flatMap((c) => (c.cac_ms === undefined ? [] : [[c.mhz, c.cac_ms]]))),
         spr,
+        sprSupported: isSprSupported(spr),
         twtLimits: twt?.supported === true,
         muru,
+        muruSupported: isMuruSupported(muru),
       };
     }),
   );

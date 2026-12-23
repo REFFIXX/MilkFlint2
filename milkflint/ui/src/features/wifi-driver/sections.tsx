@@ -23,6 +23,7 @@ import {
 import { type RadioForm, type RadioOptions, validateDriver } from '../wifi/model';
 import { type MuruFlag, muruEnabled, muruNow, muruOption, muruWithMaster } from '../wifi/muru';
 import { qosMapChoice, qosMapHint, qosMapValue } from '../wifi/qos-map';
+import { isSprSupported } from '../wifi/spr';
 import {
   SPR_MODE_LABELS,
   SPR_THRESHOLDS,
@@ -341,7 +342,7 @@ export function SharingSection({ forms, options, set }: SectionProps): ReactElem
           {(f) => {
             if (!wifi6(f)) return <NeedsWifi6 />;
             const now = options[f.radio]?.spr;
-            const modes = sprModes((now?.mode ?? null) !== null);
+            const modes = sprModes(options[f.radio]?.sprSupported ?? isSprSupported(now));
             const radio = `wireless.${f.radio}`;
             return (
               <>
@@ -450,6 +451,9 @@ export function MuruSection({ forms, options, set }: SectionProps): ReactElement
                   .
                 </NotHere>
               );
+            }
+            if (!(options[f.radio]?.muruSupported ?? false)) {
+              return <NotHere>This Wi-Fi driver does not expose live MU-MIMO &amp; OFDMA controls.</NotHere>;
             }
             const hasWifi6 = wifi6(f);
             const muMimo = f.beamforming && f.muMimo;

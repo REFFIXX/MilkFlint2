@@ -24,8 +24,8 @@ async function loadBands(): Promise<Band[]> {
     Object.entries(status)
       .filter(([, r]) => r.disabled !== true)
       .map(async ([radio, r]): Promise<Band> => {
-        // Pass the UCI radio name so multi-radio phys (like MT7996's phy0)
-        // resolve their own hostapd-phy0.<n>.conf instead of sharing phy0.
+        // Pass the UCI radio name so both separate phys (MT7915E phy0/phy1)
+        // and multi-radio phys resolve their own hostapd config cleanly.
         const device = r.iwinfo?.phy === undefined ? undefined : radio;
         return {
           radio,
@@ -37,7 +37,7 @@ async function loadBands(): Promise<Band[]> {
 }
 
 function bandLabel(band: string): string {
-  return band === '2g' ? '2.4 GHz' : band === '5g' ? '5 GHz' : band === '6g' ? '6 GHz' : band;
+  return band === '2g' ? '2.4 GHz' : band === '5g' ? '5 GHz' : band;
 }
 
 function Item({ on, children }: { on: boolean; children: string }): ReactElement {

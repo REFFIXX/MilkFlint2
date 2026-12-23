@@ -24,9 +24,8 @@ export interface Radio {
 }
 
 /**
- * Access-point ifnames to scan, one per band, in radio order. Deduped: MT7996
- * multi-radio still has a distinct ifname per band, but a mistaken phy-based
- * list used to repeat the same target and only scan 6 GHz.
+ * Access-point ifnames to scan, one per band, in radio order. Deduped so each
+ * band scans through its own running AP interface (`phy0`/`phy1` on MT7915E).
  */
 export function scanIfaces(radios: readonly Radio[]): string[] {
   const out: string[] = [];

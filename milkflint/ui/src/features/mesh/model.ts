@@ -129,7 +129,7 @@ export function toChanges(form: MeshForm, mesh: Section[], milkflint: Section[] 
  */
 export function firstBootScript(form: MeshForm): string {
   const lines = [
-    '# MilkFlint4 mesh — paste into Firmware Selector "Script to run on first boot"',
+    '# MilkFlint2 mesh — paste into Firmware Selector "Script to run on first boot"',
     '# OpenWrt 25.12+. Same auto_mesh_id / gate SSID / key on every node.',
     '# The daemon stays stopped until this node has a mesh interface or auto-config is enabled.',
     "# To let mesh11sd create the interface after WAN is unplugged: set auto_config='1' and enabled='1', then restart it.",

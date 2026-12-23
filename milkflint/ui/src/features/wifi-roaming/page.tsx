@@ -125,7 +125,7 @@ export function WifiRoamingPage(): ReactElement {
         <Alert variant="destructive" className="mb-4">
           <AlertTitle>OpenWrt 25.x required</AlertTitle>
           <AlertDescription>
-            Roaming packages target OpenWrt 25.x (or MilkFlint4 on main). This device reports{' '}
+            Roaming packages target OpenWrt 25.x (or MilkFlint2 on main). This device reports{' '}
             <code className="font-mono">{data.versionLabel}</code>.
           </AlertDescription>
         </Alert>

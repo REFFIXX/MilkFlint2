@@ -10,7 +10,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { MuruStatus } from '@/lib/api/wireless';
 import { airtimeBandDefaults } from '@/features/wifi/airtime';
 import type { RadioForm } from '@/features/wifi/model';
-import { MURU_DEFAULTS } from '@/features/wifi/muru';
+import { isMuruSupported, MURU_DEFAULTS } from '@/features/wifi/muru';
 import { twtOf } from '@/features/wifi/twt';
 import { MuruSection } from '@/features/wifi-driver/sections';
 
@@ -70,8 +70,10 @@ function Harness({ band = {}, now = DEFAULT_NOW }: { band?: Partial<RadioForm>; 
             dfs: [],
             cacMs: {},
             spr: undefined,
+            sprSupported: false,
             twtLimits: false,
             muru: now,
+            muruSupported: isMuruSupported(now),
           },
         }}
         set={() => (key, value) => {
@@ -179,5 +181,6 @@ test('nothing "in use" is shown while the radio is off or the driver has no such
     <Harness now={{ running: true, supported: false, ofdma_dl: null, ofdma_ul: null, mimo_dl: null, mimo_ul: null }} />,
   );
   await expect.element(unsupported.getByText(/In use now/)).not.toBeInTheDocument();
-  await expect.element(unsupported.getByRole('switch', { name: 'MU-MIMO & OFDMA' })).toBeVisible();
+  await expect.element(unsupported.getByText(/does not expose live MU-MIMO/)).toBeVisible();
+  await expect.element(unsupported.getByRole('switch', { name: 'MU-MIMO & OFDMA' })).not.toBeInTheDocument();
 });

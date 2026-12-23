@@ -1,13 +1,13 @@
 // apk package versions as OpenWrt writes them (e.g. 0.107.80-r1, 1.9.2-r1001):
 // upstream release, then MilkFlint/OpenWrt’s -rN build. Shared by AdGuard Home
 // and banIP Updates cards. Feed-based install/rollback stays in AdGuard Home’s
-// model for when MilkFlint4 publishes its own @milkflint index.
+// model for when MilkFlint2 publishes its own @milkflint index.
 
 /** Firmware image releases that currently carry package bumps. */
-export const FIRMWARE_RELEASES = 'https://github.com/REFFIXX/MilkFlint4/releases';
+export const FIRMWARE_RELEASES = 'https://github.com/REFFIXX/MilkFlint2/releases';
 
 /**
- * MilkFlint4 does not yet publish its own versioned apk feed. Flip when
+ * MilkFlint2 does not yet publish its own versioned apk feed. Flip when
  * packaging ships `packages/<arch>/milkflint/` for this tree and pins are ready.
  */
 export const PACKAGE_FEED_READY = false;

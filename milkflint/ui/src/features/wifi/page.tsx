@@ -1,8 +1,7 @@
 // Networks & radios: the country first (it decides what every band may do),
 // then one card per band with its network (on air now, name, password,
-// security, QR code) and its radio together, the Multi-Link (MLO) network
-// across several bands, and the radar log that explains a 5 GHz band
-// waiting to start. The driver's knobs (airtime, wake times,
+// security, QR code) and its radio together, and the radar log that explains
+// a 5 GHz band waiting to start. The driver's knobs (airtime, wake times,
 // spatial reuse…) are on the Wi-Fi driver page under Advanced, which each
 // band's card links to.
 import { WifiIcon, WifiOffIcon } from 'lucide-react';
@@ -21,8 +20,6 @@ import { BandCard } from './band-card';
 import { CountryCard } from './country';
 import { useWifiLive } from './live';
 import { loadWifi } from './load';
-import { MLO_MIN_LINKS, mloChanged, mloChanges, type MloForm, mloImpacts, mloRadiosNeeded, mloSaveErrors } from './mlo';
-import { MloCard } from './mlo-card';
 import {
   bandLabel,
   bandOrder,
@@ -44,8 +41,7 @@ const RADAR_CARD = 'wifi-radar';
 /**
  * Every band is off (a fresh install starts so): say how to turn Wi-Fi on.
  * The button turns every band on here. An open 2.4 or 5 GHz network becomes
- * WPA2/WPA3, and a 6 GHz network left as OWE becomes WPA3, so saving asks
- * for a password first.
+ * WPA2/WPA3, so saving asks for a password first.
  */
 function WifiOffNotice({ forms, onTurnOn }: { forms: readonly RadioForm[]; onTurnOn: () => void }): ReactElement {
   const turningOn = forms.every((f) => f.enabled);
@@ -81,12 +77,10 @@ export function WifiPage(): ReactElement {
   // nothing when the radios have different ones
   const [countryEdit, setCountryEdit] = useState<string>();
   const [countryConfirmed, setCountryConfirmed] = useState(false);
-  const [mloEdit, setMloEdit] = useState<MloForm>();
   const onApplied = useCallback(() => {
     setEdits({});
     setCountryEdit(undefined);
     setCountryConfirmed(false);
-    setMloEdit(undefined);
     reload();
   }, [reload]);
   const { state, apply } = useApply(onApplied);
@@ -95,34 +89,17 @@ export function WifiPage(): ReactElement {
   const forms = useMemo(() => saved.map((f) => edits[f.radio] ?? f), [saved, edits]);
   const country = countryEdit ?? (data === undefined ? '' : data.country === '' ? data.fill : data.country);
   const countryDirty = data !== undefined && country !== data.country;
-  const wifiAllOff = data !== undefined && data.forms.length > 0 && data.forms.every((f) => !f.enabled) && !data.mlo.enabled;
+  const wifiAllOff = data !== undefined && data.forms.length > 0 && data.forms.every((f) => !f.enabled);
   const countryChosen = data?.milkflint.find((s) => s['.name'] === 'wifi')?.['country_chosen'] === '1';
   const needsCountryPick = wifiAllOff && !countryChosen && countryEdit === undefined && !countryConfirmed;
   const rules = usePoll(() => (country === '' ? Promise.resolve(undefined) : getRegulatory(country)), 3_600_000, country).data
     ?.rules;
-  const savedMlo = data?.mlo;
-  const mlo = mloEdit ?? savedMlo;
-  const mloDirty = mlo !== undefined && savedMlo !== undefined && mloChanged(mlo, savedMlo);
-  // only once edited (M5): it never holds up saving the bands, nor shows errors nobody made
-  const mloErrors = useMemo(
-    () => (mlo === undefined || savedMlo === undefined ? {} : mloSaveErrors(mlo, savedMlo, forms)),
-    [mlo, savedMlo, forms],
-  );
-  const dirty = countryDirty || countryConfirmed || mloDirty || forms.some((f, i) => networkChanged(f, saved[i]));
-  const invalid = forms.some((f) => Object.keys(validateNetwork(f)).length > 0) || Object.keys(mloErrors).length > 0;
+  const dirty = countryDirty || countryConfirmed || forms.some((f, i) => networkChanged(f, saved[i]));
+  const invalid = forms.some((f) => Object.keys(validateNetwork(f)).length > 0);
 
   // what the save does to devices, said beside Save before it's pressed
-  const bandImpacts = data === undefined ? [] : networkImpacts(forms, saved, countryDirty, data.options);
-  const impacts =
-    data === undefined || mlo === undefined || savedMlo === undefined
-      ? bandImpacts
-      : [...bandImpacts, ...mloImpacts(mlo, savedMlo, forms, saved, countryDirty, data.options, bandImpacts)];
-  // the Multi-Link network on is Wi-Fi on too
-  const allOff =
-    forms.length > 0 &&
-    forms.every((f) => !f.enabled) &&
-    mlo?.enabled !== true &&
-    (saved.some((f) => f.enabled) || savedMlo?.enabled === true);
+  const impacts = data === undefined ? [] : networkImpacts(forms, saved, countryDirty, data.options);
+  const allOff = forms.length > 0 && forms.every((f) => !f.enabled) && saved.some((f) => f.enabled);
   const warnings = impactLines(impacts, allOff);
   const turningOff = impacts.filter((im) => im.kind === 'off').map((im) => bandLabel(im.band));
   const confirm: SaveConfirm | undefined =
@@ -142,17 +119,15 @@ export function WifiPage(): ReactElement {
           };
 
   const save = (): void => {
-    if (data === undefined || mlo === undefined) return;
-    // a band the Multi-Link network links keeps its radio on while its own network is off
-    const needed = mloRadiosNeeded(mlo, forms);
+    if (data === undefined) return;
     const changes = forms.flatMap((f, i) => {
       const before = saved[i];
-      return before === undefined || !networkChanged(f, before) ? [] : networkChanges(f, before, needed.includes(f.radio));
+      return before === undefined || !networkChanged(f, before) ? [] : networkChanges(f, before);
     });
     if (countryDirty && country !== '') {
       for (const radio of data.radios) changes.push({ op: 'set', config: 'wireless', section: radio, values: { country } });
     }
-    const turningWifiOn = forms.some((f) => f.enabled) || mlo.enabled;
+    const turningWifiOn = forms.some((f) => f.enabled);
     if ((countryDirty || countryConfirmed || (turningWifiOn && !countryChosen)) && country !== '') {
       const wifiMeta = data.milkflint.find((s) => s['.name'] === 'wifi');
       changes.push(
@@ -161,19 +136,11 @@ export function WifiPage(): ReactElement {
           : { op: 'set', config: 'milkflint', section: 'wifi', values: { country_chosen: '1' } },
       );
     }
-    const mloWrites = mloChanges(mlo, data.mlo, forms);
-    changes.push(...mloWrites);
-    // the radios a changed Multi-Link network is on, before or after, restart with it
-    const mloRestarts = mloWrites.length === 0 ? [] : [...data.mlo.radios, ...mlo.radios];
     // A radio that restarts on radar channels stays off for its radar check:
     // say so, as devices on it are gone for that long.
     const radarS = Math.max(
       0,
-      ...forms.map((f, i) =>
-        countryDirty || networkChanged(f, saved[i]) || mloRestarts.includes(f.radio)
-          ? radarCheckSeconds(f, data.options[f.radio])
-          : 0,
-      ),
+      ...forms.map((f, i) => (countryDirty || networkChanged(f, saved[i]) ? radarCheckSeconds(f, data.options[f.radio]) : 0)),
     );
     const note = radarNote(radarS);
     void apply(changes, note === undefined ? undefined : { note });
@@ -191,7 +158,7 @@ export function WifiPage(): ReactElement {
     <>
       <PageHeader title="Networks & radios" description="Your Wi-Fi network on each band: its name, password and radio." />
       <div className="flex flex-col gap-4">
-        {data !== undefined && data.forms.length > 0 && data.forms.every((f) => !f.enabled) && !data.mlo.enabled && (
+        {data !== undefined && data.forms.length > 0 && data.forms.every((f) => !f.enabled) && (
           <WifiOffNotice
             forms={forms}
             onTurnOn={() => {
@@ -265,19 +232,6 @@ export function WifiPage(): ReactElement {
                 />
               ))}
             </div>
-            {/* any two bands can be its links */}
-            {mlo !== undefined && savedMlo !== undefined && saved.length >= MLO_MIN_LINKS && (
-              <MloCard
-                mlo={mlo}
-                saved={savedMlo}
-                bands={forms}
-                live={live}
-                errors={mloErrors}
-                onChange={(key, value) => {
-                  setMloEdit((m) => ({ ...(m ?? savedMlo), [key]: value }));
-                }}
-              />
-            )}
             <RadarCard id={RADAR_CARD} />
           </>
         )}
@@ -293,7 +247,6 @@ export function WifiPage(): ReactElement {
           setEdits({});
           setCountryEdit(undefined);
           setCountryConfirmed(false);
-          setMloEdit(undefined);
         }}
       />
     </>

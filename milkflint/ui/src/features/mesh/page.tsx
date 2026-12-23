@@ -162,14 +162,14 @@ export function MeshPage(): ReactElement {
     <>
       <PageHeader
         title="Mesh"
-        description="Join this Flint 4 to an 802.11s backhaul: pick Main or peer, match identity, then deploy more APs."
+        description="Join this Flint 2 to an 802.11s backhaul: pick Main or peer, match identity, then deploy more APs."
       />
 
       {!data.compatible && (
         <Alert variant="destructive" className="mb-4">
           <AlertTitle>OpenWrt 25.x required</AlertTitle>
           <AlertDescription>
-            mesh11sd rapid deploy targets OpenWrt 25.12+ (or MilkFlint4 on main). This device reports{' '}
+            mesh11sd rapid deploy targets OpenWrt 25.12+ (or MilkFlint2 on main). This device reports{' '}
             <code className="font-mono">{data.versionLabel}</code>.
           </AlertDescription>
         </Alert>
@@ -194,7 +194,7 @@ export function MeshPage(): ReactElement {
           />
           <CardContent className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">
-              Recommended path: leave this Flint 4 on <strong className="text-foreground">Main · auto</strong> with the modem on
+              Recommended path: leave this Flint 2 on <strong className="text-foreground">Main · auto</strong> with the modem on
               WAN, then flash other APs as peers with the script below (WAN unplugged on those).
             </p>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -342,7 +342,6 @@ export function MeshPage(): ReactElement {
                 <SelectContent>
                   <SelectItem value="2g">2.4 GHz</SelectItem>
                   <SelectItem value="5g">5 GHz</SelectItem>
-                  <SelectItem value="6g">6 GHz</SelectItem>
                 </SelectContent>
               </Select>
             </Field>
@@ -434,7 +433,7 @@ export function MeshPage(): ReactElement {
           <CardHeading title="Topology" description="A live map of this node and any mesh peers that have joined." />
           <CardContent className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">
-              What to expect: this Flint 4 shows as Main or Peer. Healthy peers list a hostname, MAC, signal (dBm — closer to 0 is
+              What to expect: this Flint 2 shows as Main or Peer. Healthy peers list a hostname, MAC, signal (dBm — closer to 0 is
               stronger), and a routing metric (lower is better). Empty peers usually means other APs are not flashed yet, or Mesh
               ID / band do not match.
             </p>

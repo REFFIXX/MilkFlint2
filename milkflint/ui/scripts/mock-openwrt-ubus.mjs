@@ -40,18 +40,6 @@ const configs = {
       country: 'US',
       disabled: '0',
     },
-    radio2: {
-      '.type': 'wifi-device',
-      '.name': 'radio2',
-      '.index': 2,
-      type: 'mac80211',
-      channel: '37',
-      band: '6g',
-      path: 'simulated/phy2',
-      htmode: 'EHT160',
-      country: 'US',
-      disabled: '0',
-    },
     wifinet0: {
       '.type': 'wifi-iface',
       '.name': 'wifinet0',
@@ -75,20 +63,6 @@ const configs = {
       network: 'lan',
       ssid: 'MilkFlint',
       encryption: 'sae-mixed',
-      key: 'milkflint-demo',
-      ieee80211r: '0',
-      ieee80211k: '0',
-      bss_transition: '0',
-    },
-    wifinet2: {
-      '.type': 'wifi-iface',
-      '.name': 'wifinet2',
-      '.index': 5,
-      device: 'radio2',
-      mode: 'ap',
-      network: 'lan',
-      ssid: 'MilkFlint',
-      encryption: 'sae',
       key: 'milkflint-demo',
       ieee80211r: '0',
       ieee80211k: '0',
@@ -153,14 +127,14 @@ const configs = {
       '.type': 'interface',
       '.name': 'wan',
       '.index': 2,
-      device: 'wan',
+      device: 'eth1',
       proto: 'dhcp',
     },
     wan6: {
       '.type': 'interface',
       '.name': 'wan6',
       '.index': 3,
-      device: 'wan',
+      device: 'eth1',
       proto: 'dhcpv6',
     },
     cfg_dev_lan: {
@@ -169,13 +143,13 @@ const configs = {
       '.index': 4,
       name: 'br-lan',
       type: 'bridge',
-      ports: ['lan2', 'lan3', 'lan4', 'lan5', 'lan6', 'lan7', 'lan8', 'lan9', 'sfp'],
+      ports: ['lan1', 'lan2', 'lan3', 'lan4', 'lan5'],
     },
     wan_dev: {
       '.type': 'device',
       '.name': 'wan_dev',
       '.index': 5,
-      name: 'wan',
+      name: 'eth1',
       mtu: '1500',
     },
     route_corp: {
@@ -400,7 +374,6 @@ let luciUntil = null;
 let tailscaleOn = false;
 let usbOn = false;
 let adguardOn = false;
-let lcdMode = 'on';
 let tuningSteering = '1';
 let tuningGovernor = 'schedutil';
 let benchState = null;
@@ -487,7 +460,7 @@ function statsPayload() {
 function interfaceDump() {
   const wan = configs.network.wan ?? {};
   const wan6 = configs.network.wan6 ?? {};
-  const wanDev = typeof wan.device === 'string' ? wan.device : 'wan';
+  const wanDev = typeof wan.device === 'string' ? wan.device : 'eth1';
   const wan6Dev = typeof wan6.device === 'string' ? wan6.device : wanDev;
   const wanProto = typeof wan.proto === 'string' ? wan.proto : 'dhcp';
   const wan6Off = wan6.disabled === '1' || wan6.disabled === true;
@@ -558,24 +531,20 @@ function deviceStatus() {
   });
   return {
     lo: { type: 'Network device', up: true, statistics: { rx_bytes: 0, tx_bytes: 0 } },
-    wan: {
+    eth1: {
       type: 'Network device',
       up: true,
       carrier: true,
-      speed: '10000F',
+      speed: '2500F',
       macaddr: '94:83:c4:00:11:22',
-      'link-supported': ['1000baseT-F', '2500baseT-F', '10000baseT-F'],
+      'link-supported': ['1000baseT-F', '2500baseT-F'],
       statistics: { rx_bytes: 8e9, tx_bytes: 1e9, rx_packets: 4e6, tx_packets: 9e5 },
     },
-    sfp: port('10000F', '94:83:c4:00:11:23', false),
-    lan2: port('2500F', '94:83:c4:00:11:24', false),
-    lan3: port('2500F', '94:83:c4:00:11:25', true),
-    lan4: port('2500F', '94:83:c4:00:11:26', false),
-    lan5: port('2500F', '94:83:c4:00:11:27', false),
-    lan6: port('1000F', '94:83:c4:00:11:28', false),
-    lan7: port('1000F', '94:83:c4:00:11:29', false),
-    lan8: port('1000F', '94:83:c4:00:11:2a', false),
-    lan9: port('1000F', '94:83:c4:00:11:2b', false),
+    lan1: port('2500F', '94:83:c4:00:11:23', false),
+    lan2: port('1000F', '94:83:c4:00:11:24', false),
+    lan3: port('1000F', '94:83:c4:00:11:25', true),
+    lan4: port('1000F', '94:83:c4:00:11:26', false),
+    lan5: port('1000F', '94:83:c4:00:11:27', false),
     'phy0-ap0': {
       type: 'Network device',
       up: true,
@@ -588,16 +557,10 @@ function deviceStatus() {
       carrier: true,
       statistics: { rx_bytes: 4e8, tx_bytes: 9e8 },
     },
-    'phy2-ap0': {
-      type: 'Network device',
-      up: true,
-      carrier: true,
-      statistics: { rx_bytes: 1e8, tx_bytes: 3e8 },
-    },
     'br-lan': {
       type: 'Bridge',
       up: true,
-      'bridge-members': [...members, 'phy0-ap0', 'phy1-ap0', 'phy2-ap0'],
+      'bridge-members': [...members, 'phy0-ap0', 'phy1-ap0'],
       statistics: { rx_bytes: 3e9, tx_bytes: 6e9 },
     },
   };
@@ -623,13 +586,6 @@ function wirelessDevices() {
       config: { band: '5g', channel: '36', htmode: 'HE80', country: 'US', txpower: '23' },
       iwinfo: { phy: 'phy1', htmodes: ['VHT80', 'HE80'] },
       interfaces: [ap('wifinet1', 'phy1-ap0', 'MilkFlint')],
-    },
-    radio2: {
-      up: true,
-      disabled: false,
-      config: { band: '6g', channel: '37', htmode: 'EHT160', country: 'US', txpower: '18' },
-      iwinfo: { phy: 'phy2', htmodes: ['HE160', 'EHT160'] },
-      interfaces: [ap('wifinet2', 'phy2-ap0', 'MilkFlint')],
     },
   };
 }
@@ -764,7 +720,7 @@ function milkflintStub(object, method, params = {}) {
             ip: '192.168.1.112',
             mac: 'aa:bb:cc:11:22:03',
             name: 'macbook-pro',
-            band: '6g',
+            band: '5g',
             flows: 34,
             rxBytes: 190_000_000,
             txBytes: 62_000_000,
@@ -849,7 +805,7 @@ function milkflintStub(object, method, params = {}) {
           {
             srcIp: '192.168.1.112',
             device: 'macbook-pro',
-            band: '6g',
+            band: '5g',
             dstIp: '104.18.32.47',
             proto: 'tcp',
             port: 443,
@@ -900,7 +856,7 @@ function milkflintStub(object, method, params = {}) {
           {
             srcIp: '192.168.1.112',
             device: 'macbook-pro',
-            band: '6g',
+            band: '5g',
             dstIp: '151.101.130.132',
             proto: 'tcp',
             port: 443,
@@ -934,7 +890,7 @@ function milkflintStub(object, method, params = {}) {
           {
             srcIp: '192.168.1.112',
             device: 'macbook-pro',
-            band: '6g',
+            band: '5g',
             dstIp: '133.130.98.24',
             proto: 'tcp',
             port: 443,
@@ -1104,11 +1060,10 @@ function milkflintStub(object, method, params = {}) {
         },
         eth_threads: [],
         wifi: {
-          irqs: [{ name: 'mt7996', irq: 200, cpus: [2], count: 50_000 + cpuTick * 30 }],
+          irqs: [{ name: 'mt7915e', irq: 200, cpus: [2], count: 50_000 + cpuTick * 30 }],
           threads: [
             { name: 'napi/phy0-0', cpus: [1], time: 3_000 + cpuTick * 6, wait: 800, runs: 150 },
             { name: 'napi/phy1-0', cpus: [2], time: 4_000 + cpuTick * 8, wait: 900, runs: 180 },
-            { name: 'napi/phy2-0', cpus: [3], time: 2_500 + cpuTick * 5, wait: 700, runs: 120 },
             { name: 'mt76-tx', cpus: [1, 2, 3], time: 1_500 + cpuTick * 3, wait: 400, runs: 90 },
           ],
         },
@@ -1634,14 +1589,14 @@ function milkflintStub(object, method, params = {}) {
       return {
         generated_at: Math.floor(Date.now() / 1000),
         redacted: params.mask_network !== false,
-        board: { model: 'GL.iNet GL-BE14000', kernel: '6.18.66', release: { version: '3.2.0' } },
+        board: { model: 'GL.iNet GL-MT6000', kernel: '6.18.66', release: { version: '3.2.0' } },
         system: { uptime: 86400, load: [1000, 900, 800], memory: {} },
         mode: 'router',
         wan: {
           iface: 'wan',
           up: true,
           proto: 'dhcp',
-          device: 'wan',
+          device: 'eth1',
           uptime: 86400,
           ipv4: '<ipv4>',
           ipv6: '<ipv6>',
@@ -1750,11 +1705,6 @@ function milkflintStub(object, method, params = {}) {
       return { error: 'No such run' };
     case 'milkflint.bench run_delete':
       return { deleted: true };
-    case 'milkflint.lcd status':
-      return { display_present: true, service_running: true, mode: lcdMode ?? 'on' };
-    case 'milkflint.lcd mode':
-      lcdMode = params.action ?? 'on';
-      return { ok: true };
     case 'milkflint.netiface action':
       return { ok: true };
     case 'milkflint.mwan3 service':
@@ -1811,7 +1761,6 @@ function milkflintStub(object, method, params = {}) {
         packages: [
           { name: 'base-files', version: '1664-r33311', description: 'Base filesystem for OpenWrt', size: 124928 },
           { name: 'milkflint-ui', version: '1.10.2-3', description: 'MilkFlint web interface', size: 524288 },
-          { name: 'milkflint4-lcd-control', version: '1.0.0-1', description: 'Front panel LCD service', size: 49152 },
         ],
       };
     case 'milkflint signal_process':
@@ -2013,16 +1962,16 @@ function handleCall(session, object, method, params = {}) {
 
   if (object === 'system' && method === 'board') {
     return ok({
-      hostname: 'MilkFlint-Sim',
-      model: 'QEMU Standard PC (simulated Flint 4)',
-      board_name: 'qemu-x86-64',
-      kernel: '6.12.0',
-      system: 'x86_64',
+      hostname: 'MilkFlint2-Sim',
+      model: 'GL.iNet GL-MT6000',
+      board_name: 'glinet,gl-mt6000',
+      kernel: '6.18.0',
+      system: 'aarch64',
       release: {
-        distribution: 'MilkFlint',
+        distribution: 'MilkFlint2',
         version: '25.12-SNAPSHOT',
         revision: 'r99999-sim',
-        description: 'MilkFlint 1.x (OpenWrt 25.12 simulated)',
+        description: 'MilkFlint2 (OpenWrt 25.12 simulated)',
       },
     });
   }
@@ -2120,16 +2069,12 @@ function handleCall(session, object, method, params = {}) {
   if (object === 'luci' && method === 'getBuiltinEthernetPorts') {
     return ok({
       result: [
-        { role: 'wan', device: 'wan' },
-        { role: 'lan', device: 'sfp' },
+        { role: 'wan', device: 'eth1' },
+        { role: 'lan', device: 'lan1' },
         { role: 'lan', device: 'lan2' },
         { role: 'lan', device: 'lan3' },
         { role: 'lan', device: 'lan4' },
         { role: 'lan', device: 'lan5' },
-        { role: 'lan', device: 'lan6' },
-        { role: 'lan', device: 'lan7' },
-        { role: 'lan', device: 'lan8' },
-        { role: 'lan', device: 'lan9' },
       ],
     });
   }
@@ -2139,7 +2084,6 @@ function handleCall(session, object, method, params = {}) {
     const byDev = {
       'phy0-ap0': { phy: 'phy0', channel: 1, frequency: 2412, txpower: 20, htmode: 'HE20', bssid: '94:83:c4:00:11:20' },
       'phy1-ap0': { phy: 'phy1', channel: 36, frequency: 5180, txpower: 23, htmode: 'HE80', bssid: '94:83:c4:00:11:21' },
-      'phy2-ap0': { phy: 'phy2', channel: 37, frequency: 6135, txpower: 18, htmode: 'EHT160', bssid: '94:83:c4:00:11:22' },
     };
     const band = byDev[device] ?? byDev['phy1-ap0'];
     return ok({
@@ -2308,8 +2252,8 @@ function handleCall(session, object, method, params = {}) {
         ok: true,
         devices: [
           {
-            id: 'dev_flint4',
-            name: 'flint4-main',
+            id: 'dev_flint2',
+            name: 'flint2-main',
             status: 'ready',
             name_unique: true,
             used_by: null,

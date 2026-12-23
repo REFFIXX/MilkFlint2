@@ -76,12 +76,17 @@ export interface MuruBand {
   muMimo: boolean;
 }
 
+/** True only when the Wi-Fi driver exposes live MU-MIMO / OFDMA controls. */
+export function isMuruSupported(status: MuruStatus | undefined): boolean {
+  return status?.supported === true;
+}
+
 /**
  * What the radio runs with now, as the router reports it: '' while off or unsupported.
  * The driver reports the band's flags as set, so a flag the band can't use isn't listed.
  */
 export function muruNow(now: MuruStatus | undefined, band: MuruBand): string {
-  if (now?.running !== true || !now.supported) return '';
+  if (now?.running !== true || !isMuruSupported(now)) return '';
   const active: string[] = [];
   if (now.mimo_dl === true && band.muMimo) active.push('download MU-MIMO');
   if (now.ofdma_dl === true && band.wifi6) active.push('download OFDMA');

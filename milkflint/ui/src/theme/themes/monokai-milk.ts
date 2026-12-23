@@ -1,4 +1,4 @@
-// Monokai milk: MilkFlint4's default. A milky take on Monokai Pro — soft milk
+// Monokai milk: MilkFlint2's default. A milky take on Monokai Pro — soft milk
 // panels, charcoal ink, and Monokai's pink / cyan / green accents instead of
 // Honey milk's warm paper and rust.
 import type { Theme } from '../contract.ts';

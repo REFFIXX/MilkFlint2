@@ -900,7 +900,7 @@ function QueueTab({
           label="Upload multi-queue"
           opt="use_mq_egress"
           changed={f.mqEgress !== was.mqEgress}
-          hint="The Flint 4’s Ethernet sends everything on one queue, so multi-queue CAKE on the upload only adds idle queues. Downloads: Multi-queue on the Download tab."
+          hint="The Flint 2’s Ethernet sends everything on one queue, so multi-queue CAKE on the upload only adds idle queues. Downloads: Multi-queue on the Download tab."
         >
           <Pick
             id={`${id}-mq`}

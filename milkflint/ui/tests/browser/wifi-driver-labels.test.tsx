@@ -52,8 +52,10 @@ const OPTIONS: RadioOptions = {
   dfs: [],
   cacMs: {},
   spr: undefined,
+  sprSupported: false,
   twtLimits: false,
   muru: undefined,
+  muruSupported: false,
 };
 
 function AirtimeHarness(): ReactElement {

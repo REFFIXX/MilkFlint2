@@ -26,7 +26,7 @@ export const noFaster = 'It’s no faster: the router’s Wi-Fi chip encrypts wi
 
 // LuCI's "Cipher": the part of OpenWrt's `encryption` after its first '+'
 // (sae-mixed+gcmp). Auto leaves it off, which is CCMP for every mode above.
-// mt7996 takes the AES ciphers into hardware, so none of them costs the
+// mt7915e takes the AES ciphers into hardware, so none of them costs the
 // router CPU or mac80211's 802.3 offload. A forced cipher is
 // the group cipher too (broadcasts and multicasts, to every device). WPA
 // (v1) has no GCMP or 256-bit ciphers; TKIP is only offered where WPA is.
@@ -103,10 +103,10 @@ export function encryptionWhenEnablingAll(band: string, encryption: string): str
 // Wi-Fi mode is the first part of OpenWrt's htmode (HE80 = 802.11ax at
 // 80 MHz); NOHT is legacy 802.11a/g (no 802.11b: OpenWrt leaves its rates
 // out), which has no width to choose. require is OpenWrt's require_mode,
-// keeping out devices older than the mode: there's none for Wi-Fi 7.
+// keeping out devices older than the mode.
 const modes = [
-  { prefix: 'EHT', name: 'BE', wifi: 'Wi-Fi 7', require: undefined, bands: ['2g', '5g', '6g'] },
-  { prefix: 'HE', name: 'AX', wifi: 'Wi-Fi 6', require: 'ax', bands: ['2g', '5g', '6g'] },
+  { prefix: 'EHT', name: 'BE', wifi: 'Wi-Fi 7', require: undefined, bands: ['2g', '5g'] },
+  { prefix: 'HE', name: 'AX', wifi: 'Wi-Fi 6', require: 'ax', bands: ['2g', '5g'] },
   { prefix: 'VHT', name: 'AC', wifi: 'Wi-Fi 5', require: 'ac', bands: ['5g'] },
   { prefix: 'HT', name: 'N', wifi: 'Wi-Fi 4', require: 'n', bands: ['2g', '5g'] },
   { prefix: 'NOHT', name: '', wifi: '', require: undefined, bands: ['2g', '5g'] },
@@ -115,7 +115,6 @@ const modes = [
 const bandWidths: Record<string, string[]> = {
   '2g': ['20', '40'],
   '5g': ['20', '40', '80', '160'],
-  '6g': ['20', '40', '80', '160', '320'],
 };
 
 /** Modes this radio can use on its band, each with its widths, from what the radio reports (htmodes). */
@@ -279,10 +278,14 @@ export interface RadioOptions {
   cacMs: Record<number, number>;
   /** Spatial reuse on the radio now */
   spr: SpatialReuse | undefined;
+  /** The Wi-Fi driver exposes live spatial reuse mode controls */
+  sprSupported: boolean;
   /** The Wi-Fi driver has TWT limits (only a radio's own switch otherwise) */
   twtLimits: boolean;
   /** Multi-user (MU-MIMO / OFDMA) flags on the radio now */
   muru: MuruStatus | undefined;
+  /** The Wi-Fi driver exposes live MU-MIMO / OFDMA controls */
+  muruSupported: boolean;
 }
 
 export interface WifiData {

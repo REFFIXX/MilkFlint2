@@ -1,4 +1,4 @@
-// Shared Updates card for packages that ship inside MilkFlint4 firmware
+// Shared Updates card for packages that ship inside MilkFlint2 firmware
 // images (AdGuard Home, banIP) until this tree has its own apk feed. Shows
 // the installed version from ubus and points at GitHub releases — never a
 // Check/Install against a missing or foreign feed.
@@ -35,7 +35,7 @@ export function PackageUpdatesCard({
     <Card>
       <CardHeading
         title={title ?? 'Package updates'}
-        description={`${packageLabel} updates ship inside MilkFlint4 firmware releases.`}
+        description={`${packageLabel} updates ship inside MilkFlint2 firmware releases.`}
       />
       <CardContent className="flex flex-col gap-3">
         <Field
@@ -46,7 +46,7 @@ export function PackageUpdatesCard({
             [],
             <>
               <p>
-                Read from the local apk database. Newer {packageLabel} builds ship inside MilkFlint4 firmware images rather than
+                Read from the local apk database. Newer {packageLabel} builds ship inside MilkFlint2 firmware images rather than
                 OpenWrt’s generic feeds.
               </p>
             </>,
@@ -58,14 +58,14 @@ export function PackageUpdatesCard({
           <InfoRow label="Package">
             <span className="font-mono text-xs">{apkName}</span>
           </InfoRow>
-          <InfoRow label="How to update">MilkFlint4 release image</InfoRow>
+          <InfoRow label="How to update">MilkFlint2 release image</InfoRow>
         </div>
         <p className="max-w-prose text-sm text-muted-foreground">
           Keep settings when you flash a newer build so {packageLabel} stays configured. The{' '}
           <a href={href('upgrade')} className={link}>
             Upgrade
           </a>{' '}
-          page installs MilkFlint4 images from this router.
+          page installs MilkFlint2 images from this router.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" asChild>

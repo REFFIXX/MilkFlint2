@@ -108,7 +108,7 @@ export function AirvpnDevicesPanel({
             id={`airvpn-new-device-${accountId}`}
             maxLength={64}
             value={newName}
-            placeholder="flint4-home"
+            placeholder="flint2-home"
             onChange={(event) => {
               setNewName(event.target.value);
             }}

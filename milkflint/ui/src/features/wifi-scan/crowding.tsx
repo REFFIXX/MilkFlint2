@@ -71,7 +71,7 @@ export function ChannelCrowding({
         {loads.map((l, i) => {
           const prev = loads[i - 1];
           const gap = prev !== undefined && l.channel - prev.channel > (band === '2g' ? 1 : 4);
-          // on 5 and 6 GHz two numbered channels side by side would run together: the second goes
+          // on 5 GHz two numbered channels side by side would run together: the second goes
           const crowded = band !== '2g' && prev !== undefined && !gap && numbered.has(prev.channel) && numbered.has(l.channel);
           return (
             <span

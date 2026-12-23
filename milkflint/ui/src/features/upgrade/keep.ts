@@ -1,6 +1,6 @@
 // Whether an upgrade keeps the settings, to start with. Upgrading from an
 // earlier MilkFlint2 keeps them; coming from GL.iNet stock, official OpenWrt,
-// older MilkFlint / MilkFlint4 builds, or going to another firmware starts
+// older MilkFlint builds, or going to another firmware starts
 // afresh. The router's check of the image (rpcd's validate_firmware_image,
 // sysupgrade --test) says whether it fits and whether it can keep settings, not
 // which firmware it is, so that is told from the file's name: MilkFlint2's

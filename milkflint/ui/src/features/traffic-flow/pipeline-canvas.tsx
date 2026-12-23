@@ -10,8 +10,6 @@ interface PipelineCanvasProps {
 
 function bandStyle(band: string, p: TrafficPalette): { label: string; color: string; glow: string } {
   switch (band) {
-    case '6g':
-      return { label: '6 GHz', color: p.dns, glow: withAlpha(p.dns, 38) };
     case '5g':
       return { label: '5 GHz', color: p.web, glow: withAlpha(p.web, 38) };
     case '2g':
@@ -121,10 +119,10 @@ export function PipelineCanvas({ snapshot, paused }: PipelineCanvasProps): React
       const devX = compact ? w * 0.72 : w * 0.74;
       const devW = Math.max(82, Math.min(w - devX - 8, w * 0.25));
 
-      const bandOrder = ['6g', '5g', '2g', 'lan'];
+      const bandOrder = ['5g', '2g', 'lan'];
       const bandDevices = new Map<string, typeof s.devices>();
       for (const d of s.devices) {
-        const key = d.band === '6g' || d.band === '5g' || d.band === '2g' ? d.band : 'lan';
+        const key = d.band === '5g' || d.band === '2g' ? d.band : 'lan';
         const list = bandDevices.get(key) ?? [];
         list.push(d);
         bandDevices.set(key, list);
@@ -229,7 +227,7 @@ export function PipelineCanvas({ snapshot, paused }: PipelineCanvasProps): React
       const devStartY = midY - ((shownDevices.length - 1) * devSpacing) / 2;
       shownDevices.forEach((d, idx) => {
         const dy = devStartY + idx * devSpacing;
-        const bKey = d.band === '6g' || d.band === '5g' || d.band === '2g' ? d.band : 'lan';
+        const bKey = d.band === '5g' || d.band === '2g' ? d.band : 'lan';
         const bp = bandPositions.get(bKey) ?? { x: bandX, y: midY };
         const meta = bandStyle(bKey, pal);
         const sx = bp.x + bandR;
@@ -314,7 +312,7 @@ export function PipelineCanvas({ snapshot, paused }: PipelineCanvasProps): React
       ctx.fillStyle = pal.success;
       ctx.fillText(s.wan.latencyMs !== null ? `${s.wan.latencyMs.toFixed(1)} ms` : 'WAN active', inetX, midY + inetR + 34);
 
-      // 5. Center Flint 4 Router Core Hub
+      // 5. Center Flint 2 Router Core Hub
       ctx.save();
       ctx.fillStyle = pal.card;
       ctx.strokeStyle = withAlpha(pal.quic, 58);
@@ -344,7 +342,7 @@ export function PipelineCanvas({ snapshot, paused }: PipelineCanvasProps): React
       ctx.textAlign = 'center';
       ctx.font = compact ? '700 10px ui-sans-serif, system-ui, sans-serif' : '700 11px ui-sans-serif, system-ui, sans-serif';
       ctx.fillStyle = pal.quic;
-      ctx.fillText(compact ? 'FLINT 4' : 'FLINT 4 · MT7988A', routerX, midY - 33);
+      ctx.fillText(compact ? 'FLINT 2' : 'FLINT 2 · MT7986A', routerX, midY - 33);
       ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
       ctx.fillStyle = pal.fg;
       ctx.fillText(`${String(s.totalFlows)} flows`, routerX, midY + 40);
@@ -427,7 +425,7 @@ export function PipelineCanvas({ snapshot, paused }: PipelineCanvasProps): React
       <canvas
         ref={canvasRef}
         className="block h-full w-full"
-        aria-label="Live device traffic pipeline from internet through Flint 4 to devices"
+        aria-label="Live device traffic pipeline from internet through Flint 2 to devices"
       />
     </div>
   );

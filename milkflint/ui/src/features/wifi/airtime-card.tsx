@@ -84,7 +84,7 @@ const track: Record<AirtimeClass, string> = {
 const heading = 'text-sm font-semibold';
 
 function bandLabel(band: string): string {
-  return band === '2g' ? '2.4 GHz' : band === '5g' ? '5 GHz' : band === '6g' ? '6 GHz' : band;
+  return band === '2g' ? '2.4 GHz' : band === '5g' ? '5 GHz' : band;
 }
 
 /** A share of the air: "<1%" for some but under half a percent, so it doesn't read as none */

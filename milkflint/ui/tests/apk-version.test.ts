@@ -34,6 +34,6 @@ test('compareVersions: apk order, numbers as numbers', () => {
   assert.equal(compareVersions('1.0.0-r1', '1.0.0-r1'), 0);
 });
 
-test('PACKAGE_FEED_READY stays off until MilkFlint4 ships its own feed', () => {
+test('PACKAGE_FEED_READY stays off until MilkFlint2 ships its own feed', () => {
   assert.equal(PACKAGE_FEED_READY, false);
 });

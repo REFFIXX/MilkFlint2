@@ -1,7 +1,7 @@
 // AdGuard Home: ad and tracker blocking for every device, set up in its own
 // web interface. MilkFlint turns it on and off, keeps the DNS chain around it
 // (the router side's monitor sends devices' lookups to it while it answers).
-// Package bumps ship with MilkFlint4 firmware releases until this tree has
+// Package bumps ship with MilkFlint2 firmware releases until this tree has
 // its own apk feed. The page opens on the answer (on or off, what it's doing
 // now: lookups and the share blocked), then what's wrong if anything, its
 // sign-in and updates, and how it fits with the rest of the router.

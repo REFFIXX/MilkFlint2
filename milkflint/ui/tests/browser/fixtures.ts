@@ -97,9 +97,9 @@ const sensors = [
 ];
 
 const board: Dashboard['board'] = {
-  hostname: 'MilkFlint',
-  model: 'GL.iNet GL-BE14000',
-  board_name: 'glinet,gl-be14000',
+  hostname: 'MilkFlint2',
+  model: 'GL.iNet GL-MT6000',
+  board_name: 'glinet,gl-mt6000',
   kernel: '6.12.115',
   system: 'ARMv8 Processor rev 4',
   release: {
@@ -138,7 +138,7 @@ const lanIface: NonNullable<Dashboard['lan']> = {
   route: [],
 };
 
-/** Synthetic six-port DSA sample for the dashboard (not the Flint 4 port map). */
+/** Synthetic six-port DSA sample for the dashboard (not the Flint 2 port map). */
 function ports(s: Scenario): Port[] {
   const busy = s === 'busy';
   const port = (device: string, label: string, over: Partial<Port>): Port => ({

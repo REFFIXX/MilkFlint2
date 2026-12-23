@@ -1,4 +1,4 @@
-// Live Traffic observatory: 3D spinning world globe + Flint 4 live device
+// Live Traffic observatory: 3D spinning world globe + Flint 2 live device
 // pipeline + Radware-style telemetry (Top Countries, ASNs, TCP/UDP port
 // treemaps, live stream ticker, blocked probes, and scrolling timeline).
 import { GlobeIcon, LayersIcon, PauseIcon, PlayIcon, ShieldAlertIcon, WorkflowIcon } from 'lucide-react';
@@ -32,9 +32,9 @@ interface TimelinePoint {
 }
 
 const VIEW_OPTIONS: readonly { value: ViewMode; label: string; title: string }[] = [
-  { value: 'split', label: 'Globe + Flow', title: 'Show the 3D globe and Flint 4 pipeline side by side' },
+  { value: 'split', label: 'Globe + Flow', title: 'Show the 3D globe and Flint 2 pipeline side by side' },
   { value: 'globe', label: '3D Globe', title: 'Focus on the spinning 3D world map' },
-  { value: 'pipeline', label: 'Pipeline', title: 'Focus on the Internet → Flint 4 → Devices pipeline' },
+  { value: 'pipeline', label: 'Pipeline', title: 'Focus on the Internet → Flint 2 → Devices pipeline' },
 ];
 
 const REFRESH_OPTIONS: readonly { value: RefreshKey; label: string; title: string }[] = [
@@ -264,7 +264,7 @@ export function TrafficFlowPage(): ReactElement {
             </div>
           </div>
 
-          {/* Hero Stage: 3D Globe + Live Flint 4 Pipeline */}
+          {/* Hero Stage: 3D Globe + Live Flint 2 Pipeline */}
           <div className={view === 'split' ? 'grid gap-4 xl:grid-cols-2' : 'grid gap-4'}>
             {(view === 'split' || view === 'globe') && (
               <div className={view === 'globe' ? 'h-135' : 'h-108'}>
