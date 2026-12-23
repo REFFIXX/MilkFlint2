@@ -584,7 +584,7 @@ def package_records() -> dict[str, dict[str, set[str]]]:
 def device_profile_packages() -> set[str]:
     """Packages the GL-MT6000 profile installs even when diffconfig does not name them."""
     text = (ROOT / "target/linux/mediatek/image/filogic.mk").read_text()
-    match = re.search(r"define Device/glinet_gl-mt6000\n(.*)\nendef\n", text, re.S)
+    match = re.search(r"define Device/glinet_gl-mt6000\n(.*?)\nendef\n", text, re.S)
     if match is None:
         fail("target/linux/mediatek/image/filogic.mk has no Device/glinet_gl-mt6000")
         return set()
