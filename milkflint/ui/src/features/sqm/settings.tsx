@@ -70,7 +70,7 @@ function Speed({
       status={
         multiGig ? (
           <span className="mt-1 block text-warning">
-            Above ~1.5 Gbit/s, software CAKE can become CPU-bound on MT7988A — test latency and throughput under load.
+            Above ~1.5 Gbit/s, software CAKE can become CPU-bound on MT7986A — test latency and throughput under load.
           </span>
         ) : undefined
       }

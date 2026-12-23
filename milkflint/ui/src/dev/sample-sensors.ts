@@ -23,7 +23,7 @@ function shapes(phys: readonly string[], wanPort: string | undefined): Shape[] {
     // a quiet router's usual readings
     { key: 'cpu', base: 42, swing: 1, period: 1500, where: {} },
     ...phys.map((phy, i) => ({ key: phy, base: 48 - i, swing: 1, period: 1100 + 300 * i, where: { wiphy: phy } })),
-    { key: 'wan-phy', base: 46, swing: 1, period: 1800, where: { port: wanPort ?? 'wan' } },
+    { key: 'wan-phy', base: 46, swing: 1, period: 1800, where: { port: wanPort ?? 'eth1' } },
     { key: 'lan5-phy', base: 45, swing: 0.5, period: 2100, where: { port: 'lan5' } },
   ];
 }
