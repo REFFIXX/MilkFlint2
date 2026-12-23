@@ -1,9 +1,10 @@
 // The Upgrade page: what the router runs now, then the image to install.
 // An image is uploaded to the router's RAM and checked there; nothing is
-// installed until Install is confirmed. Keeping the settings starts on when
-// a MilkFlint router gets a MilkFlint image (./keep.ts), and off otherwise
-// with the reason; erasing them is the destructive choice, and the
-// confirmation offers a backup first.
+// installed until Install is confirmed. Keeping the settings starts on only
+// when a MilkFlint2 router gets a MilkFlint2 image (./keep.ts), and off
+// otherwise (from stock, OpenWrt, or older MilkFlint) with the reason;
+// erasing them is the destructive choice, and the confirmation offers a backup
+// first.
 import { CheckCircle2Icon, CloudUploadIcon, FileIcon, LoaderCircleIcon, TriangleAlertIcon, XCircleIcon } from 'lucide-react';
 import { type ChangeEvent, type ReactElement, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { CardHeading } from '@/components/card-heading';
@@ -40,8 +41,8 @@ const UPGRADE_SECONDS = 120;
 const MAX_IMAGE_BYTES = 128 * 1024 * 1024;
 /** When Install was pressed (ms since 1970), kept over the reload so the page can tell how it went. */
 const STARTED_KEY = 'milkflint.upgrade-started';
-/** MilkFlint4's published images */
-const RELEASES = 'https://github.com/REFFIXX/MilkFlint4/releases';
+/** MilkFlint2's published images */
+const RELEASES = 'https://github.com/REFFIXX/MilkFlint2/releases';
 
 const PHASES: Record<RestartPhase, string> = {
   starting: 'Starting the upgrade…',
@@ -289,7 +290,7 @@ export function UpgradePage(): ReactElement {
     <>
       <PageHeader
         title="Upgrade"
-        description="Install a new firmware image. Upgrading from MilkFlint keeps your settings, unless you choose to erase them."
+        description="Install a new firmware image. Upgrading from MilkFlint2 keeps your settings; coming from stock, OpenWrt, or older MilkFlint starts with Keep settings off."
       />
       <div className="flex flex-col gap-4">
         <RunningNow board={board} outcome={stage.kind === 'idle' ? outcome : undefined} />
@@ -297,7 +298,7 @@ export function UpgradePage(): ReactElement {
         <Card>
           <CardHeading
             title="Firmware image"
-            description="A sysupgrade image for this router: a MilkFlint release, your own build, or one from openwrt.org."
+            description="A sysupgrade image for this router: a MilkFlint2 release, your own build, or one from openwrt.org."
           />
           <CardContent className="flex flex-col gap-4">
             {stage.kind === 'upgrading' ? (
@@ -359,8 +360,8 @@ export function UpgradePage(): ReactElement {
                           {erasedText(ready.choice.kind)}
                         </p>
                         <p>
-                          Settings kept from another firmware or version may not suit it, which is why only a MilkFlint image
-                          keeps them to start with.
+                          Settings kept from stock, OpenWrt, or older MilkFlint may not suit it, which is why only a MilkFlint2
+                          image on a MilkFlint2 router keeps them to start with.
                         </p>
                         <p className="text-muted-foreground">
                           Erasing is <code className="font-mono text-foreground">sysupgrade -n</code>.
@@ -378,7 +379,7 @@ export function UpgradePage(): ReactElement {
                       id="up-force"
                       label="Install anyway"
                       {...explain(
-                        'Only if you know this image is right for GL-BE14000; flashing the wrong image can stop the router from starting.',
+                        'Only if you know this image is right for GL-MT6000; flashing the wrong image can stop the router from starting.',
                         [],
                         { recommended: 'Off' },
                       )}
@@ -416,7 +417,7 @@ export function UpgradePage(): ReactElement {
                   <input type="file" className="sr-only" accept=".bin,.img,.gz,.itb" onChange={choose} />
                 </label>
                 <p className="text-sm text-muted-foreground">
-                  MilkFlint’s images are on its{' '}
+                  MilkFlint2’s images are on its{' '}
                   <a href={RELEASES} target="_blank" rel="noreferrer" className="font-medium link">
                     releases page
                   </a>
