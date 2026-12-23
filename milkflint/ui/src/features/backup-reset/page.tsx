@@ -546,8 +546,8 @@ export function BackupResetPage(): ReactElement {
                 </DialogDescription>
               </DialogHeader>
               <Note tone="warning" icon={<TriangleAlertIcon />} title="Check the backup before restoring">
-                Use a backup from this router or a compatible MilkFlint/OpenWrt build. Your current settings will be replaced, and
-                the router will restart.
+                Use a backup from this GL-MT6000 / MilkFlint2 router only — do not restore backups from other router models or
+                older MilkFlint builds. Your current settings will be replaced, and the router will restart.
               </Note>
               <DialogFooter>
                 <Button

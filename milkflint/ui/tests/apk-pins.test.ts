@@ -144,10 +144,15 @@ test('without a package database it leaves the world alone, and succeeds', () =>
   assert.equal(r.world, world);
 });
 
-test('its lists: hostapd’s folder, the overrides by name and banIP; not AdGuard Home, nor kernel modules', () => {
+test('bare adguardhome is pinned in-image, while an existing @milkflint tag is left alone', () => {
+  const got = lines(run('adguardhome\n').world);
+  assert.ok(got.includes('adguardhome=0.107.80-r1'));
+});
+
+test('its lists: hostapd’s folder, the overrides by name, adguardhome and banIP; not kernel modules', () => {
   const block = /# BEGIN generated\n([\s\S]*?)# END generated/.exec(script)?.[1] ?? '';
-  for (const want of [HOSTAPD, 'feeds/base/network/config/firewall4', 'gawk', 'sqm-scripts', 'banip']) {
+  for (const want of [HOSTAPD, 'feeds/base/network/config/firewall4', 'adguardhome', 'gawk', 'sqm-scripts', 'banip']) {
     assert.ok(block.split(/\s+/).includes(want), want);
   }
-  assert.ok(!/adguardhome|feeds\/base\/kernel\//.test(block));
+  assert.ok(!block.includes('feeds/base/kernel/'));
 });

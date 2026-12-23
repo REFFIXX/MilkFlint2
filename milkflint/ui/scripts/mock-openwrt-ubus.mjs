@@ -1365,7 +1365,7 @@ function milkflintStub(object, method, params = {}) {
         ended: now - 60,
         seconds: 60,
         radio: 'radio1',
-        phy: 'phy0',
+        phy: 'phy1',
         stopped: false,
         error: null,
         restored: true,
@@ -1477,7 +1477,7 @@ function milkflintStub(object, method, params = {}) {
           iface: 'wan',
           up: true,
           proto: 'dhcp',
-          device: 'wan',
+          device: 'eth1',
           ipv4: '203.0.113.10',
           ipv6: '2001:db8::10',
           gateway4: '203.0.113.1',
@@ -1495,17 +1495,17 @@ function milkflintStub(object, method, params = {}) {
           { ip: 'fd00::50', mac: 'aa:bb:cc:11:22:33', dev: 'br-lan', family: 'ipv6', state: 'STALE' },
         ],
         routes: {
-          ipv4: ['default via 203.0.113.1 dev wan', '192.168.1.0/24 dev br-lan scope link'],
-          ipv6: ['default via fe80::1 dev wan metric 512', 'fd00::/64 dev br-lan metric 1024'],
+          ipv4: ['default via 203.0.113.1 dev eth1', '192.168.1.0/24 dev br-lan scope link'],
+          ipv6: ['default via fe80::1 dev eth1 metric 512', 'fd00::/64 dev br-lan metric 1024'],
         },
       };
     case 'milkflint.diagnostics phy_health':
       return {
         ports: [
           {
-            name: 'wan',
+            name: 'eth1',
             link: true,
-            speed_mbps: 10000,
+            speed_mbps: 2500,
             duplex: 'full',
             autoneg: true,
             carrier_changes: 2,
@@ -1528,13 +1528,78 @@ function milkflintStub(object, method, params = {}) {
             tx_dropped: 0,
             rx_crc_errors: 0,
           },
+          {
+            name: 'lan2',
+            link: true,
+            speed_mbps: 1000,
+            duplex: 'full',
+            autoneg: true,
+            carrier_changes: 1,
+            rx_errors: 0,
+            tx_errors: 0,
+            rx_dropped: 0,
+            tx_dropped: 0,
+            rx_crc_errors: 0,
+          },
+          {
+            name: 'lan3',
+            link: true,
+            speed_mbps: 1000,
+            duplex: 'full',
+            autoneg: true,
+            carrier_changes: 0,
+            rx_errors: 0,
+            tx_errors: 0,
+            rx_dropped: 0,
+            tx_dropped: 0,
+            rx_crc_errors: 0,
+          },
+          {
+            name: 'lan4',
+            link: false,
+            speed_mbps: null,
+            duplex: null,
+            autoneg: true,
+            carrier_changes: 0,
+            rx_errors: 0,
+            tx_errors: 0,
+            rx_dropped: 0,
+            tx_dropped: 0,
+            rx_crc_errors: 0,
+          },
+          {
+            name: 'lan5',
+            link: false,
+            speed_mbps: null,
+            duplex: null,
+            autoneg: true,
+            carrier_changes: 0,
+            rx_errors: 0,
+            tx_errors: 0,
+            rx_dropped: 0,
+            tx_dropped: 0,
+            rx_crc_errors: 0,
+          },
+          {
+            name: 'eth0',
+            link: true,
+            speed_mbps: 2500,
+            duplex: 'full',
+            autoneg: false,
+            carrier_changes: 0,
+            rx_errors: 0,
+            tx_errors: 0,
+            rx_dropped: 0,
+            tx_dropped: 0,
+            rx_crc_errors: 0,
+          },
         ],
         history: [
           {
             t: Math.floor(Date.now() / 1000) - 900,
-            port: 'wan',
+            port: 'eth1',
             link: true,
-            speed_mbps: 10000,
+            speed_mbps: 2500,
             carrier_changes: 2,
             rx_errors: 0,
             tx_errors: 0,
@@ -1542,9 +1607,9 @@ function milkflintStub(object, method, params = {}) {
           },
           {
             t: Math.floor(Date.now() / 1000) - 600,
-            port: 'wan',
+            port: 'eth1',
             link: true,
-            speed_mbps: 10000,
+            speed_mbps: 2500,
             carrier_changes: 2,
             rx_errors: 1,
             tx_errors: 0,
@@ -1552,9 +1617,9 @@ function milkflintStub(object, method, params = {}) {
           },
           {
             t: Math.floor(Date.now() / 1000) - 300,
-            port: 'wan',
+            port: 'eth1',
             link: true,
-            speed_mbps: 10000,
+            speed_mbps: 2500,
             carrier_changes: 2,
             rx_errors: 1,
             tx_errors: 0,
@@ -1589,7 +1654,7 @@ function milkflintStub(object, method, params = {}) {
       return {
         generated_at: Math.floor(Date.now() / 1000),
         redacted: params.mask_network !== false,
-        board: { model: 'GL.iNet GL-MT6000', kernel: '6.18.66', release: { version: '3.2.0' } },
+        board: { model: 'GL.iNet GL-MT6000', kernel: '6.18.66', release: { version: '1.0.0' } },
         system: { uptime: 86400, load: [1000, 900, 800], memory: {} },
         mode: 'router',
         wan: {
@@ -1608,7 +1673,7 @@ function milkflintStub(object, method, params = {}) {
         kernel_highlights: [],
       };
     case 'milkflint.diagnostics bounce_port':
-      return { ok: true, name: String(params.name ?? 'wan') };
+      return { ok: true, name: String(params.name ?? 'eth1') };
     case 'milkflint.diagnostics run':
       return {
         tool: String(params.tool ?? 'ping'),
@@ -1760,7 +1825,7 @@ function milkflintStub(object, method, params = {}) {
       return {
         packages: [
           { name: 'base-files', version: '1664-r33311', description: 'Base filesystem for OpenWrt', size: 124928 },
-          { name: 'milkflint-ui', version: '1.10.2-3', description: 'MilkFlint web interface', size: 524288 },
+          { name: 'milkflint-ui', version: '1.0.0-1', description: 'MilkFlint web interface', size: 524288 },
         ],
       };
     case 'milkflint signal_process':
@@ -1930,6 +1995,33 @@ function milkflintStub(object, method, params = {}) {
       };
     case 'milkflint.wifi dfs':
       return { mhz: [5500, 5520, 5540, 5560] };
+    case 'milkflint.wifi muru':
+      return {
+        running: true,
+        supported: false,
+        ofdma_dl: null,
+        ofdma_ul: null,
+        mimo_dl: null,
+        mimo_ul: null,
+      };
+    case 'milkflint.wifi spatial_reuse':
+      return {
+        running: true,
+        mode: null,
+        control: null,
+        offset: null,
+      };
+    case 'milkflint.wifi twt':
+      return {
+        running: true,
+        offered: true,
+        supported: false,
+        policy: null,
+        counters: null,
+        agreements: [],
+        capable: [],
+        stations: 0,
+      };
     default:
       if (object.startsWith('milkflint')) {
         // Prefer empty success over hard fail for unknown methods.
@@ -1982,12 +2074,12 @@ function handleCall(session, object, method, params = {}) {
       uptime: 3600 + (cpuTick % 100),
       load: [12000, 9000, 7000],
       memory: {
-        total: 2_048_000_000,
-        free: 900_000_000,
+        total: 1_024_000_000,
+        free: 450_000_000,
         shared: 1_000_000,
-        buffered: 80_000_000,
-        available: 1_200_000_000,
-        cached: 220_000_000,
+        buffered: 40_000_000,
+        available: 600_000_000,
+        cached: 110_000_000,
       },
       root: { total: 120_000_000, free: 90_000_000, used: 30_000_000, avail: 90_000_000 },
     });

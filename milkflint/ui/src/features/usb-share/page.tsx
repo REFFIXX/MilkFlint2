@@ -1,4 +1,4 @@
-// USB disks on either port, plus Samba (and matching NFS) shares.
+// USB disks on the USB 3.0 port, plus Samba (and matching NFS) shares.
 // Sharing stays off until the switch is on.
 import { LoaderCircleIcon } from 'lucide-react';
 import { type ReactElement, useState } from 'react';

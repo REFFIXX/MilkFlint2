@@ -13,7 +13,7 @@
 // keeps up with a gigabit line with CPU to spare: Automatic is from 1 Gbit/s
 // there. On a PPPoE line Automatic stays from 500 Mbit/s, where it has been:
 // its downloads all reach CPU 0 (RSS can't read PPPoE; GRO happens there too:
-// OpenWrt's 650-net-pppoe-implement-GRO-support in the 6.12 kernel) before
+// OpenWrt's 650-net-pppoe-implement-GRO-support in the 6.18 kernel) before
 // packet steering hands them on, which hasn't been compared with one CAKE yet.
 // milkflint.cake.multi_queue "1" or "0" overrides it.
 

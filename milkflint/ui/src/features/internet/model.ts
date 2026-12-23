@@ -60,7 +60,7 @@ export function wanPort(sections: Section[], device: string): Pick<InternetForm,
 }
 
 export interface WanLink {
-  /** "10 Gbit/s", when the port reported a real speed. */
+  /** "2.5 Gbit/s", when the port reported a real speed. */
   speed: string | undefined;
   /** "Full duplex" or "Half duplex". */
   duplex: string | undefined;

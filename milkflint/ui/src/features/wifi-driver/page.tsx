@@ -50,7 +50,7 @@ export function WifiDriverPage(): ReactElement {
     if (data === undefined) return;
     const changes = forms.flatMap((f, i) => {
       const before = saved[i];
-      return before === undefined || !driverChanged(f, before) ? [] : driverChanges(f, before);
+      return before === undefined || !driverChanged(f, before) ? [] : driverChanges(f, before, data.options[f.radio]);
     });
     changes.push(...sectionChanges('milkflint', data.milkflint, 'wifi', driverSection(forms)));
     // a radio its save restarts on radar channels stays off for its radar check
@@ -58,7 +58,9 @@ export function WifiDriverPage(): ReactElement {
       0,
       ...forms.map((f, i) => {
         const before = saved[i];
-        return before !== undefined && driverChanges(f, before).length > 0 ? radarCheckSeconds(f, data.options[f.radio]) : 0;
+        return before !== undefined && driverChanges(f, before, data.options[f.radio]).length > 0
+          ? radarCheckSeconds(f, data.options[f.radio])
+          : 0;
       }),
     );
     const note = radarNote(radarS);

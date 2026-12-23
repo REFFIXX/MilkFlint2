@@ -13,14 +13,14 @@ import { PageSearch } from './page-search';
 import { ThemeToggle } from './theme-toggle';
 import { useDecorativeIcons } from '@/lib/presentation';
 
-/** Flint outline from milkflint/logo.svg (Milk4 mark). */
+/** Flint outline from milkflint/logo.svg (Milk2 mark). */
 const STONE =
   'M33.8 5.2 51.8 16.8Q55.4 19.4 56 23.6L57.8 41Q58.4 45.4 55 48.4L42.2 58.8Q39 61.2 35 61.2H22.6Q18.4 61.2 15.6 57.8L7.6 47.4Q5 44.2 5.8 40L10.2 21Q11.2 17.2 15 15L29.8 5.6Q32 4.4 33.8 5.2Z';
 const MILK = 'M0 37C11 30.5 21 30 32 35.2S51 42 64 34V64H0Z';
-/** Open-top 4 in Monokai pink — the Milk4 identity. */
-const FOUR = 'M40.5 12.5 32.5 24.5h11.5M41.2 12.5V30';
+/** Open-curve 2 in Monokai pink — the Milk2 identity. */
+const TWO = 'M33 17.2C33 14.2 35.4 12.5 38.4 12.5C41.5 12.5 43.8 14.3 43.8 17.1C43.8 19.6 41.9 21.4 39.2 23.6L32.8 29.8H44';
 
-/** Milk4 mark: flint shape, milk fill, pink 4 (milkflint/logo.svg). */
+/** Milk2 mark: flint shape, milk fill, pink 2 (milkflint/logo.svg). */
 export function Logo({ className, ...props }: ComponentProps<'svg'>): ReactElement {
   const clip = useId();
   return (
@@ -30,7 +30,7 @@ export function Logo({ className, ...props }: ComponentProps<'svg'>): ReactEleme
       </clipPath>
       <path d={STONE} strokeWidth="3" strokeLinejoin="round" className="fill-brand-stone stroke-brand-stone" />
       <path d={MILK} className="fill-brand-milk" clipPath={`url(#${clip})`} />
-      <path d={FOUR} fill="none" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" className="stroke-primary" />
+      <path d={TWO} fill="none" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" className="stroke-primary" />
     </svg>
   );
 }

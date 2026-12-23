@@ -1,6 +1,6 @@
 // What beamforming each band runs with now, from hostapd's config for each
 // radio. OpenWrt turns on every kind the radio supports (wifi-scripts'
-// defaults); each band's More settings on Networks & radios have switches for
+// defaults); each band on Networks & radios has switches for
 // beamforming and MU-MIMO, which some Wi-Fi cards handle badly.
 import { CheckIcon, MinusIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
@@ -88,7 +88,7 @@ export function BeamformingCard({ className }: { className?: string }): ReactEle
         description="Aims the signal at each device instead of spreading it evenly, for more speed and range; devices need Wi-Fi 5 or newer to use it."
         status={
           <>
-            What each band runs with now: switch it under a band’s More settings on{' '}
+            What each band runs with now: switch it on{' '}
             <a href={href('wifi')} className="font-medium link">
               Networks &amp; radios
             </a>

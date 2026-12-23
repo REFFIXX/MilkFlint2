@@ -5,8 +5,7 @@
 // band's radio on (see docs/DECISIONS.md, phase "MLO").
 //
 // CONTRACT: the types, names and signatures below are shared by the
-// Networks & radios page (page.tsx, load.ts, model.ts) and the MLO card
-// (mlo-card.tsx).
+// Networks & radios page (page.tsx, load.ts, model.ts).
 import { bool, type Change, type Section, str } from '@/lib/api/uci';
 import { ifaceRadios, isMloIface } from '@/lib/wifi-iface';
 import type { LiveBand } from './live';
@@ -284,7 +283,7 @@ export function mloImpacts(
   return [...impacts, { band: MLO_BAND, kind: changed.length > 0 ? 'rejoin' : 'restart', changed, radarS: 0 }];
 }
 
-/** The props of the MLO card (mlo-card.tsx), as page.tsx passes them. */
+/** Props for an MLO card, if one is rendered. */
 export interface MloCardProps {
   /** The form as edited, and as saved (for what changed). */
   mlo: MloForm;

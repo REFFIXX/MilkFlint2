@@ -122,7 +122,7 @@ export function WifiPage(): ReactElement {
     if (data === undefined) return;
     const changes = forms.flatMap((f, i) => {
       const before = saved[i];
-      return before === undefined || !networkChanged(f, before) ? [] : networkChanges(f, before);
+      return before === undefined || !networkChanged(f, before) ? [] : networkChanges(f, before, false, data.options[f.radio]);
     });
     if (countryDirty && country !== '') {
       for (const radio of data.radios) changes.push({ op: 'set', config: 'wireless', section: radio, values: { country } });

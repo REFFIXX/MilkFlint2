@@ -512,7 +512,13 @@ function setAndUnset(config: string, section: string, options: Record<string, st
  * the Multi-Link network links this band, so its radio stays on while the
  * band's own network is off (only the network's wifi-iface turns off).
  */
-export function networkChanges(f: RadioForm, before: RadioForm, radioNeeded = false): Change[] {
+export function networkChanges(
+  f: RadioForm,
+  before: RadioForm,
+  radioNeeded = false,
+  options?: Partial<Pick<RadioOptions, 'htmodes' | 'muruSupported'>>,
+): Change[] {
+  const hasEht = options?.htmodes?.some((h) => h.startsWith('EHT')) === true;
   const changes: Change[] = [];
   changes.push({
     op: 'set',
@@ -545,7 +551,7 @@ export function networkChanges(f: RadioForm, before: RadioForm, radioNeeded = fa
   }
   // On is OpenWrt's default for the VHT/HE flags, so those are left unset.
   // Wi-Fi 7 does not copy that choice: eht_su_beamformer and eht_mu_beamformer
-  // stay as they were unless they are written 1 or 0 here.
+  // stay as they were unless they are written 1 or 0 on EHT-capable radios.
   if (f.beamforming !== before.beamforming) {
     changes.push(
       f.beamforming
@@ -554,10 +560,10 @@ export function networkChanges(f: RadioForm, before: RadioForm, radioNeeded = fa
             op: 'set',
             config: 'wireless',
             section: f.radio,
-            values: { su_beamformer: '0', he_su_beamformer: '0', eht_su_beamformer: '0' },
+            values: { su_beamformer: '0', he_su_beamformer: '0', ...(hasEht ? { eht_su_beamformer: '0' } : {}) },
           },
     );
-    if (f.beamforming) {
+    if (f.beamforming && hasEht) {
       changes.push({ op: 'set', config: 'wireless', section: f.radio, values: { eht_su_beamformer: '1' } });
     }
   }
@@ -569,18 +575,25 @@ export function networkChanges(f: RadioForm, before: RadioForm, radioNeeded = fa
             op: 'set',
             config: 'wireless',
             section: f.radio,
-            values: { mu_beamformer: '0', he_mu_beamformer: '0', mu_beamformee: '0', eht_mu_beamformer: '0' },
+            values: {
+              mu_beamformer: '0',
+              he_mu_beamformer: '0',
+              mu_beamformee: '0',
+              ...(hasEht ? { eht_mu_beamformer: '0' } : {}),
+            },
           },
     );
-    if (f.muMimo) {
+    if (f.muMimo && hasEht) {
       changes.push({ op: 'set', config: 'wireless', section: f.radio, values: { eht_mu_beamformer: '1' } });
     }
-    changes.push({
-      op: 'set',
-      config: 'milkflint',
-      section: 'wifi',
-      values: { [`muru_${f.band}_mimo_dl`]: f.muMimo ? '1' : '0' },
-    });
+    if (options?.muruSupported === true) {
+      changes.push({
+        op: 'set',
+        config: 'milkflint',
+        section: 'wifi',
+        values: { [`muru_${f.band}_mimo_dl`]: f.muMimo ? '1' : '0' },
+      });
+    }
   }
   if (f.iface !== undefined) {
     changes.push({
@@ -618,7 +631,8 @@ export function networkChanges(f: RadioForm, before: RadioForm, radioNeeded = fa
  * milkflint.wifi part is driverSection's): only what changed, so periods,
  * thresholds and maps set elsewhere stay as they are.
  */
-export function driverChanges(f: RadioForm, before: RadioForm): Change[] {
+export function driverChanges(f: RadioForm, before: RadioForm, options?: Partial<Pick<RadioOptions, 'htmodes'>>): Change[] {
+  const hasEht = options?.htmodes?.some((h) => h.startsWith('EHT')) === true;
   const changes: Change[] = [];
   if (JSON.stringify(sprRadioOptions(f.spr)) !== JSON.stringify(sprRadioOptions(before.spr))) {
     changes.push(...setAndUnset('wireless', f.radio, sprRadioOptions(f.spr)));
@@ -663,8 +677,7 @@ export function driverChanges(f: RadioForm, before: RadioForm): Change[] {
       values: {
         he_su_beamformer: su,
         he_mu_beamformer: mu,
-        eht_su_beamformer: su,
-        eht_mu_beamformer: mu,
+        ...(hasEht ? { eht_su_beamformer: su, eht_mu_beamformer: mu } : {}),
       },
     });
   }
@@ -735,11 +748,11 @@ export function networkImpacts(
 export function driverImpacts(
   forms: readonly RadioForm[],
   saved: readonly RadioForm[],
-  options: Readonly<Record<string, Pick<RadioOptions, 'dfs' | 'cacMs'>>>,
+  options: Readonly<Record<string, Pick<RadioOptions, 'dfs' | 'cacMs'> & Partial<Pick<RadioOptions, 'htmodes'>>>>,
 ): Impact[] {
   return forms.flatMap((f, i): Impact[] => {
     const before = saved[i];
-    if (before?.enabled !== true || driverChanges(f, before).length === 0) return [];
+    if (before?.enabled !== true || driverChanges(f, before, options[f.radio]).length === 0) return [];
     return [{ band: f.band, kind: 'restart', changed: [], radarS: radarCheckSeconds(f, options[f.radio]) }];
   });
 }

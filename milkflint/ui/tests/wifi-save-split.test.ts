@@ -98,8 +98,9 @@ test('a network save writes the band’s network and radio, never a driver optio
     'a new address at each start is cleared, not written',
   );
   assert.ok(options.includes('radio0.mu_beamformee'));
-  assert.ok(options.includes('radio0.eht_su_beamformer'));
-  assert.ok(options.includes('radio0.eht_mu_beamformer'));
+  assert.ok(!options.includes('radio0.eht_su_beamformer'));
+  assert.ok(!options.includes('radio0.eht_mu_beamformer'));
+  assert.ok(!options.includes('wifi.muru_2g_mimo_dl'));
   assert.deepEqual(
     options.filter((o) => DRIVER_OPTIONS.test(o)),
     [],
@@ -274,11 +275,9 @@ test('downlink MU-MIMO on 5 and 6 GHz writes hostapd beamformers; OFDMA does not
   assert.deepEqual(set?.op === 'set' ? set.values : undefined, {
     he_su_beamformer: '1',
     he_mu_beamformer: '0',
-    eht_su_beamformer: '1',
-    eht_mu_beamformer: '0',
   });
   const six = band('radio2', '6g', { beamforming: false, muru: { ...MURU_DEFAULTS, mimoDl: false } });
-  const on = driverChanges({ ...six, muru: { ...six.muru, mimoDl: true } }, six);
+  const on = driverChanges({ ...six, muru: { ...six.muru, mimoDl: true } }, six, { htmodes: ['EHT320'] });
   const turnedOn = on.find((c) => c.op === 'set');
   assert.deepEqual(turnedOn?.op === 'set' ? turnedOn.values : undefined, {
     he_su_beamformer: '0',
@@ -291,17 +290,30 @@ test('downlink MU-MIMO on 5 and 6 GHz writes hostapd beamformers; OFDMA does not
   assert.deepEqual(driverChanges({ ...g2, muru: { ...g2.muru, mimoDl: false } }, g2), []);
 });
 
-test('beamforming and MU-MIMO also write the Wi-Fi 7 flags', () => {
+test('beamforming and MU-MIMO write Wi-Fi 7 flags and muru_mimo_dl only when supported', () => {
   const [before] = two();
   assert.ok(before !== undefined);
-  const off = networkChanges({ ...before, beamforming: false, muMimo: false }, before);
+  const heOpts = { htmodes: ['HE20', 'HE40'], muruSupported: false };
+  const heOff = touched(networkChanges({ ...before, beamforming: false, muMimo: false }, before, false, heOpts));
+  assert.ok(!heOff.includes('radio0.eht_su_beamformer'));
+  assert.ok(!heOff.includes('radio0.eht_mu_beamformer'));
+  assert.ok(!heOff.includes('wifi.muru_2g_mimo_dl'));
+
+  const ehtOpts = { htmodes: ['HE40', 'EHT320'], muruSupported: true };
+  const off = networkChanges({ ...before, beamforming: false, muMimo: false }, before, false, ehtOpts);
   const su = off.find((c) => c.op === 'set' && c.values['eht_su_beamformer'] !== undefined);
   const mu = off.find((c) => c.op === 'set' && c.values['eht_mu_beamformer'] !== undefined);
+  const muruOff = off.find((c) => c.op === 'set' && c.config === 'milkflint' && c.values['muru_2g_mimo_dl'] !== undefined);
   assert.equal(su?.op === 'set' ? su.values['eht_su_beamformer'] : undefined, '0');
   assert.equal(mu?.op === 'set' ? mu.values['eht_mu_beamformer'] : undefined, '0');
-  const on = networkChanges(before, { ...before, beamforming: false, muMimo: false });
+  assert.equal(muruOff?.op === 'set' ? muruOff.values['muru_2g_mimo_dl'] : undefined, '0');
+  const on = networkChanges(before, { ...before, beamforming: false, muMimo: false }, false, ehtOpts);
   assert.equal(on.find((c) => c.op === 'set' && c.values['eht_su_beamformer'] === '1') !== undefined, true);
   assert.equal(on.find((c) => c.op === 'set' && c.values['eht_mu_beamformer'] === '1') !== undefined, true);
+  assert.equal(
+    on.find((c) => c.op === 'set' && c.config === 'milkflint' && c.values['muru_2g_mimo_dl'] === '1') !== undefined,
+    true,
+  );
 });
 
 test('custom BSSID validates unicast MACs and writes wireless.<iface>.macaddr', () => {

@@ -680,7 +680,7 @@ function PhyTab({
                           {p.carrier_changes} flaps · {p.rx_errors}/{p.tx_errors} err · {p.rx_crc_errors} CRC
                         </p>
                       </div>
-                      {canBounce && (
+                      {canBounce ? (
                         <Button
                           variant="outline"
                           size="sm"
@@ -692,6 +692,8 @@ function PhyTab({
                           {bouncing === p.name ? <LoaderCircleIcon className="animate-spin" /> : <RefreshCwIcon />}
                           Bounce
                         </Button>
+                      ) : (
+                        <Badge variant="outline">Conduit</Badge>
                       )}
                     </li>
                   );

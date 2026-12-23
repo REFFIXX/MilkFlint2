@@ -12,7 +12,7 @@ import { airtimeBandDefaults } from '@/features/wifi/airtime';
 import type { RadioForm } from '@/features/wifi/model';
 import { isMuruSupported, MURU_DEFAULTS } from '@/features/wifi/muru';
 import { twtOf } from '@/features/wifi/twt';
-import { MuruSection } from '@/features/wifi-driver/sections';
+import { MuruSection, SharingSection, TwtSection } from '@/features/wifi-driver/sections';
 
 function sampleBand(more: Partial<RadioForm> = {}): RadioForm {
   return {
@@ -183,4 +183,64 @@ test('nothing "in use" is shown while the radio is off or the driver has no such
   await expect.element(unsupported.getByText(/In use now/)).not.toBeInTheDocument();
   await expect.element(unsupported.getByText(/does not expose live MU-MIMO/)).toBeVisible();
   await expect.element(unsupported.getByRole('switch', { name: 'MU-MIMO & OFDMA' })).not.toBeInTheDocument();
+});
+
+test('SharingSection omits driver-only fixed and off modes when sprSupported is false', async () => {
+  const form = sampleBand({ spr: { mode: 'auto', threshold: -72 } });
+  const screen = await render(
+    <TooltipProvider>
+      <SharingSection
+        forms={[form]}
+        options={{
+          radio1: {
+            channels: [],
+            txpowers: [],
+            htmodes: undefined,
+            dfs: [],
+            cacMs: {},
+            spr: { running: true, mode: null, control: null, offset: null },
+            sprSupported: false,
+            twtLimits: false,
+            muru: undefined,
+            muruSupported: false,
+          },
+        }}
+        set={() => () => undefined}
+      />
+    </TooltipProvider>,
+  );
+  await screen.getByRole('combobox', { name: 'Spatial reuse' }).click();
+  await expect.element(screen.getByRole('option', { name: 'Automatic', exact: true })).toBeVisible();
+  await expect.element(screen.getByRole('option', { name: 'Automatic, devices too', exact: true })).toBeVisible();
+  await expect.element(screen.getByRole('option', { name: 'Fixed threshold, devices too', exact: true })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole('option', { name: 'Off', exact: true })).not.toBeInTheDocument();
+});
+
+test('TwtSection hides policy controls when twtLimits is false', async () => {
+  const form = sampleBand({ twt: { ...twtOf(undefined, () => undefined), on: true } });
+  const screen = await render(
+    <TooltipProvider>
+      <TwtSection
+        forms={[form]}
+        options={{
+          radio1: {
+            channels: [],
+            txpowers: [],
+            htmodes: undefined,
+            dfs: [],
+            cacMs: {},
+            spr: undefined,
+            sprSupported: false,
+            twtLimits: false,
+            muru: undefined,
+            muruSupported: false,
+          },
+        }}
+        set={() => () => undefined}
+      />
+    </TooltipProvider>,
+  );
+  await expect.element(screen.getByRole('switch', { name: 'Offer wake schedules' })).toHaveAttribute('aria-checked', 'true');
+  await expect.element(screen.getByRole('combobox', { name: 'Sleep schedules' })).not.toBeInTheDocument();
+  await expect.element(screen.getByText('Longest sleep')).not.toBeInTheDocument();
 });

@@ -480,7 +480,7 @@ export function pathSteps(p: PathInput): { shared: PathStep[]; last: PathStep[] 
  * Chip protection threshold used by the dashboard temperature colours.
  * The Wi-Fi firmware and Ethernet PHYs start protecting themselves around
  * 120 °C; the CPU thermal zone warns there and powers the router off a few
- * degrees higher. Flint 2's fan trips are lower and are the fan's job.
+ * degrees higher.
  */
 export const CHIP_LIMIT_C = 120;
 /** Hot: within 10 °C of that limit. Warm: within 25 °C. Below, a normal working temperature. */

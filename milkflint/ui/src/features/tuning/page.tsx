@@ -212,7 +212,7 @@ export function TuningPage(): ReactElement {
                 id="tune-steer"
                 label="Packet steering"
                 {...explain(
-                  'OpenWrt spreads incoming packets across the four Cortex-A73 cores. This is OpenWrt’s own packet_steering setting.',
+                  'OpenWrt spreads incoming packets across the four Cortex-A53 cores. This is OpenWrt’s own packet_steering setting.',
                   ['network.@globals[0].packet_steering'],
                   { recommended: 'Standard' },
                 )}
@@ -238,7 +238,7 @@ export function TuningPage(): ReactElement {
                 id="tune-gov"
                 label="CPU speed policy"
                 {...explain(
-                  'The kernel’s CPU governor. Saved and re-applied on every boot by milkflint-tuning. The fan still follows the board’s thermal trips.',
+                  'The kernel’s CPU governor. Saved and re-applied on every boot by milkflint-tuning. Thermal throttling still follows MT7986A thermal trips.',
                   ['milkflint.tuning.governor'],
                   { recommended: 'schedutil' },
                 )}
@@ -274,7 +274,7 @@ export function TuningPage(): ReactElement {
                   id="tune-cc"
                   label="TCP congestion control"
                   {...explain(
-                    'Controls how router-originated TCP connections (downloads, VPN, proxies like Tachyon/sing-box) ramp speed. Saved and re-applied on every boot.',
+                    'Controls how router-originated TCP connections (downloads, VPN, proxies like sing-box) ramp speed. Saved and re-applied on every boot.',
                     ['net.ipv4.tcp_congestion_control'],
                     { recommended: 'cubic (or bbr for high-latency links)' },
                   )}

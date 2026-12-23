@@ -258,7 +258,7 @@ export function WifiRoamingPage(): ReactElement {
               label="All AP networks"
               error={selectionError}
               {...explain(
-                'Writes the same roaming settings to every AP interface on this router except the guest networks and the Multi-Link (MLO) network. Recommended: On for a single household SSID. Turn Off only when you want roaming on some SSIDs and not others.',
+                'Writes the same roaming settings to every AP interface on this router except the guest networks. Recommended: On for a single household SSID. Turn Off only when you want roaming on some SSIDs and not others.',
                 ['wireless.@wifi-iface'],
               )}
             >
