@@ -7,9 +7,9 @@
 //
 //   wifi-scan wlan0 wlan0.1 wlan0.2
 //
-// Callers pass ifnames, not phy names: on MT7996 multi-radio the three
-// bands share one phy, so a phy list would trigger the same radio three
-// times and leave 2.4 / 5 GHz unscanned. Scans run sequentially because
+// Callers pass ifnames, not phy names: GL-MT6000 (MT7986) uses separate
+// 2.4 GHz and 5 GHz phys, and passing ifnames also stays safe on multi-radio
+// hardware where bands share one phy. Scans run sequentially because
 // mac80211 / mt76 reject a second TRIGGER_SCAN with "Object busy" while
 // another is in flight on that wiphy.
 //
@@ -19,7 +19,7 @@
 // NL80211_SCAN_FLAG_AP lets an access point that's beaconing scan, and
 // FLUSH empties the wiphy's cache first, so only networks heard now are
 // listed. Results are collected after each band before the next FLUSH
-// (shared MT7996 phy). Information elements are parsed as IEEE
+// (safe on shared-phy hardware too). Information elements are parsed as IEEE
 // 802.11-2020 9.4.2 lays them out.
 'use strict';
 
@@ -353,7 +353,7 @@ const ifaces = nl.request(c.NL80211_CMD_GET_INTERFACE, c.NLM_F_DUMP) ?? [];
 // this router's own access points, on any radio: not neighbours
 const own = map(filter(ifaces, (i) => i.iftype == c.NL80211_IFTYPE_AP), (i) => lc(i.mac));
 
-// unique ifnames, in the order asked (Scan every band walks 2.4 → 5 → 6)
+// unique ifnames, in the order asked (Scan every band walks 2.4 → 5)
 const asked = [];
 for (let name in ARGV) {
 	if (index(asked, name) < 0)
@@ -383,9 +383,8 @@ for (let ifname in asked) {
 // drain stale events so a previous scan doesn't count for the first band
 nl.waitfor([ c.NL80211_CMD_NEW_SCAN_RESULTS, c.NL80211_CMD_SCAN_ABORTED ], 1);
 
-// Collect after each band. FLUSH is per-wiphy: on MT7996 the three bands share
-// one phy, so a later band's FLUSH would wipe earlier results if we only dumped
-// once at the end (LuCI Channel Analysis still shows neighbours; Nearby looks empty).
+// Collect after each band. FLUSH is per-wiphy: on shared-phy hardware a later
+// band's FLUSH would wipe earlier results if we only dumped once at the end.
 const found = {};
 for (let r in radios) {
 	if (r.error)

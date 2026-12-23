@@ -197,7 +197,7 @@ fi
 # switching a band on or back to goals set by hand stays as chosen.
 if [ -z "$(uci -q get milkflint.defaults.airtime)" ]; then
 	uci -q get milkflint.wifi > /dev/null || uci set milkflint.wifi=wifi
-	for band in 2g 5g 6g; do
+	for band in 2g 5g; do
 		[ -n "$(uci -q get "milkflint.wifi.airtime_${band}_auto")" ] || uci set "milkflint.wifi.airtime_${band}_auto=balanced"
 	done
 	uci -q batch <<-UCI

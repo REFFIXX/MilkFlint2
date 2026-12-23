@@ -11,14 +11,13 @@ const WORLD = '/etc/apk/world';
 const MAX_OUTPUT = 8000;
 const MAX_RESULTS = 80;
 
-// Packages essential to the router/UI/SSH/LCD that must never be removed or
+// Packages essential to the router/UI/SSH that must never be removed or
 // overwritten from public snapshot feeds via this UI.
 const PROTECTED = {
 	'base-files': true,
 	'busybox': true,
 	'dropbear': true,
 	'ethtool': true,
-	'glinet-panel-ui': true,
 	'kernel': true,
 	'libc': true,
 	'libgcc1': true,
@@ -27,7 +26,6 @@ const PROTECTED = {
 	'mesh11sd': true,
 	'milkflint-bcrypt': true,
 	'milkflint-ui': true,
-	'milkflint4-lcd-control': true,
 	'netifd': true,
 	'openwrt-keyring': true,
 	'procd': true,
@@ -198,7 +196,7 @@ return {
 				if (is_kmod(name))
 					return {
 						ok: false,
-						output: 'Blocked: snapshot kmod-* kernel modules do not match MilkFlint4’s kernel 6.18.'
+						output: 'Blocked: snapshot kmod-* kernel modules do not match MilkFlint2’s kernel 6.18.'
 					};
 				if (PROTECTED[name])
 					return {
@@ -209,7 +207,7 @@ return {
 				if (pins[name] != null)
 					return {
 						ok: false,
-						output: `${name} is pinned to MilkFlint4’s built-in version (${pins[name]}).`
+						output: `${name} is pinned to MilkFlint2’s built-in version (${pins[name]}).`
 					};
 				return run_apk(`apk add -- ${sh_quote(name)}`, 60);
 			}
@@ -229,7 +227,7 @@ return {
 				if (pins[name] != null)
 					return {
 						ok: false,
-						output: `${name} is pinned to MilkFlint4’s built-in build and cannot be removed here.`
+						output: `${name} is pinned to MilkFlint2’s built-in build and cannot be removed here.`
 					};
 				return run_apk(`apk del -- ${sh_quote(name)}`, 60);
 			}

@@ -96,7 +96,7 @@ const INTERVAL = setting('interval', 10, 2, 300);
 const DIR = PERSIST ? DISK : RAM;
 const START_MS = time() * 1000;
 
-// the WAN port (`ports wan`; `wan` on the Flint 4), whose
+// the WAN port (`ports wan`; `eth1` on the Flint 2), whose
 // link, queues and CAKE the debug counters follow, and Smart Queue's ifb for
 // its downloads (before the functions that use them: a name declared later
 // is a global to them, undeclared)
@@ -104,7 +104,7 @@ function wan_port() {
 	const p = popen('/usr/libexec/milkflint/ports wan 2>/dev/null', 'r');
 	const dev = trim(p?.read('all') ?? '');
 	p?.close();
-	return match(dev, /^[A-Za-z0-9_-]+$/) ? dev : 'wan';
+	return match(dev, /^[A-Za-z0-9_-]+$/) ? dev : 'eth1';
 }
 const WAN = wan_port();
 const IFB = 'ifb4' + WAN;
@@ -731,9 +731,8 @@ function access_points(conn) {
 	for (let obj in conn.list() ?? []) {
 		// (by its start, not a pattern: this looks at every ubus object)
 		const dev = (substr(obj, 0, 8) == 'hostapd.') ? substr(obj, 8) : '';
-		// ap-mld* is the MLD netdev. ethtool -S on it NULL-derefs in
-		// mac80211 sta_set_sinfo on mt7996e (2.0.0 panic loop). Stats stay
-		// on the per-band AP interfaces.
+		// ap-mld* is the MLD netdev. Stats stay on the per-band AP interfaces
+		// (ethtool -S on an MLD interface has caused mac80211 NULL-deref panics).
 		if (dev == '' || match(dev, /^ap-mld/))
 			continue;
 		const phy = trim(readfile(`/sys/class/net/${dev}/phy80211/name`) ?? '');
@@ -778,7 +777,7 @@ function sample(conn, minute) {
 			// hostapd's own state: its channel, without asking the driver
 			const status = conn.call(`hostapd.${dev}`, 'get_status') ?? {};
 			const f = status.freq ?? 0;
-			const band = (f > 5925) ? '6 GHz' : (f > 4900) ? '5 GHz' : '2.4 GHz';
+			const band = (f > 4900) ? '5 GHz' : '2.4 GHz';
 			const q = phy_queued(phy);
 			wifi_line('info', sprintf('%s: %s ch %s, %d device%s%s%s', dev, band, status.channel ?? '?', length(list),
 				length(list) == 1 ? '' : 's', noises[dev] ? `, noise ${noises[dev]} dBm` : '',
@@ -997,7 +996,7 @@ function irq_counts() {
 			cpus = length(match(l, /CPU[0-9]+/g) ?? []);
 			continue;
 		}
-		if (!match(l, /ethernet|mt7915e|mt7996e/))
+		if (!match(l, /ethernet|mt7915e/))
 			continue;
 		const f = split(trim(l), / +/);
 		let n = 0;
@@ -1551,8 +1550,7 @@ function twt_count(phy) {
 // The DL/UL ones count while the driver's muru_debug is on (the image's
 // hotplug turns it on). ethtool needs rtnl, hence bounded().
 function mu_counters(dev) {
-	// ethtool -S on an MLD interface calls sta_set_sinfo with a NULL station
-	// on mt7996e and panics. Stats stay on the per-band AP interfaces.
+	// Stats stay on the per-band AP interfaces (avoid ethtool -S on MLD netdevs).
 	if (match(dev, /^ap-mld/))
 		return null;
 	const out = bounded(`ethtool -S ${dev}`, 3000);

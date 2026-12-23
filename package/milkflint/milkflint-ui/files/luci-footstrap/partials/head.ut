@@ -214,7 +214,7 @@
 					   is the same one fs-prefs.js validates against — a name in one and not the
 					   other paints here and is taken away by the first live change. */
 					if (p === null) p = sd.palette || null;
-					/* Monokai milk = bare :root (MilkFlint4 default); footstrap blue and the rest are opt-in. */
+					/* Monokai milk = bare :root (MilkFlint2 default); footstrap blue and the rest are opt-in. */
 					if (p === 'footstrap' || p === 'hicontrast' || p === 'bootstrap' || p === '2020' || p === 'forum') root.setAttribute('data-palette', p);
 					else root.removeAttribute('data-palette');
 

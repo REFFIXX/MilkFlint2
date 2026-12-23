@@ -1,6 +1,6 @@
 #!/bin/sh
 # Multi-user (OFDMA / MU-MIMO) flags for each radio's Wi-Fi driver, from
-# milkflint.wifi.muru_<band>_<flag> (band 2g, 5g, 6g):
+# milkflint.wifi.muru_<band>_<flag> (band 2g, 5g):
 #   ofdma_dl  0 off, unset (or anything else) 1 on
 #   mimo_dl   0 off, unset (or anything else) 1 on
 #   ofdma_ul  1 on,  unset (or anything else) 0 off
@@ -23,8 +23,9 @@ for phy; do
 	case "$info" in *"Band 1:"*) bands=$((bands + 1)); band=2g ;; esac
 	case "$info" in *"Band 2:"*) bands=$((bands + 1)); band=5g ;; esac
 	case "$info" in *"Band 4:"*) bands=$((bands + 1)); band=6g ;; esac
-	# On multi-band single-phy hardware (e.g. MT7996 phy0), mt76/muru is shared
-	# across all bands; do not silently apply 6 GHz settings to 2.4/5 GHz.
+	# On multi-band single-phy hardware, mt76/muru is shared across all bands;
+	# GL-MT6000 (MT7986) uses separate dual-phy 2.4/5 GHz radios with stock mt76,
+	# and this guard prevents writing to any shared phy.
 	[ "$bands" -eq 1 ] || continue
 	odl=1
 	[ "$(uci -q get "milkflint.wifi.muru_${band}_ofdma_dl")" = 0 ] && odl=0

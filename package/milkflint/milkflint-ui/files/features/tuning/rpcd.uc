@@ -1,4 +1,4 @@
-// Performance tuning for Flint 4: stock firewall flow offload, OpenWrt
+// Performance tuning for Flint 2: stock firewall flow offload, OpenWrt
 // packet steering, CPU governor, TCP congestion control, and conntrack limit.
 // No WED and no board hotplug.
 'use strict';

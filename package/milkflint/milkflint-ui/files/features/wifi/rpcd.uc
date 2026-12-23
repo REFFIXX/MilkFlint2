@@ -148,8 +148,8 @@ function phy_of(dev) {
 }
 
 // hostapd's control socket presence and config file for a resolved { phy, radio }.
-// Multi-radio phys (like MT7996 on GL-BE14000) use /var/run/hostapd/phy0.<n>-*
-// sockets and /var/run/hostapd-phy0.<n>.conf; single-radio phys omit ".<n>".
+// Multi-radio phys (GL-MT6000 uses separate MT7986 2.4/5 GHz phys, which omit
+// ".<n>") use /var/run/hostapd/phy0.<n>-* sockets and /var/run/hostapd-phy0.<n>.conf.
 function hostapd_state(target) {
 	const phy = target.phy, radio = target.radio;
 	const sockets = lsdir('/var/run/hostapd') ?? [];
@@ -230,7 +230,7 @@ function twt(target) {
 	const policy_text = readfile(`${base}/mt76/twt_policy`);
 	const capable = [];
 	let stations = 0;
-	// Scope netdev inspection to the queried radio on multi-radio phys (e.g. MT7996 phy0).
+	// Scope netdev inspection to the queried radio on multi-radio phys.
 	const radio_ifnames = {};
 	if (target.radio != null) {
 		const c = cursor();
@@ -283,7 +283,7 @@ function twt(target) {
 }
 
 // hostapd's config for a radio (/var/run/hostapd-<phy>.<radio>.conf on
-// multi-radio phys like MT7996, else /var/run/hostapd-<phy>.conf, which
+// multi-radio phys, else /var/run/hostapd-<phy>.conf, which
 // wifi-scripts write with only what the radio supports and the settings allow;
 // files of earlier phys stay behind after a driver reload, so only while an
 // access point of this radio is up: its control socket). VHT (Wi-Fi 5) only on 5 GHz.

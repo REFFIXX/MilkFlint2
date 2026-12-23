@@ -13,7 +13,7 @@ const PREFIX = '/cgi-bin/luci=/usr/share/ucode/luci/uhttpd.uc';
 const MENU_DIR = '/usr/share/luci/menu.d';
 const MAX_MINUTES = 10080;
 
-// Core LuCI menus handled natively by MilkFlint4 (hidden from the third-party app launcher).
+// Core LuCI menus handled natively by MilkFlint2 (hidden from the third-party app launcher).
 const CORE_MENUS = {
 	'luci-base.json': true,
 	'luci-mod-status.json': true,

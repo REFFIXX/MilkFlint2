@@ -115,7 +115,7 @@ return {
 				if (running(state()))
 					return { error: 'busy' };
 				// Nearby-network scan and this scan both drive the same wiphy;
-				// overlapping them has left 5 GHz stuck on MT7996.
+				// overlapping them can leave 5 GHz stuck.
 				try {
 					const nearby = json(readfile('/tmp/milkflint/wifi-scan.json') ?? 'null');
 					if (nearby?.state == 'running' && time() - nearby.started < 120)

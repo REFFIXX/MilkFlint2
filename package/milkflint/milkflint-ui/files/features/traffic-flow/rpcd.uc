@@ -1,4 +1,4 @@
-// Live Traffic Flow telemetry for MilkFlint4.
+// Live Traffic Flow telemetry for MilkFlint2.
 // Returns a single lightweight snapshot per poll combining:
 //   - active conntrack flows aggregated by country, ASN, TCP/UDP port, service, and device
 //   - cached GeoIP + ASN lookups (prefers user's MaxMind DB in /usr/share/GeoIP,

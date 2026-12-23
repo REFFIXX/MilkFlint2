@@ -3,8 +3,8 @@
 // background (/usr/libexec/milkflint/wifi-scan), since it takes seconds and
 // rpcd answers one call at a time; it writes its results to STATE.
 //
-// Callers pass access-point ifnames (not phy names): on MT7996 multi-radio
-// the bands share one phy, so a phy list would scan the wrong interfaces.
+// Callers pass access-point ifnames (not phy names): GL-MT6000 (MT7986) has
+// separate 2.4/5 GHz phys, and ifnames also stay safe on multi-radio hardware.
 'use strict';
 
 import { mkdir, readfile, rename, writefile } from 'fs';

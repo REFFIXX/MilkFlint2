@@ -1,6 +1,6 @@
 #!/bin/sh
 # What each radio's Wi-Fi driver agrees to of devices' Target Wake Time requests,
-# from milkflint.wifi.twt_<band>_<name> (band 2g, 5g, 6g), unset for the default:
+# from milkflint.wifi.twt_<band>_<name> (band 2g, 5g), unset for the default:
 #   max_interval  longest sleep between wake periods, ms; 0 no limit (60000)
 #   min_interval  shortest, ms (0)
 #   min_wake      least time awake in a wake period, in 256 us (64, the least)
@@ -37,8 +37,9 @@ for phy; do
 	case "$info" in *"Band 1:"*) bands=$((bands + 1)); band=2g ;; esac
 	case "$info" in *"Band 2:"*) bands=$((bands + 1)); band=5g ;; esac
 	case "$info" in *"Band 4:"*) bands=$((bands + 1)); band=6g ;; esac
-	# On multi-band single-phy hardware (e.g. MT7996 phy0), mt76/twt_policy is shared
-	# across all bands; do not silently apply 6 GHz settings to 2.4/5 GHz.
+	# On multi-band single-phy hardware, mt76/twt_policy is shared across all bands;
+	# GL-MT6000 (MT7986) uses separate dual-phy 2.4/5 GHz radios with stock mt76,
+	# and this guard prevents writing to any shared phy.
 	[ "$bands" -eq 1 ] || continue
 	trigger=$(uci -q get "milkflint.wifi.twt_${band}_trigger")
 	[ "$trigger" = never ] || trigger=allow

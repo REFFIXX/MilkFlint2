@@ -102,19 +102,19 @@ function steering(dev) {
 	return { cpus, napi: sort(napi), rps: sort(rps) };
 }
 
-// RSS lives on the MAC that is not the switch. Flint 4 names that port wan
-// (gmac2 in the board DTS). No board script.
+// RSS lives on the MAC that is not the switch. Flint 2 names that port eth1
+// (gmac1 in the board DTS). No board script.
 function rss_dev() {
-	if (lsdir('/sys/class/net/wan') != null)
-		return 'wan';
+	if (lsdir('/sys/class/net/eth1') != null)
+		return 'eth1';
 	for (let dev in lsdir('/sys/class/net') ?? [])
 		if (match(realpath(`/sys/class/net/${dev}/device/driver`) ?? '', /mtk_soc_eth$/))
 			return dev;
-	return 'wan';
+	return 'eth1';
 }
 
 // Ethernet IRQ role from its /proc/interrupts name. MT7986 GIC numbers are
-// not used: this image is MT7988, and a name of just "ethernet" is not a ring.
+// not used, and a name of just "ethernet" is not a ring.
 function eth_irq_kind(name) {
 	if (match(name, /tx/))
 		return 'tx';

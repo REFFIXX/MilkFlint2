@@ -12,8 +12,8 @@
 //   useful rate = the rate the router sends to it at
 //                 x the share of its frames that get through
 //
-//   full   at or above the band's "good link" rate (60 Mbit/s on 5 and
-//          6 GHz, 15 on 2.4 GHz, unless set otherwise): a full share,
+//   full   at or above the band's "good link" rate (60 Mbit/s on 5 GHz,
+//          15 on 2.4 GHz, unless set otherwise): a full share,
 //          nothing changed
 //   slow   below that: a share that shrinks with the square root of the
 //          useful rate (a quarter of the rate, half the share), so it still
