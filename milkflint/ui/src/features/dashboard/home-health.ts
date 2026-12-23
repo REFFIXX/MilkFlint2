@@ -9,6 +9,12 @@ const luciStatusSchema = z.object({
   until: z.number().nullable().optional(),
 });
 
+const mwan3ServiceSchema = z.object({
+  installed: z.boolean(),
+  enabled: z.boolean(),
+  running: z.boolean(),
+});
+
 export interface HomeHealthState {
   wifiAllOff: boolean;
   countryChosen: boolean;
@@ -29,11 +35,12 @@ export function shouldShowFirstBootWizard(health: HomeHealthState | undefined, d
 }
 
 export async function loadHomeHealthState(): Promise<HomeHealthState> {
-  const [wireless, system, sqm, mwan3, milkflint, firewall, network, luci] = await Promise.all([
+  const [wireless, system, sqm, mwan3, mwan3Service, milkflint, firewall, network, luci] = await Promise.all([
     getConfig('wireless').catch(() => []),
     getConfig('system').catch(() => []),
     getConfig('sqm').catch(() => []),
     getConfig('mwan3').catch(() => []),
+    call('milkflint.mwan3', 'service', {}, mwan3ServiceSchema).catch(() => undefined),
     getConfig('milkflint').catch(() => []),
     getConfig('firewall').catch(() => []),
     getConfig('network').catch(() => []),
@@ -56,7 +63,10 @@ export async function loadHomeHealthState(): Promise<HomeHealthState> {
     const ul = Number(q['upload'] ?? 0);
     return dl > 1_500_000 || ul > 1_500_000;
   });
-  const mwan3On = mwan3.some((s) => s['.type'] === 'interface' && s['enabled'] === '1');
+  const mwan3On =
+    mwan3Service !== undefined
+      ? mwan3Service.enabled || mwan3Service.running
+      : mwan3.some((s) => s['.type'] === 'interface' && s['enabled'] === '1');
   const fwDefaults = firewall.find((s) => s['.type'] === 'defaults');
   const hwOffloadOn = fwDefaults?.['flow_offloading_hw'] === '1';
   const emptyVlanLabels: string[] = [];

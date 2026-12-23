@@ -50,7 +50,7 @@ import { dnsAnswer, moreSummary, outsideNote } from './answer';
 import { getDnsStatus } from './api';
 import { CacheCard } from './cache-card';
 import { homeDhcp, loops, readDeviceDns } from './device-dns';
-import { INTERCEPT, type InterceptZone, isInterceptSection, interceptOn, interceptSection } from './intercept';
+import { customVlanInterceptZones, INTERCEPT, isInterceptSection, interceptOn, interceptSection } from './intercept';
 import {
   backupPick,
   backupUseOf,
@@ -208,16 +208,14 @@ async function loadDns(): Promise<DnsData> {
     intercepts: firewall
       .filter((s) => s['.type'] === 'redirect' && isInterceptSection(s['.name']))
       .map((s) => ({ section: s['.name'], enabled: bool(s, 'enabled', true) })),
+    customVlanIntercepts: customVlanInterceptZones(firewall, milkflint),
     interceptZones: [
       'lan',
       ...firewall.flatMap((s): GuestId[] => {
         const name = str(s, 'name');
         return s['.type'] === 'zone' && isGuestNetwork(name) ? [name] : [];
       }),
-      ...firewall.flatMap((s): InterceptZone[] => {
-        const name = str(s, 'name');
-        return s['.type'] === 'zone' && name !== undefined && /^vlan\d{1,4}$/.test(name) ? [name as `vlan${number}`] : [];
-      }),
+      ...customVlanInterceptZones(firewall, milkflint),
       // Remote access's zone while it's on (off, the page turns its redirect off with the rest)
       ...firewall.flatMap((s): (typeof SERVER)[] =>
         s['.type'] === 'zone' && str(s, 'name') === SERVER && bool(s, 'enabled', true) ? [SERVER] : [],

@@ -17,6 +17,7 @@ import { href } from '@/lib/router';
 import { sharedCall } from '@/lib/shared-call';
 import { cn } from '@/lib/utils';
 import { loadAllGuests, loadGuest } from '../wifi-guest/api';
+import { isIotNetwork } from '../wifi-guest/guest';
 import { type GuestData, joinCodes } from '../wifi-guest/model';
 import { Dot, OffNote, StateBadge, Widget, WidgetLink } from './widget';
 import { useWidgetInfo } from './widget-info';
@@ -42,7 +43,7 @@ export function GuestCard(): ReactElement {
   const page = useWidgetInfo().size.w === 1 ? 1 : 2;
   const [start, setStart] = useState(0);
   const [joining, setJoining] = useState<{ label: string; code: Code }>();
-  const link = <WidgetLink href={href('wifi-guest')}>Guest Wi-Fi</WidgetLink>;
+  const link = <WidgetLink href={href('wifi-guest')}>Guest &amp; IoT</WidgetLink>;
   if (data === undefined) {
     return (
       <Widget aside={error === undefined ? undefined : link}>
@@ -168,7 +169,11 @@ function Network({
   return (
     <li className="flex min-w-0 flex-col gap-2 text-sm">
       <div className="flex min-w-0 items-center justify-between gap-2">
-        <a href={href('wifi-guest')} className="truncate text-base font-semibold link" title={f.label}>
+        <a
+          href={href((f.kind !== undefined ? f.kind === 'devices' : isIotNetwork(f.label)) ? 'wifi-iot' : 'wifi-guest')}
+          className="truncate text-base font-semibold link"
+          title={f.label}
+        >
           {f.label}
         </a>
         <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">

@@ -1012,7 +1012,7 @@ function milkflintStub(object, method, params = {}) {
             packets: 90_000 + cpuTick * 40,
             drops: 2,
             backlog: 0,
-            options: { bandwidth: 900_000_000, diffserv: 'diffserv3', overhead: 44 },
+            options: { bandwidth: 112_500_000, diffserv: 'diffserv3', overhead: 44 },
             tins: [
               { sent_bytes: 2e6, avg_delay_us: 120, base_delay_us: 40, drops: 0 },
               { sent_bytes: 8e6, avg_delay_us: 800, base_delay_us: 200, drops: 1 },
@@ -1028,7 +1028,7 @@ function milkflintStub(object, method, params = {}) {
             packets: 20_000 + cpuTick * 10,
             drops: 0,
             backlog: 0,
-            options: { bandwidth: 90_000_000, overhead: 44 },
+            options: { bandwidth: 11_250_000, overhead: 44 },
             tins: [{ sent_bytes: 1.5e6, avg_delay_us: 300, base_delay_us: 80, drops: 0 }],
           },
         ],
@@ -1217,7 +1217,7 @@ function milkflintStub(object, method, params = {}) {
     case 'milkflint.banip survey':
       return { entries: [], total: 0, offset: 0 };
     case 'milkflint.banip report':
-      return { generated: NOW(), summary: {} };
+      return { timestamp: null, generated: NOW(), autoadd: null, sets: {}, flood: null, counting: false };
     case 'milkflint.banip drops':
       return { entries: [], total: 0 };
     case 'milkflint.banip log':

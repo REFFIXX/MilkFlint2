@@ -253,7 +253,7 @@ export function DashboardPage(): ReactElement {
     ) : (
       data !== undefined && (
         <>
-          <HealthNoticesPill health={health} />
+          <HealthNoticesPill health={health} ap={ap} />
           {/* a calm theme says "Live" only when it isn't: while reconnecting */}
           {(!onRequest || error !== undefined) && <Live stale={error !== undefined} />}
           {/* not while what the router keeps isn't known: a save would replace it */}

@@ -44,7 +44,7 @@ const REFRESH_OPTIONS: readonly { value: RefreshKey; label: string; title: strin
 ];
 
 function TimelineStrip({ points }: { points: readonly TimelinePoint[] }): ReactElement {
-  const maxVal = Math.max(4, ...points.map((p) => p.web + p.quic + p.other + p.probes));
+  const maxVal = Math.max(4, ...points.map((p) => Math.max(p.web, p.quic, p.other, p.probes * 2)));
   const w = 600;
   const h = 58;
   const step = points.length > 1 ? w / (points.length - 1) : w;
@@ -232,6 +232,7 @@ export function TrafficFlowPage(): ReactElement {
                   <GlobeIcon className="size-3" /> {selectedCc}
                   <button
                     type="button"
+                    aria-label="Clear country filter"
                     className="ml-1 cursor-pointer hover:text-foreground"
                     onClick={() => {
                       setSelectedCc(undefined);

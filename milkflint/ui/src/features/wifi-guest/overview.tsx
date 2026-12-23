@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { wifiQrText } from '@/lib/qr';
 import { cn } from '@/lib/utils';
 import type { Guest } from './api';
-import type { GuestId } from './guest';
+import { type GuestId, isIotNetwork } from './guest';
 import { type JoinCode, joinCodes, labelOf, type NetForm, networkSummary, type Radio } from './model';
 
 /** The QR code to join, small, opening a larger one (one per band when the bands differ). */
@@ -72,6 +72,7 @@ export function GuestOverview({
   guests,
   selected,
   onSelect,
+  scope = 'guest',
 }: {
   /** As edited: new networks not saved yet among them. */
   forms: readonly NetForm[];
@@ -82,12 +83,21 @@ export function GuestOverview({
   guests: Record<GuestId, readonly Guest[]> | undefined;
   selected: GuestId | undefined;
   onSelect: (id: GuestId) => void;
+  scope?: 'guest' | 'iot';
 }): ReactElement {
   const choosing = forms.length > 1;
+  const heading =
+    scope === 'iot'
+      ? forms.length === 1
+        ? 'Your IoT network'
+        : 'Your IoT networks'
+      : forms.length === 1
+        ? 'Your guest network'
+        : 'Your guest networks';
   return (
     <Card className="gap-0 pb-0">
       <CardHeading
-        title={forms.length === 1 ? 'Your guest network' : 'Your guest networks'}
+        title={heading}
         description={
           choosing ? 'On the air now, with its devices. Pick one for its settings below.' : 'On the air now, with its devices.'
         }
@@ -110,6 +120,9 @@ export function GuestOverview({
               <span className="flex min-w-0 flex-col gap-1">
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{label}</span>
+                  <Badge variant="outline">
+                    {(shown.kind !== undefined ? shown.kind === 'devices' : isIotNetwork(label)) ? 'IoT / Smart home' : 'Guest'}
+                  </Badge>
                   {status}
                 </span>
                 <span className="text-sm break-words text-muted-foreground sm:truncate">{networkSummary(shown, radios)}</span>

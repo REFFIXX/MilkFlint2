@@ -2,7 +2,7 @@
 // panels, charcoal ink, and Monokai's pink / cyan / green accents instead of
 // Honey milk's warm paper and rust.
 import type { Theme } from '../contract.ts';
-import { series } from '../primitives.ts';
+import { logo, series } from '../primitives.ts';
 import { plainMilk } from './plain-milk.ts';
 
 const ink = (alpha: number): string => `oklch(22% 0.02 320 / ${alpha})`;
@@ -75,9 +75,9 @@ const monoRed = {
   950: 'oklch(22% 0.06 20)',
 } as const;
 
-const brandStone = '#2d2a2e';
-const brandStoneDark = '#727072';
-const brandMilk = '#fcfcfa';
+const brandStone = logo.stone;
+const brandStoneDark = logo.stoneOnDark;
+const brandMilk = logo.milk;
 
 export const monokaiMilk = {
   ...plainMilk,

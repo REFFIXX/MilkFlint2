@@ -84,7 +84,7 @@ test('validatePort: range and taken', () => {
   assert.equal(validatePort('22', [22], 22), undefined, 'keeping the current Dropbear port is fine');
 });
 
-test('validateSsh refuses password-off with zero keys', () => {
+test('validateSsh refuses password-off or root-password-off with zero keys', () => {
   const form = {
     enabled: true,
     port: '22',
@@ -94,6 +94,7 @@ test('validateSsh refuses password-off with zero keys', () => {
     gatewayPorts: false,
   };
   assert.equal(validateSsh(form, 0, []).passwordAuth !== undefined, true);
+  assert.equal(validateSsh({ ...form, passwordAuth: true, rootPasswordAuth: false }, 0, []).passwordAuth !== undefined, true);
   assert.equal(validateSsh(form, 1, []).passwordAuth, undefined);
 });
 

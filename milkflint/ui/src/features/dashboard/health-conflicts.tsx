@@ -29,7 +29,7 @@ interface HomeNotice {
   actionHref: string;
 }
 
-function buildNotices(health: HomeHealthState | undefined): HomeNotice[] {
+function buildNotices(health: HomeHealthState | undefined, ap = false): HomeNotice[] {
   if (health === undefined) return [];
   const items: HomeNotice[] = [];
   if (health.luciOn) {
@@ -43,18 +43,18 @@ function buildNotices(health: HomeHealthState | undefined): HomeNotice[] {
       actionHref: href('luci-access'),
     });
   }
-  if (health.hwOffloadWithSqm) {
+  if (!ap && health.hwOffloadWithSqm) {
     items.push({
       id: 'hw-sqm',
       tone: 'warning',
       icon: TriangleAlertIcon,
       title: 'Hardware offload bypasses Smart Queue',
-      detail: 'Re-save Performance tuning to turn hardware offload off so CAKE applies.',
-      actionLabel: 'Performance tuning',
-      actionHref: href('tuning'),
+      detail: 'Turn hardware offloading off when you save Smart Queue so CAKE applies.',
+      actionLabel: 'Smart Queue',
+      actionHref: href('sqm'),
     });
   }
-  if (health.sqmMultiGig) {
+  if (!ap && health.sqmMultiGig) {
     items.push({
       id: 'sqm-rate',
       tone: 'info',
@@ -79,7 +79,7 @@ function buildNotices(health: HomeHealthState | undefined): HomeNotice[] {
       actionHref: href('vlans'),
     });
   }
-  if (health.sqmWithMwan3) {
+  if (!ap && health.sqmWithMwan3) {
     items.push({
       id: 'sqm-mwan3',
       tone: 'info',
@@ -175,9 +175,15 @@ export function FirstBootWizard({
  * Compact header pill replacing stacked Home banners. Clicking opens a clean
  * dialog with each notice and a direct link to the page that owns it.
  */
-export function HealthNoticesPill({ health }: { health: HomeHealthState | undefined }): ReactElement | null {
+export function HealthNoticesPill({
+  health,
+  ap = false,
+}: {
+  health: HomeHealthState | undefined;
+  ap?: boolean;
+}): ReactElement | null {
   const [open, setOpen] = useState(false);
-  const notices = buildNotices(health);
+  const notices = buildNotices(health, ap);
   if (notices.length === 0) return null;
 
   const hasWarning = notices.some((n) => n.tone === 'warning');
@@ -194,7 +200,7 @@ export function HealthNoticesPill({ health }: { health: HomeHealthState | undefi
       >
         <Badge
           variant={hasWarning ? 'warning' : 'outline'}
-          className="gap-1.5 transition-colors hover:border-primary/50 hover:text-foreground"
+          className="gap-1.5 transition-colors before:hidden hover:border-primary/50 hover:text-foreground"
         >
           <TriangleAlertIcon className="size-3.5" />
           {label}

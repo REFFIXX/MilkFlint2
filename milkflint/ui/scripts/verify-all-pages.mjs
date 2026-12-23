@@ -15,6 +15,7 @@ const featureIds = [
   'mode',
   'wifi',
   'wifi-guest',
+  'wifi-iot',
   'wifi-roaming',
   'wifi-health',
   'mesh',
@@ -31,6 +32,7 @@ const featureIds = [
   'remote-access',
   'vpn-client',
   'burrow-vpn',
+  'tailscale',
   'notifications',
   'traffic-flow',
   'network-quality',
@@ -58,6 +60,7 @@ const featureIds = [
   'time',
   'schedules',
   'logs',
+  'usb-share',
   'backup-reset',
   'themes',
 ];
@@ -95,8 +98,8 @@ async function checkPage(page, id, require4k = false) {
   const metrics = await page.evaluate(() => {
     const body = (document.querySelector('main, [role="main"], body')?.innerText ?? '').slice(0, 4000);
     const svg = document.querySelector('aside svg, a[href*="dashboard"] svg, header svg');
-    const logoHasFour = svg
-      ? [...svg.querySelectorAll('path')].some((p) => (p.getAttribute('d') || '').includes('40.5 12.5'))
+    const logoHasTwo = svg
+      ? [...svg.querySelectorAll('path')].some((p) => (p.getAttribute('d') || '').includes('38.4 12.5'))
       : false;
     const scrollW = document.documentElement.scrollWidth;
     const innerW = window.innerWidth;
@@ -105,7 +108,7 @@ async function checkPage(page, id, require4k = false) {
     const mainWidthPx = mainEl ? mainEl.getBoundingClientRect().width : 0;
     const theme = document.documentElement.getAttribute('data-theme');
     const darkmode = document.documentElement.getAttribute('data-darkmode');
-    return { body, logoHasFour, scrollW, innerW, rootFontPx, mainWidthPx, theme, darkmode };
+    return { body, logoHasTwo, scrollW, innerW, rootFontPx, mainWidthPx, theme, darkmode };
   });
   const hits = failHints.filter((h) => metrics.body.includes(h));
   const overflow = metrics.scrollW > metrics.innerW + 1;
@@ -123,7 +126,7 @@ async function checkPage(page, id, require4k = false) {
     mainWidthPx: Math.round(metrics.mainWidthPx),
     theme: metrics.theme,
     darkmode: metrics.darkmode,
-    logoHasFour: metrics.logoHasFour,
+    logoHasTwo: metrics.logoHasTwo,
   };
 }
 
@@ -157,7 +160,7 @@ async function runPass(viewport, require4k) {
     failed: results.filter((r) => !r.ok),
     theme: results[0]?.theme,
     darkmode: results[0]?.darkmode,
-    logoOk: results.some((r) => r.logoHasFour),
+    logoOk: results.some((r) => r.logoHasTwo),
     sample4k: require4k ? { rootFontPx: results[0]?.rootFontPx, mainWidthPx: results[0]?.mainWidthPx } : undefined,
     consoleErrors: consoleErrors.slice(0, 20),
   };

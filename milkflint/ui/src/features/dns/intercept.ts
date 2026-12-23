@@ -7,19 +7,38 @@
 // Remote access pages make one for a zone they set up, and their Remove
 // takes it out with the rest of the zone. Those zones' own rules already let
 // DNS through to the router.
-import { bool, type Change, type Section } from '@/lib/api/uci';
+import { bool, type Change, list, type Section, str } from '@/lib/api/uci';
 import { SERVER } from '../remote-access/sections';
 import { GUEST_IDS, type GuestId, isGuestNetwork } from '../wifi-guest/guest';
 
 /** The home network's (its old name, kept so the switch reads what's there). */
 export const INTERCEPT = 'milkflint_dns_intercept';
 
-export type InterceptZone = 'lan' | GuestId | typeof SERVER | `vlan${number}`;
+export type InterceptZone = 'lan' | GuestId | typeof SERVER | `vlan${number}` | (string & {});
 
-/** True for any zone name managed by DNS intercept (lan, guest*, wg_in, or custom vlan<ID>). */
-export function isInterceptZone(name: string | undefined): name is InterceptZone {
+/** Discover custom VLAN firewall zone names (both `vlan<ID>` and custom-named zones from `milkflint` `vlan` sections). */
+export function customVlanInterceptZones(firewall: readonly Section[], milkflint: readonly Section[] = []): string[] {
+  const vlanIds = new Set(milkflint.filter((s) => s['.type'] === 'vlan').map((s) => s['.name']));
+  const out = new Set<string>();
+  for (const s of firewall) {
+    if (s['.type'] !== 'zone') continue;
+    const name = str(s, 'name');
+    if (name === undefined || !/^[A-Za-z0-9_]+$/.test(name)) continue;
+    if (name === 'lan' || name === 'wan' || name === SERVER || isGuestNetwork(name)) continue;
+    const nets = list(s, 'network');
+    if (/^vlan\d{1,4}$/.test(name) || vlanIds.has(name) || nets.some((n) => vlanIds.has(n))) {
+      out.add(name);
+    }
+  }
+  return [...out];
+}
+
+/** True for any zone name managed by DNS intercept (lan, guest*, wg_in, vlan<ID>, or discovered custom VLAN zones). */
+export function isInterceptZone(name: string | undefined, extraZones?: ReadonlySet<string>): name is InterceptZone {
   if (name === undefined) return false;
-  return name === 'lan' || isGuestNetwork(name) || name === SERVER || /^vlan\d{1,4}$/.test(name);
+  return (
+    name === 'lan' || isGuestNetwork(name) || name === SERVER || /^vlan\d{1,4}$/.test(name) || extraZones?.has(name) === true
+  );
 }
 
 /** milkflint_dns_intercept, milkflint_dns_intercept_guest2, milkflint_dns_intercept_vlan44… */

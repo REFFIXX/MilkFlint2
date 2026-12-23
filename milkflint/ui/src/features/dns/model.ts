@@ -84,6 +84,8 @@ export interface DnsData {
   hasStaleCache: boolean;
   /** The intercept redirects there are (any zone's), and whether each is on. */
   intercepts: { section: string; enabled: boolean }[];
+  /** Optional raw firewall + milkflint sections so custom-named VLAN zones stay preserved on save. */
+  customVlanIntercepts?: readonly string[];
   /** Where the switch catches devices: the home network and each guest network's zone. */
   interceptZones: InterceptZone[];
   proxyInstalled: boolean;
@@ -277,8 +279,9 @@ export function toChanges(f: DnsForm, data: DnsData): Change[] {
   }
   // turned off, or its guest network is gone (preserve custom VLAN intercepts while intercept is on)
   const keep = new Set(wanted.map(interceptSection));
+  const customSections = new Set((data.customVlanIntercepts ?? []).map(interceptSection));
   for (const s of data.intercepts) {
-    const isCustomVlanIntercept = s.section.startsWith('milkflint_dns_intercept_vlan');
+    const isCustomVlanIntercept = s.section.startsWith('milkflint_dns_intercept_vlan') || customSections.has(s.section);
     if (f.intercept && !f.devices.own && isCustomVlanIntercept) {
       if (!s.enabled) changes.push({ op: 'set', config: 'firewall', section: s.section, values: { enabled: '1' } });
       continue;

@@ -14,6 +14,7 @@ const titles: Partial<Record<(typeof featureIds)[number], [string, GroupId]>> = 
   sqm: ['Smart Queue', 'speed'],
   wifi: ['Networks & radios', 'wifi'],
   'wifi-guest': ['Guest Wi-Fi', 'wifi'],
+  'wifi-iot': ['IoT Wi-Fi', 'wifi'],
   'wifi-scan': ['Nearby networks', 'wifi'],
   firewall: ['Firewall', 'security'],
   banip: ['banIP', 'security'],

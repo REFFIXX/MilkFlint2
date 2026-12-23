@@ -9,7 +9,7 @@ export type ProtectionPreset = 'off' | 'safe' | 'family' | 'strict' | 'custom';
 export type EnforceScope = 'all' | 'profiles';
 
 export interface SafeSearchEngine {
-  readonly id: 'google' | 'youtube' | 'bing' | 'duckduckgo' | 'pixabay' | 'yandex';
+  readonly id: 'google' | 'youtube' | 'bing' | 'duckduckgo' | 'ecosia' | 'pixabay' | 'yandex';
   readonly label: string;
 }
 
@@ -18,6 +18,7 @@ export const SAFESEARCH_ENGINES: readonly SafeSearchEngine[] = [
   { id: 'youtube', label: 'YouTube Restricted Mode' },
   { id: 'bing', label: 'Bing' },
   { id: 'duckduckgo', label: 'DuckDuckGo' },
+  { id: 'ecosia', label: 'Ecosia' },
   { id: 'pixabay', label: 'Pixabay' },
   { id: 'yandex', label: 'Yandex' },
 ] as const;

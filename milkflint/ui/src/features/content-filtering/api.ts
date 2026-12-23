@@ -2,7 +2,14 @@ import { z } from 'zod';
 import { applyUnchecked, bool, type Change, getConfig, type Section, stage, str } from '@/lib/api/uci';
 import { call, exec } from '@/lib/ubus';
 import { type Person, parsePeople } from '../device-control/model';
-import { addIntercept, isInterceptSection, isInterceptZone, type InterceptZone, interceptSection } from '../dns/intercept';
+import {
+  addIntercept,
+  customVlanInterceptZones,
+  isInterceptSection,
+  isInterceptZone,
+  type InterceptZone,
+  interceptSection,
+} from '../dns/intercept';
 import { type GlobalFilterConfig, parseGlobalConfig, parseProfiles, type ProfileFilterConfig } from './model';
 
 const readySchema = z.object({
@@ -132,11 +139,12 @@ export async function loadContentFiltering(): Promise<ContentFilteringData> {
   const profiles = parseProfiles(milkflint);
 
   // Determine which inside zones (incl. custom VLANs) do not yet have an active port-53 DNS intercept rule.
+  const customVlans = new Set(customVlanInterceptZones(firewall, milkflint));
   const interceptZones: InterceptZone[] = [];
   for (const z of firewall) {
     if (z['.type'] !== 'zone') continue;
     const zname = str(z, 'name');
-    if (isInterceptZone(zname)) {
+    if (isInterceptZone(zname, customVlans)) {
       const secName = interceptSection(zname);
       const sec = firewall.find((r) => r['.name'] === secName && r['.type'] === 'redirect');
       const enabled = sec !== undefined && bool(sec, 'enabled', true);

@@ -131,9 +131,14 @@ function apply(): void {
   const darkStr = dark ? 'true' : 'false';
   if (root.getAttribute('data-theme') !== theme.id) root.setAttribute('data-theme', theme.id);
   if (root.getAttribute('data-darkmode') !== darkStr) root.setAttribute('data-darkmode', darkStr);
+  const bg = getComputedStyle(root).getPropertyValue('--background').trim();
+  const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+  if (colorSchemeMeta !== null) colorSchemeMeta.setAttribute('content', dark ? 'dark' : 'light');
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeColorMeta !== null && bg !== '') themeColorMeta.setAttribute('content', bg);
   // Drop the index.html pre-paint style only once real theme CSS owns --background.
   const boot = document.getElementById('mf-boot-paint');
-  if (boot !== null && getComputedStyle(root).getPropertyValue('--background').trim() !== '') {
+  if (boot !== null && bg !== '') {
     boot.remove();
   }
   const nextSnapshot = `${scheme}:${theme.id}:${dark ? 'dark' : 'light'}:${String(version)}`;
