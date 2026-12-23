@@ -3,10 +3,10 @@
 # MilkFlint: the packages feed's net/adguardhome, changed so that:
 # - AdGuard Home is v1.0.3 (source hash verified against the codeload tarball;
 #   the prebuilt frontend archive is not downloaded: the web interface is
-#   built here from client/);
-# - the web interface is built from client/ (build-prod, the interface the
-#   v1.0.3 release builds ship; client_v2/ is the next one), with npm from
-#   its lockfile, instead of AdGuardHome_frontend.tar.gz;
+#   built here from client_v2/);
+# - the web interface is built from client_v2/ (build-prod, the interface the
+#   v1.0.3 release builds ship), with npm from its lockfile, instead of
+#   AdGuardHome_frontend.tar.gz;
 # - its license and the licenses of everything built into it (Go modules and
 #   the npm packages in the web interface) are installed with it;
 # - the init script, its uci settings and the paths are MilkFlint's (files/),
@@ -81,17 +81,17 @@ NPM_VARS:= \
 	npm_config_fund=false \
 	npm_config_audit=false
 
-# The web interface, from client/ (what AdGuard Home's release builds use;
-# client_v2/ is its next one): the exact packages package-lock.json pins,
+# The web interface, from client_v2/ (what AdGuard Home v1.0.3 release builds
+# use): the exact packages package-lock.json pins,
 # their install scripts not run (none is needed to build it: esbuild's only
 # checks its binary, fsevents is for macOS), then webpack writes build/static,
 # which the Go build embeds. Before the Go build's configure step, which
 # copies the tree it builds from.
 define Build/Prepare
 	$(call Build/Prepare/Default)
-	cd $(PKG_BUILD_DIR)/client && $(NPM_VARS) npm ci --ignore-scripts --no-progress --loglevel=error
-	cd $(PKG_BUILD_DIR)/client && $(NPM_VARS) npm run build-prod
-	$(NPM_VARS) node $(CURDIR)/files/notices-npm.cjs $(PKG_BUILD_DIR)/client > $(PKG_BUILD_DIR)/THIRD-PARTY-NOTICES.npm.txt
+	cd $(PKG_BUILD_DIR)/client_v2 && $(NPM_VARS) npm ci --ignore-scripts --no-progress --loglevel=error
+	cd $(PKG_BUILD_DIR)/client_v2 && $(NPM_VARS) npm run build-prod
+	$(NPM_VARS) node $(CURDIR)/files/notices-npm.cjs $(PKG_BUILD_DIR)/client_v2 > $(PKG_BUILD_DIR)/THIRD-PARTY-NOTICES.npm.txt
 endef
 
 # After the Go build: the license of each Go module linked into the binary
