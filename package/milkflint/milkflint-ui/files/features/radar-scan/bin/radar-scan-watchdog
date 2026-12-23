@@ -9,29 +9,92 @@ PID=$1
 DEADLINE=$2
 RADIO=$3
 STATE=/tmp/milkflint/radar-scan.json
+STOP=/tmp/milkflint/radar-scan.stop
+
+case "$PID" in
+	''|*[!0-9]*) exit 0 ;;
+esac
+[ "$PID" -gt 0 ] || exit 0
+
+case "$DEADLINE" in
+	''|*[!0-9]*) DEADLINE=0 ;;
+esac
 
 finished() {
 	[ "$(jsonfilter -i "$STATE" -e @.state 2> /dev/null)" = done ]
 }
 
+ap_5g_up() {
+	iw dev 2> /dev/null | awk '
+		/^[ \t]*type[ \t]+AP$/ { is_ap=1; next }
+		/^[ \t]*type[ \t]+/ { is_ap=0; next }
+		/^[ \t]*Interface[ \t]+/ { is_ap=0; next }
+		is_ap && /^[ \t]*channel[ \t]+[0-9]+[ \t]+\(([0-9]+)(\.[0-9]+)?[ \t]+MHz\)/ {
+			sub(/.*\(/, ""); sub(/[^0-9].*/, "");
+			f = $0 + 0;
+			if (f > 4900 && f < 5950) { found=1; exit 0 }
+		}
+		END { exit(found ? 0 : 1) }
+	'
+}
+
 while sleep 5; do
 	finished && exit 0
+	CUR_DEADLINE="$(jsonfilter -i "$STATE" -e @.deadline 2> /dev/null)"
+	case "$CUR_DEADLINE" in
+		''|*[!0-9]*) ;;
+		*) [ "$CUR_DEADLINE" -gt "$DEADLINE" ] && DEADLINE="$CUR_DEADLINE" ;;
+	esac
 	kill -0 "$PID" 2> /dev/null && [ "$(date +%s)" -lt "$DEADLINE" ] && continue
 	kill "$PID" 2> /dev/null
 	sleep 2
 	finished && exit 0
 	ip link set radarscan0 down 2> /dev/null
 	iw dev radarscan0 del 2> /dev/null
-	wifi up "$RADIO"
+	RESTORED=0
+	if [ -n "$RADIO" ] && [ "$(uci -q get "wireless.${RADIO}.disabled")" = "1" ]; then
+		RESTORED=1
+		NOTE="left off (disabled)"
+	elif [ -n "$RADIO" ]; then
+		wifi up "$RADIO"
+		i=0
+		while [ "$i" -lt 40 ]; do
+			if ap_5g_up; then
+				RESTORED=1
+				break
+			fi
+			sleep 1
+			i=$((i + 1))
+		done
+		[ "$RESTORED" -eq 1 ] && NOTE="back on" || NOTE="still down"
+	else
+		ap_5g_up && RESTORED=1
+		[ "$RESTORED" -eq 1 ] && NOTE="back on" || NOTE="still down"
+	fi
+	rm -f "$STOP"
 	logger -t radar-scan "radarscan0: DFS-SCAN-END result=stopped reason=watchdog"
-	logger -t radar-scan "radar scan ended by its watchdog: $RADIO back on"
+	logger -t radar-scan "radar scan ended by its watchdog: ${RADIO:-radio} $NOTE"
 	ucode -e "
-		import { readfile, rename, writefile } from 'fs';
-		let s = json(readfile('$STATE') ?? '{}') ?? {};
-		s.state = 'done'; s.ended = time(); s.error = 'the scan stopped unexpectedly, and its watchdog brought 5 GHz back';
+		import { readfile, rename, unlink, writefile } from 'fs';
+		let s = {};
+		try {
+			s = json(readfile('$STATE') ?? '{}') ?? {};
+		}
+		catch (e) {
+			s = {};
+		}
+		if (type(s) != 'object')
+			s = {};
+		s.state = 'done';
+		s.ended = time();
+		s.restored = $RESTORED == 1;
+		s.error = s.restored
+			? 'the scan stopped unexpectedly, and its watchdog brought 5 GHz back'
+			: 'the scan stopped unexpectedly, and its watchdog could not bring 5 GHz back';
 		for (let b in s.blocks ?? [])
 			if (b.status == 'listening' || b.status == 'waiting')
 				b.status = 'stopped';
+		unlink('$STOP');
 		writefile('${STATE}.tmp', sprintf('%J', s));
 		rename('${STATE}.tmp', '$STATE');
 	"

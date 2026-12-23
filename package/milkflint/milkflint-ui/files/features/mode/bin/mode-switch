@@ -57,7 +57,7 @@ function log(msg) {
 
 const as_list = (v) => (type(v) == 'array') ? v : ((v != null) ? split(v, /\s+/) : []);
 
-function wan_port(c) {
+function wan_device_info(c) {
 	let board;
 	try {
 		board = json(readfile('/etc/board.json') ?? '{}');
@@ -68,9 +68,36 @@ function wan_port(c) {
 	const dev = c.get('network', 'wan', 'device') ?? board?.network?.wan?.device;
 	if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/))
 		return null;
-	if (dev == 'eth0' || index(dev, '.') >= 0)
+	let base = dev;
+	const vm = match(dev, /^([A-Za-z0-9_-]+)\.([0-9]+)$/);
+	if (vm) {
+		const vid = +vm[2];
+		if (vid < 1 || vid > 4094)
+			return null;
+		base = vm[1];
+	}
+	else if (index(dev, '.') >= 0) {
 		return null;
-	return dev;
+	}
+	if (base == 'eth0')
+		return null;
+	return { device: dev, port: base, vlan: vm ? +vm[2] : null };
+}
+
+function wan_port(c) {
+	return wan_device_info(c)?.port ?? null;
+}
+
+function count_custom_vlans(c) {
+	let count = 0;
+	c.foreach('network', 'bridge-vlan', () => {
+		count++;
+	});
+	c.foreach('network', 'device', (s) => {
+		if (s.type == '8021q' || s.type == '8021ad')
+			count++;
+	});
+	return count;
 }
 
 function device_section(c, name) {
@@ -146,11 +173,18 @@ function to_ap(req) {
 	if (!access(`/etc/config/${SAVED}`))
 		writefile(`/etc/config/${SAVED}`, '');
 	const c = cursor();
-	const port = wan_port(c);
+	const wan = wan_device_info(c);
+	const port = wan?.port ?? null;
+	const wan_dev = wan?.device ?? null;
 	const brsec = device_section(c, c.get('network', 'lan', 'device') ?? 'br-lan');
 	const fw = defaults_section(c);
 	if (port == null || brsec == null)
-		return 'no untagged non-conduit WAN port or LAN bridge';
+		return 'no non-conduit WAN port or LAN bridge';
+
+	const custom_vlans = count_custom_vlans(c);
+	st.custom_vlans = custom_vlans;
+	if (custom_vlans > 0)
+		log(`warning: ${custom_vlans} custom VLAN section(s) found; leaving them intact`);
 
 	// what router mode has, for switching back
 	for (let s in [ 'lan', 'wan', 'wan6' ])
@@ -171,10 +205,11 @@ function to_ap(req) {
 	c.set(SAVED, 'mode', 'bridge', brsec);
 	set_list(c, SAVED, 'mode', 'ports', ports);
 	c.set(SAVED, 'mode', 'port', port);
+	c.set(SAVED, 'mode', 'wan_device', wan_dev);
 	const queues = [];
 	const wanProto = c.get('network', 'wan', 'proto');
 	c.foreach('sqm', 'queue', (q) => {
-		if (q.enabled == '1' && (q.interface == port || index(q.interface ?? '', port + '.') == 0 || (wanProto == 'pppoe' && q.interface == 'pppoe-wan')))
+		if (q.enabled == '1' && (q.interface == port || q.interface == wan_dev || index(q.interface ?? '', port + '.') == 0 || (wanProto == 'pppoe' && q.interface == 'pppoe-wan')))
 			push(queues, q['.name']);
 	});
 	set_list(c, SAVED, 'mode', 'sqm', queues);
@@ -190,6 +225,36 @@ function to_ap(req) {
 			push(wifi, w['.name']);
 	});
 	set_list(c, SAVED, 'mode', 'wifi', wifi);
+
+	// avoid duplicate MACs on br-lan if the former WAN port overrides macaddr
+	// to match br-lan or another port already in br-lan
+	const port_sec = device_section(c, port);
+	const port_mac_raw = (port_sec != null) ? c.get('network', port_sec, 'macaddr') : null;
+	const port_mac = (type(port_mac_raw) == 'string') ? lc(port_mac_raw) : '';
+	let dup_mac = false;
+	if (port_mac != '') {
+		const br_mac = lc(c.get('network', brsec, 'macaddr') ?? '');
+		if (br_mac != '' && br_mac == port_mac) {
+			dup_mac = true;
+		}
+		else {
+			for (let p in ports) {
+				if (p == port)
+					continue;
+				const psec = device_section(c, p);
+				if (psec != null && lc(c.get('network', psec, 'macaddr') ?? '') == port_mac) {
+					dup_mac = true;
+					break;
+				}
+			}
+		}
+	}
+	if (dup_mac && port_sec != null) {
+		c.set(SAVED, 'mode', 'port_mac', port_mac_raw);
+		c.set(SAVED, 'mode', 'port_mac_sec', port_sec);
+		c.delete('network', port_sec, 'macaddr');
+		log(`cleared duplicate macaddr override on ${port} before bridging into br-lan`);
+	}
 
 	// access point mode
 	if (!(port in ports))
@@ -263,14 +328,23 @@ function router_default(c, s, port) {
 function to_router() {
 	const c = cursor();
 	const m = c.get_all(SAVED, 'mode');
-	const port = m?.port ?? wan_port(c);
-	if (port == null && (c.get_all(SAVED, 'network_wan') == null || c.get_all(SAVED, 'network_wan6') == null))
-		return 'no untagged non-conduit WAN port';
+	const live_wan = wan_device_info(c);
+	const saved_dev = m?.wan_device ?? null;
+	const saved_port = m?.port ?? null;
+	const port = saved_port ?? live_wan?.port ?? null;
+	const wan_dev = saved_dev ?? saved_port ?? live_wan?.device ?? null;
+	if (wan_dev == null && (c.get_all(SAVED, 'network_wan') == null || c.get_all(SAVED, 'network_wan6') == null))
+		return 'no non-conduit WAN port';
 	for (let s in [ 'lan', 'wan', 'wan6' ]) {
 		if (!put_back_section(c, `network_${s}`, 'network', s)) {
 			c.delete('network', s);
-			router_default(c, s, port);
+			router_default(c, s, wan_dev);
 		}
+	}
+	if (m?.port_mac != null) {
+		const psec = m.port_mac_sec ?? (port != null ? device_section(c, port) : null);
+		if (psec != null && c.get('network', psec) != null)
+			c.set('network', psec, 'macaddr', m.port_mac);
 	}
 	if (!put_back_section(c, 'dhcp_lan', 'dhcp', 'lan')) {
 		// OpenWrt's (dnsmasq's section, odhcpd's first-boot options), in

@@ -17,6 +17,7 @@ const MIN_S = 10;
 const MAX_S = 3600;
 // the 5 GHz network stays down for the whole scan: at most two hours
 const MAX_TOTAL_S = 7200;
+const START_GRACE_S = 15;
 
 function state() {
 	try {
@@ -27,12 +28,40 @@ function state() {
 	}
 }
 
+function has_pid(s) {
+	return type(s?.pid) == 'int' && s.pid > 0;
+}
+
 function alive(pid) {
-	return type(pid) == 'int' && index(readfile(`/proc/${pid}/cmdline`) ?? '', 'radar-scan') >= 0;
+	return type(pid) == 'int' && pid > 0 && index(readfile(`/proc/${pid}/cmdline`) ?? '', 'radar-scan') >= 0;
+}
+
+function starting_grace(s) {
+	return s?.state == 'starting' && !has_pid(s) && (time() - (s.started ?? 0)) < START_GRACE_S;
+}
+
+function stale_starting(s) {
+	return s?.state == 'starting' && !has_pid(s) && (time() - (s.started ?? 0)) >= START_GRACE_S;
 }
 
 function running(s) {
-	return (s?.state == 'starting' || s?.state == 'running') && alive(s.pid);
+	return ((s?.state == 'starting' || s?.state == 'running') && alive(s.pid)) || starting_grace(s);
+}
+
+function expire_state(s, err_msg) {
+	const ended = time();
+	const out = {
+		...s,
+		state: 'done',
+		ended,
+		error: err_msg,
+		blocks: map(s?.blocks ?? [], (b) => (b.status == 'waiting' || b.status == 'listening') ? { ...b, status: 'failed' } : b)
+	};
+	mkdir(DIR);
+	unlink(STOP);
+	writefile(`${STATE}.tmp`, sprintf('%J', out));
+	rename(`${STATE}.tmp`, STATE);
+	return out;
 }
 
 // the channels with radar detection on a phy, and their DFS state
@@ -43,9 +72,9 @@ function radar_channels(phy) {
 	if (!p)
 		return out;
 	for (let line = p.read('line'); length(line); line = p.read('line')) {
-		let m = match(line, /\* [0-9]+ MHz \[([0-9]+)\]/);
+		let m = match(line, /\* [0-9]+(\.[0-9]+)? MHz \[([0-9]+)\]/);
 		if (m) {
-			ch = +m[1];
+			ch = +m[2];
 			continue;
 		}
 		m = match(line, /DFS state: ([a-z]+)/);
@@ -112,29 +141,34 @@ return {
 						return { error: 'invalid block' };
 					push(blocks, { freq: b.freq, width: b.width, center: b.center, channels });
 				}
-				if (running(state()))
+				const cur = state();
+				if (running(cur))
 					return { error: 'busy' };
+				if (stale_starting(cur))
+					expire_state(cur, 'Scanner did not start.');
 				// Nearby-network scan and this scan both drive the same wiphy;
 				// overlapping them can leave 5 GHz stuck.
 				try {
 					const nearby = json(readfile('/tmp/milkflint/wifi-scan.json') ?? 'null');
-					if (nearby?.state == 'running' && time() - nearby.started < 120)
+					if (nearby?.state == 'running' && time() - (nearby.started ?? 0) < 120)
 						return { error: 'nearby-busy' };
 				}
 				catch (e) {}
+				const was_up = cursor().get('wireless', a.radio, 'disabled') != '1';
+				const started = time();
 				mkdir(DIR);
 				unlink(STOP);
-				writefile(REQUEST, sprintf('%J', { radio: a.radio, phy: a.phy, seconds, blocks }));
-				writefile(`${STATE}.tmp`, sprintf('%J', { state: 'starting', started: time(), radio: a.radio, phy: a.phy, seconds,
-					blocks: map(blocks, (b) => ({ ...b, status: 'waiting' })) }));
+				writefile(REQUEST, sprintf('%J', { radio: a.radio, phy: a.phy, seconds, blocks, was_up }));
+				writefile(`${STATE}.tmp`, sprintf('%J', { state: 'starting', started, radio: a.radio, phy: a.phy, seconds,
+					was_up, blocks: map(blocks, (b) => ({ ...b, status: 'waiting' })) }));
 				rename(`${STATE}.tmp`, STATE);
 				// Check that the worker was actually spawned. Leaving a pid-less
 				// `starting` state made the UI poll forever and its stop request was
 				// rejected by running(), which requires a live worker pid.
 				const rc = system([ 'start-stop-daemon', '-S', '-b', '-x', '/usr/libexec/milkflint/radar-scan' ]);
 				if (rc != 0) {
-					writefile(`${STATE}.tmp`, sprintf('%J', { state: 'done', started: time(), ended: time(),
-						radio: a.radio, phy: a.phy, seconds, error: `could not start radar scan (status ${rc})`,
+					writefile(`${STATE}.tmp`, sprintf('%J', { state: 'done', started, ended: time(),
+						radio: a.radio, phy: a.phy, seconds, was_up, error: `could not start radar scan (status ${rc})`,
 						blocks: map(blocks, (b) => ({ ...b, status: 'failed' })) }));
 					rename(`${STATE}.tmp`, STATE);
 					return { error: 'could not start radar scan' };
@@ -146,10 +180,15 @@ return {
 		stop: {
 			call: function() {
 				const s = state();
+				// Clear a stale pid-less starting state immediately.
+				if (stale_starting(s)) {
+					expire_state(s, 'Scanner did not start.');
+					return { stopping: true };
+				}
 				// During the short window between spawning the worker and its first
 				// state write, still let Stop create the request marker. The worker
 				// checks stop_asked() on start, so create it now to avoid missing early stops.
-				if (s?.state == 'starting' && !alive(s.pid)) {
+				if (s?.state == 'starting' && !has_pid(s)) {
 					mkdir(DIR);
 					writefile(STOP, '');
 					return { stopping: true, pending: true };
@@ -164,7 +203,14 @@ return {
 		// the last scan (state none, starting, running or done), whether its process is alive, and the router's clock
 		status: {
 			call: function() {
-				const s = state() ?? { state: 'none' };
+				let s = state() ?? { state: 'none' };
+				if (stale_starting(s)) {
+					s = expire_state(s, 'Scanner did not start.');
+				}
+				else if (s.state == 'starting' && has_pid(s) && !alive(s.pid) && (time() - (s.started ?? 0)) >= START_GRACE_S) {
+					// Keep on-disk state intact so radar-scan-watchdog can still finish recovery.
+					s = { ...s, state: 'done', ended: s.ended ?? time(), error: s.error ?? 'Scanner did not start.' };
+				}
 				s.alive = alive(s.pid);
 				s.now = time();
 				return s;

@@ -49,8 +49,9 @@ function mode(c) {
 	return (c.get('milkflint', 'mode', 'mode') == 'ap' || handmade_ap(c)) ? 'ap' : 'router';
 }
 
-// the board's WAN port, which access point mode adds to the LAN bridge
-function wan_port(c) {
+// the board's WAN port (or VLAN-tagged WAN device base port), which access
+// point mode adds to the LAN bridge
+function wan_device_info(c) {
 	let board;
 	try {
 		board = json(readfile('/etc/board.json') ?? '{}');
@@ -61,9 +62,36 @@ function wan_port(c) {
 	const dev = c.get('network', 'wan', 'device') ?? board?.network?.wan?.device;
 	if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/))
 		return null;
-	if (dev == 'eth0' || index(dev, '.') >= 0)
+	let base = dev;
+	const vm = match(dev, /^([A-Za-z0-9_-]+)\.([0-9]+)$/);
+	if (vm) {
+		const vid = +vm[2];
+		if (vid < 1 || vid > 4094)
+			return null;
+		base = vm[1];
+	}
+	else if (index(dev, '.') >= 0) {
 		return null;
-	return dev;
+	}
+	if (base == 'eth0')
+		return null;
+	return { device: dev, port: base, vlan: vm ? +vm[2] : null };
+}
+
+function wan_port(c) {
+	return wan_device_info(c)?.port ?? null;
+}
+
+function count_custom_vlans(c) {
+	let count = 0;
+	c.foreach('network', 'bridge-vlan', () => {
+		count++;
+	});
+	c.foreach('network', 'device', (s) => {
+		if (s.type == '8021q' || s.type == '8021ad')
+			count++;
+	});
+	return count;
 }
 
 // an interface's IPv4 address and prefix, default gateway and DNS servers, as netifd has them now
@@ -134,6 +162,7 @@ return {
 				let defaults = null;
 				c.foreach('firewall', 'defaults', (d) => { defaults ??= d; });
 				const dns = c.get('network', 'lan', 'dns');
+				const wan = wan_device_info(c);
 				const res = {
 					now: time(),
 					mode: m,
@@ -142,7 +171,9 @@ return {
 					handmade: m == 'ap' && c.get('milkflint', 'mode', 'mode') != 'ap',
 					switching: switching(s),
 					last: s,
-					wan_port: wan_port(c),
+					wan_port: wan?.port ?? null,
+					wan_device: wan?.device ?? null,
+					custom_vlans: count_custom_vlans(c),
 					lan: {
 						proto: c.get('network', 'lan', 'proto') ?? 'static',
 						ipaddr: first(c.get('network', 'lan', 'ipaddr')),
@@ -180,7 +211,7 @@ return {
 					if (!(a.proto in [ 'dhcp', 'static' ]))
 						return { error: 'invalid proto' };
 					if (wan_port(c) == null)
-						return { error: 'no untagged non-conduit WAN port' };
+						return { error: 'no non-conduit WAN port' };
 					request.proto = a.proto;
 					request.bridge_offload = a.bridge_offload == true;
 					if (a.proto == 'static') {

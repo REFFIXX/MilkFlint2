@@ -25,6 +25,7 @@
 
 import * as nl from 'nl80211';
 import { mkdir, popen, readfile, readlink, rename, stat, unlink, writefile } from 'fs';
+import { cursor } from 'uci';
 
 const DIR = '/tmp/milkflint';
 const STATE = DIR + '/radar-scan.json';
@@ -46,31 +47,79 @@ function log(msg) {
 	system([ 'logger', '-t', 'radar-scan', msg ]);
 }
 
-// the radar channels' DFS state by channel (usable, available, unavailable)
-// and when it began (the kernel says for how many seconds it's been so)
-function dfs_states(phy) {
+function mono_s() {
+	return clock(true)[0];
+}
+
+// All 5 GHz channels on a phy, with regulatory flags and DFS state (using
+// monotonic clock seconds so NTP jumps cannot trigger false radar detects).
+function phy_channels(phy) {
 	const out = {};
 	let ch = null;
 	const p = popen(`iw phy ${phy} channels`);
+	if (!p)
+		return out;
+	const mnow = mono_s();
 	for (let line = p.read('line'); length(line); line = p.read('line')) {
-		let m = match(line, /\* [0-9]+ MHz \[([0-9]+)\]/);
+		let m = match(line, /\* ([0-9]+)(\.[0-9]+)? MHz \[([0-9]+)\]/);
 		if (m) {
-			ch = +m[1];
+			const mhz = +m[1];
+			ch = +m[3];
+			if (mhz > 4900 && mhz < 5950) {
+				out[ch] = {
+					mhz,
+					disabled: match(line, /\(disabled\)/) != null,
+					no_ir: match(line, /no IR/) != null,
+					dfs: match(line, /radar detection/) != null,
+					state: null,
+					for_s: null,
+					mono: mnow,
+					since: mnow
+				};
+			}
+			else {
+				ch = null;
+			}
 			continue;
 		}
+		if (ch == null)
+			continue;
 		m = match(line, /DFS state: ([a-z]+)( \(for ([0-9]+) sec\))?/);
-		if (m && ch != null)
-			out[ch] = { state: m[1], since: time() - +(m[3] ?? 0) };
+		if (m) {
+			const for_s = m[3] != null ? +m[3] : null;
+			out[ch].state = m[1];
+			out[ch].for_s = for_s;
+			out[ch].mono = mnow;
+			out[ch].since = mnow - (for_s ?? 0);
+		}
 	}
 	p.close();
+	return out;
+}
+
+// the radar channels' DFS state by channel (usable, available, unavailable)
+// and monotonic start timestamp
+function dfs_states(phy) {
+	const out = {};
+	for (let ch, info in phy_channels(phy)) {
+		if (info.state != null)
+			out[ch] = info;
+	}
 	return out;
 }
 
 // radar put this channel off limits since `before`: it became unavailable,
 // or (heard again) its 30 minutes started over
 function newly_off(now, before, ch) {
-	return now[ch]?.state == 'unavailable' &&
-		(before[ch]?.state != 'unavailable' || now[ch].since > before[ch].since + 1);
+	const cur = now[ch];
+	if (cur?.state != 'unavailable')
+		return false;
+	const prev = before[ch];
+	if (prev?.state != 'unavailable')
+		return true;
+	if (cur.for_s != null && prev.for_s != null)
+		return cur.for_s < prev.for_s || cur.since > prev.since + 1;
+	return false;
 }
 
 // the chip's radar reports (MilkFlint's mt7915 driver), oldest first; null
@@ -113,8 +162,7 @@ function fields(b) {
 	return `freq=${b.freq} chan_width=${NL_WIDTH[b.width]} cf1=${b.center}`;
 }
 
-// listen on block b for req.seconds (or until stopped); null, or why the
-// scan can't go on
+// listen on block b for req.seconds (or until stopped); returns { lost, stopped }
 function listen(phy, b, seconds) {
 	nl.error();
 	nl.request(c.NL80211_CMD_SET_WIPHY, 0, { dev: IFNAME, wiphy_freq: b.freq, channel_width: NL_WIDTH[b.width], center_freq1: b.center });
@@ -123,11 +171,12 @@ function listen(phy, b, seconds) {
 		b.status = 'failed';
 		b.error = `${err}`;
 		save();
-		return null;
+		return { lost: null, stopped: false };
 	}
 	const known = reports(phy) ?? [];
 	const seq0 = length(known) ? known[length(known) - 1].seq : 0;
 	const before = dfs_states(phy);
+	const start_m = mono_s();
 	b.status = 'listening';
 	b.started = time();
 	b.elapsed = 0;
@@ -135,11 +184,13 @@ function listen(phy, b, seconds) {
 	b.off_limits = [];
 	save();
 	log(`${IFNAME}: DFS-SCAN-START ${fields(b)} seconds=${seconds}`);
-	let lost = null;
-	while (time() < b.started + seconds) {
+	let lost = null, did_stop = false;
+	while (mono_s() < start_m + seconds) {
 		sleep(1000);
-		if (stop_asked())
+		if (stop_asked()) {
+			did_stop = true;
 			break;
+		}
 		// still listening there: anything starting the network again moves the radio
 		const i = nl.request(c.NL80211_CMD_GET_INTERFACE, 0, { dev: IFNAME });
 		if (i?.wiphy_freq != b.freq) {
@@ -152,120 +203,311 @@ function listen(phy, b, seconds) {
 		const off = filter(b.channels, (ch) => newly_off(now, before, ch));
 		const fresh = filter(reports(phy) ?? [], (r) => r.seq > seq0);
 		if ((length(off) || length(fresh)) && b.heard_after == null) {
-			b.heard_after = time() - b.started;
+			b.heard_after = mono_s() - start_m;
 			const r = fresh[0];
 			log(`${IFNAME}: DFS-RADAR-DETECTED ${fields(b)} scan=1 after=${b.heard_after}` +
 				(r ? ` type=${r.type} pulses=${r.periodic_pulses + r.long_pulses}` : ''));
 		}
 		b.off_limits = uniq([ ...b.off_limits, ...off ]);
 		b.reports = fresh;
-		b.elapsed = time() - b.started;
+		b.elapsed = mono_s() - start_m;
 		save();
 	}
 	b.ended = time();
-	b.elapsed = b.ended - b.started;
-	b.status = b.heard_after != null ? 'radar' : (lost != null ? 'lost' : (b.elapsed < seconds ? 'stopped' : 'clear'));
+	b.elapsed = mono_s() - start_m;
+	b.status = b.heard_after != null ? 'radar' : (lost != null ? 'lost' : (did_stop ? 'stopped' : 'clear'));
 	log(`${IFNAME}: DFS-SCAN-END ${fields(b)} result=${b.status} listened=${b.elapsed}`);
 	save();
-	return lost;
+	return { lost, stopped: did_stop };
+}
+
+function configured_opt(radio, opt) {
+	const v = cursor().get('wireless', radio, opt);
+	return v != null ? `${v}` : '';
+}
+
+function parse_htmode(htmode) {
+	if (htmode == 'HT40+' || htmode == 'HT40-')
+		return { prefix: 'HT', width: 40, raw: htmode };
+	let m = match(htmode ?? '', /^([A-Za-z]+)80P80$/);
+	if (m)
+		return { prefix: m[1], width: 80, raw: htmode };
+	m = match(htmode ?? '', /^([A-Za-z]*)([0-9]+)$/);
+	if (m) {
+		const w = +m[2];
+		return { prefix: m[1], width: (w in [ 20, 40, 80, 160 ]) ? w : 20, raw: htmode };
+	}
+	return { prefix: 'HE', width: 20, raw: htmode ?? '' };
+}
+
+// Compute the full bonded 5 GHz 20 MHz channel list covered by (ch, htmode).
+function block_of_5g(ch, htmode) {
+	if (htmode == 'HT40+')
+		return [ ch, ch + 4 ];
+	if (htmode == 'HT40-')
+		return [ ch - 4, ch ];
+	const w = parse_htmode(htmode).width;
+	if (w <= 20)
+		return [ ch ];
+	const n = w / 20;
+	let start = ch;
+	for (let r in [ 36, 100, 149 ])
+		if (r <= ch)
+			start = r;
+	const first = start + int((ch - start) / (4 * n)) * 4 * n;
+	const out = [];
+	for (let i = 0; i < n; i++)
+		push(out, first + 4 * i);
+	return out;
+}
+
+function block_clean(chans, blk) {
+	if (!length(blk))
+		return false;
+	for (let c in blk) {
+		const info = chans[c];
+		if (info == null || info.disabled || info.no_ir || info.dfs || info.state == 'unavailable')
+			return false;
+	}
+	return true;
+}
+
+// Pick a regulatory-legal non-DFS fallback channel, lowering 160 MHz modes
+// (e.g. HE160 -> HE80, VHT160 -> VHT80) so channel 36 doesn't keep spanning 52-64.
+function pick_fallback(chans, htmode) {
+	const parsed = parse_htmode(htmode);
+	const max_w = parsed.width >= 160 ? 80 : parsed.width;
+	const widths = filter([ 80, 40, 20 ], (w) => w <= max_w);
+	const candidates = [ 36, 40, 44, 48, 149, 153, 157, 161, 165 ];
+	for (let w in widths) {
+		const target_ht = (w < parsed.width) ? `${parsed.prefix}${w}` : htmode;
+		for (let cand in candidates) {
+			const blk = block_of_5g(cand, target_ht);
+			if (block_clean(chans, blk))
+				return { channel: cand, htmode: target_ht, width: w };
+		}
+	}
+	for (let cand_s in sort(keys(chans), (a, b) => +a - +b)) {
+		const cand = +cand_s;
+		const info = chans[cand];
+		if (info != null && !info.disabled && !info.no_ir && !info.dfs && info.state != 'unavailable')
+			return { channel: cand, htmode: (20 < parsed.width) ? `${parsed.prefix}20` : htmode, width: 20 };
+	}
+	return null;
 }
 
 mkdir(DIR);
-const req = json(readfile(REQUEST) ?? 'null');
-const pid = +readlink('/proc/self');
+let req = null;
+try {
+	req = json(readfile(REQUEST) ?? 'null');
+}
+catch (e) {
+	req = null;
+}
+if (type(req) != 'object' || type(req.blocks) != 'array' || !length(req.blocks) ||
+    type(req.seconds) != 'int' || req.seconds <= 0 ||
+    type(req.radio) != 'string' || !match(req.radio, /^[A-Za-z0-9_]+$/) ||
+    type(req.phy) != 'string' || !match(req.phy, /^phy[0-9]+$/)) {
+	state = {
+		state: 'done',
+		started: time(),
+		ended: time(),
+		error: 'invalid radar scan request',
+		blocks: []
+	};
+	save();
+	exit(1);
+}
+const self = readlink('/proc/self');
+const pid = (type(self) == 'string' && match(self, /^[0-9]+$/)) ? +self : 0;
+if (!(pid > 0)) {
+	state = {
+		state: 'done',
+		started: time(),
+		ended: time(),
+		radio: req.radio,
+		phy: req.phy,
+		seconds: req.seconds,
+		error: 'could not determine scanner process id',
+		blocks: map(req.blocks, (b) => ({ ...b, status: 'failed' }))
+	};
+	save();
+	exit(1);
+}
+const radio_disabled = configured_opt(req.radio, 'disabled') == '1';
 const total = length(req.blocks) * req.seconds;
 state = {
 	state: 'starting', pid, radio: req.radio, phy: req.phy, seconds: req.seconds,
-	started: time(), deadline: time() + total + 120,
+	was_up: !radio_disabled,
+	started: time(), deadline: time() + total + 240,
 	blocks: map(req.blocks, (b) => ({ ...b, status: 'waiting' }))
 };
+if (stop_asked()) {
+	for (let b in state.blocks)
+		b.status = 'skipped';
+	state.state = 'done';
+	state.ended = time();
+	state.stopped = true;
+	state.restored = true;
+	state.error = null;
+	state.channel_moved = null;
+	save();
+	unlink(STOP);
+	log(`radar scan stopped before starting: ${req.radio} untouched`);
+	exit(0);
+}
 save();
 system([ 'start-stop-daemon', '-S', '-b', '-x', '/usr/libexec/milkflint/radar-scan-watchdog', '--', `${pid}`, `${state.deadline}`, req.radio ]);
-log(`radar scan of ${length(req.blocks)} block(s), ${req.seconds} s each: ${req.radio} off until it ends`);
+log(`radar scan of ${length(req.blocks)} block(s), ${req.seconds} s each: ${radio_disabled ? `${req.radio} is disabled` : `${req.radio} off until it ends`}`);
 
-let error = null, lost = null;
+let error = null, lost = null, stopped = false, created_iface = false, took_down = false;
 const wiphy = +trim(readfile(`/sys/class/ieee80211/${req.phy}/index`) ?? '-1');
 try {
-	system([ 'wifi', 'down', req.radio ]);
-	for (let i = 0; i < 40 && ap_up(wiphy); i++)
-		sleep(500);
-	nl.error();
-	nl.request(c.NL80211_CMD_NEW_INTERFACE, 0, { wiphy, ifname: IFNAME, iftype: c.NL80211_IFTYPE_MONITOR });
-	const err = nl.error();
-	if (err)
-		die(`can't add the listening interface: ${err}`);
-	system([ 'ip', 'link', 'set', IFNAME, 'up' ]);
-	state.state = 'running';
-	save();
-	for (let b in state.blocks) {
-		if (stop_asked() || lost) {
+	if (wiphy < 0)
+		die(`phy ${req.phy} is not present`);
+	if (stop_asked()) {
+		stopped = true;
+		for (let b in state.blocks)
 			b.status = 'skipped';
-			continue;
+	}
+	else {
+		if (!radio_disabled || ap_up(wiphy)) {
+			took_down = true;
+			system([ 'wifi', 'down', req.radio ]);
+			for (let i = 0; i < 40 && ap_up(wiphy); i++)
+				sleep(500);
+			if (ap_up(wiphy))
+				die(`could not bring ${req.radio} down for the radar scan`);
 		}
-		lost = listen(req.phy, b, req.seconds);
+		if (stop_asked()) {
+			stopped = true;
+			for (let b in state.blocks)
+				b.status = 'skipped';
+		}
+		else {
+			// Clear any stale monitor interface left by an earlier interrupted run
+			system([ 'ip', 'link', 'set', IFNAME, 'down' ]);
+			nl.error();
+			nl.request(c.NL80211_CMD_DEL_INTERFACE, 0, { dev: IFNAME });
+			nl.error();
+			nl.request(c.NL80211_CMD_NEW_INTERFACE, 0, { wiphy, ifname: IFNAME, iftype: c.NL80211_IFTYPE_MONITOR });
+			const err = nl.error();
+			if (err)
+				die(`can't add the listening interface: ${err}`);
+			created_iface = true;
+			if (system([ 'ip', 'link', 'set', IFNAME, 'up' ]) != 0)
+				die(`can't bring the listening interface ${IFNAME} up`);
+			state.state = 'running';
+			save();
+			for (let b in state.blocks) {
+				if (stop_asked()) {
+					stopped = true;
+					b.status = 'skipped';
+					continue;
+				}
+				if (lost) {
+					b.status = 'skipped';
+					continue;
+				}
+				const res = listen(req.phy, b, req.seconds);
+				if (res.stopped)
+					stopped = true;
+				lost = res.lost;
+			}
+		}
 	}
 }
 catch (e) {
 	error = `${e}`;
 }
 
-system([ 'ip', 'link', 'set', IFNAME, 'down' ]);
-nl.request(c.NL80211_CMD_DEL_INTERFACE, 0, { dev: IFNAME });
+if (created_iface) {
+	system([ 'ip', 'link', 'set', IFNAME, 'down' ]);
+	nl.request(c.NL80211_CMD_DEL_INTERFACE, 0, { dev: IFNAME });
+}
 
 // Bring 5 GHz back. Radar heard during the listen puts those channels in
-// DFS non-occupancy (~30 min): if the radio's home channel is among them,
-// a plain `wifi up` leaves 5 GHz down until NOP ends — fall back to a
-// non-DFS channel so the band returns (reported after all-channel radar scans).
+// DFS non-occupancy (~30 min): if any channel in the radio's bonded block is
+// unavailable, a plain `wifi up` leaves 5 GHz down until NOP ends — fall back
+// to a regulatory-legal non-DFS channel (and lower 160 -> 80 MHz if needed).
 function wait_ap(wiphy_id, tries) {
 	for (let i = 0; i < tries && !ap_up(wiphy_id); i++)
 		sleep(500);
 	return ap_up(wiphy_id);
 }
 
-function configured_channel(radio) {
-	const p = popen(`uci -q get wireless.${radio}.channel`);
-	const ch = trim(p.read('all') ?? '');
-	p.close();
-	return ch;
+// Give the watchdog extra room for uci commit + wifi up + fallback retries
+if (time() + 120 > state.deadline) {
+	state.deadline = time() + 120;
+	save();
 }
 
-let restored = ap_up(wiphy);
+let restored = true;
 let channel_moved = null;
-if (!restored && readfile(`/sys/class/ieee80211/${req.phy}/index`) != null) {
-	system([ 'wifi', 'up', req.radio ]);
-	restored = wait_ap(wiphy, 40);
-	if (!restored) {
-		const ch = configured_channel(req.radio);
-		const dfs = dfs_states(req.phy);
-		const blocked = ch != '' && ch != 'auto' && dfs[+ch]?.state == 'unavailable';
-		const off = [];
-		for (let b in state.blocks)
-			for (let c in b.off_limits ?? [])
-				if (index(off, c) < 0)
-					push(off, c);
-		if (blocked) {
-			log(`${req.radio}: home channel ${ch} is in DFS non-occupancy after radar scan` +
-				(length(off) ? ` (off limits: ${join(',', off)})` : '') +
-				'; moving to channel 36 so 5 GHz returns');
-			system([ 'uci', 'set', `wireless.${req.radio}.channel=36` ]);
-			system([ 'uci', 'commit', 'wireless' ]);
-			system([ 'wifi', 'up', req.radio ]);
-			restored = wait_ap(wiphy, 60);
-			channel_moved = { from: ch, to: '36' };
-		} else if (ch != '' && ch != 'auto' && dfs[+ch]?.state == 'usable') {
-			log(`${req.radio}: home channel ${ch} is waiting for DFS CAC; leaving channel setting unchanged`);
+let cac_pending = false;
+if (!radio_disabled) {
+	restored = wiphy >= 0 && ap_up(wiphy);
+	if (!restored && took_down && readfile(`/sys/class/ieee80211/${req.phy}/index`) != null) {
+		system([ 'wifi', 'up', req.radio ]);
+		restored = wait_ap(wiphy, 40);
+		if (!restored) {
+			const ch = configured_opt(req.radio, 'channel');
+			const htmode = configured_opt(req.radio, 'htmode');
+			const chans = phy_channels(req.phy);
+			const block = (ch != '' && ch != 'auto' && match(ch, /^[0-9]+$/)) ? block_of_5g(+ch, htmode) : [];
+			const has_unavail = length(filter(block, (c) => chans[c]?.state == 'unavailable')) > 0;
+			const has_usable = length(filter(block, (c) => chans[c]?.state == 'usable')) > 0;
+			const off = [];
+			for (let b in state.blocks)
+				for (let c in b.off_limits ?? [])
+					if (index(off, c) < 0)
+						push(off, c);
+			if (has_unavail) {
+				const fb = pick_fallback(chans, htmode);
+				if (fb != null) {
+					const width_change = fb.htmode != htmode;
+					log(`${req.radio}: home channel ${ch}${htmode ? ` (${htmode})` : ''} overlaps DFS non-occupancy after radar scan` +
+						(length(off) ? ` (off limits: ${join(',', off)})` : '') +
+						`; moving to channel ${fb.channel}${width_change ? ` (${fb.htmode})` : ''} so 5 GHz returns`);
+					const u = cursor();
+					u.set('wireless', req.radio, 'channel', `${fb.channel}`);
+					if (width_change)
+						u.set('wireless', req.radio, 'htmode', fb.htmode);
+					u.commit('wireless');
+					system([ 'wifi', 'up', req.radio ]);
+					restored = wait_ap(wiphy, 60);
+					channel_moved = {
+						from: ch,
+						to: `${fb.channel}`,
+						htmode_from: htmode != '' ? htmode : null,
+						htmode_to: fb.htmode != '' ? fb.htmode : null
+					};
+				}
+				else {
+					log(`${req.radio}: home channel ${ch} overlaps DFS non-occupancy and no legal non-DFS fallback channel was found`);
+				}
+			}
+			else if (has_usable) {
+				cac_pending = true;
+				log(`${req.radio}: home channel ${ch}${htmode ? ` (${htmode})` : ''} is waiting for DFS CAC; leaving channel setting unchanged`);
+			}
 		}
 	}
 }
 
 state.state = 'done';
 state.ended = time();
-state.stopped = stop_asked();
+state.stopped = stopped;
 state.error = error ?? lost;
+state.was_up = !radio_disabled;
 state.restored = restored;
+state.cac_pending = cac_pending;
 state.channel_moved = channel_moved;
 save();
 unlink(STOP);
 const err_note = state.error ? ` (${state.error})` : '';
-const move_note = channel_moved ? ` (channel ${channel_moved.from ?? '?'} → 36)` : '';
-log(`radar scan ended${err_note}: ${req.radio} ${restored ? 'back on' : 'still down'}${move_note}`);
+const move_note = channel_moved
+	? ` (channel ${channel_moved.from ?? '?'}${channel_moved.htmode_from && channel_moved.htmode_from != channel_moved.htmode_to ? `/${channel_moved.htmode_from}` : ''} → ${channel_moved.to}${channel_moved.htmode_to && channel_moved.htmode_from != channel_moved.htmode_to ? `/${channel_moved.htmode_to}` : ''})`
+	: '';
+const status_note = radio_disabled ? 'left off (disabled)' : (restored ? 'back on' : (cac_pending ? 'waiting for DFS CAC' : 'still down'));
+log(`radar scan ended${err_note}: ${req.radio} ${status_note}${move_note}`);
