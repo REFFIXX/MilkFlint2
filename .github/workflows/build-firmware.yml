@@ -81,6 +81,10 @@ jobs:
           mkdir -p feeds/packages/net/sqm-scripts/patches
           cp package/milkflint/patches/feeds-packages/sqm-scripts/*.patch \
             feeds/packages/net/sqm-scripts/patches/
+          # Headless GL-MT6000 builds disable FFMPEG_LIBDRM/V4L2_M2M, so the
+          # packages feed's vf_deinterlace_v4l2m2m patch fails on missing
+          # <drm_fourcc.h> when libdrm is not staged.
+          rm -f feeds/packages/multimedia/ffmpeg/patches/140-vf-deinterlace-v4l2m2m.patch
           # luci-app-log-viewer is a package Makefile at the feed root. The
           # feed scan only accepts a Makefile inside a package directory, and
           # a root Makefile aborts the logviewer index, so defconfig drops it.
