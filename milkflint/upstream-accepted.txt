@@ -24,7 +24,6 @@ uci 74f6277aabffc943d026f406df57c22595134c42 hold
 netifd 9cc9a5aa75fb138de1a4663bf7352d5a51327371 hold
 hostapd 96e58eab7e597c0e4ba5cc5a931df9b4b20057e6 hold
 mt76 8ff5a5a13ace9dc7156bd53644243b30d9ef7df9 hold
-# TODO before v1.0.0 tag: package/milkflint/adguardhome/Makefile currently builds 1.0.2; bump to 1.0.3 with verified PKG_HASH for GHSA-m4q5-2f42-6fcx before cutting v1.0.0
 adguardhome 1.0.3 take
 usteer e6549816573ec55f77aa5228db1d59db7299eb24 take
 mesh11sd 7.3.1 take
