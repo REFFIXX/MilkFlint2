@@ -1,0 +1,61 @@
+#!/bin/sh
+# AdGuard Home (ui feature "adguardhome"): in the image, off until it's
+# turned on on its page. MilkFlint4 2.x/3.x ships AdGuard Home inside the firmware
+# image and does not publish its own @milkflint apk feed yet
+# (PACKAGE_FEED_READY is false), so this script must not point apk at the
+# older 1.x milkflint-packages.pages.dev index or tag /etc/apk/world with
+# adguardhome@milkflint. On upgrades that kept the old feed or world tag, clean
+# them up so apk update/add keep working. Safe to run again (it is, after
+# every upgrade).
+[ -x /usr/bin/AdGuardHome ] || exit 0
+
+list=/etc/apk/repositories.d/milkflint.list
+world=/etc/apk/world
+
+if [ -f "$list" ] && grep -q 'milkflint-packages\.pages\.dev' "$list" 2> /dev/null; then
+	# Only remove the file if it has no other tagged repositories configured.
+	if ! grep -v 'milkflint-packages\.pages\.dev' "$list" | grep -q '^@'; then
+		rm -f "$list"
+	else
+		sed -i '/milkflint-packages\.pages\.dev/d' "$list"
+	fi
+fi
+
+if [ -f "$world" ] && ! grep -q '^@milkflint ' "$list" 2> /dev/null; then
+	sed -i 's/^adguardhome@milkflint\(=[^[:space:]]*\)\{0,1\}$/adguardhome/' "$world"
+fi
+
+# what devices' lookups do while it's down, once it has started (the
+# page's "If it stops answering", milkflint.adguardhome.fallback): a new
+# install lets them fail; a router that had it on before the setting
+# existed keeps having the router answer them, unfiltered, as it did
+if [ -z "$(uci -q get milkflint.adguardhome.fallback)" ]; then
+	touch /etc/config/milkflint
+	uci -q get milkflint.adguardhome > /dev/null || uci set milkflint.adguardhome=adguardhome
+	if [ "$(uci -q get adguardhome.config.enabled)" = 1 ]; then
+		uci set milkflint.adguardhome.fallback=1
+	else
+		uci set milkflint.adguardhome.fallback=0
+	fi
+	uci commit milkflint
+fi
+
+# how AdGuard Home's web interface signs in (the page's "Use router login",
+# milkflint.adguardhome.router_login): a new install uses MilkFlint's own
+# login; a router that already had AdGuard Home set up keeps its own user
+# name and password
+if [ -z "$(uci -q get milkflint.adguardhome.router_login)" ]; then
+	touch /etc/config/milkflint
+	uci -q get milkflint.adguardhome > /dev/null || uci set milkflint.adguardhome=adguardhome
+	if [ -s /srv/adguardhome/AdGuardHome.yaml ] || [ -s /etc/adguardhome/AdGuardHome.yaml ]; then
+		uci set milkflint.adguardhome.router_login=0
+	else
+		uci set milkflint.adguardhome.router_login=1
+	fi
+	uci commit milkflint
+fi
+
+# the service stays off until the page turns it on (its own init checks
+# adguardhome.config.enabled), and the monitor runs once it's on
+/etc/init.d/milkflint-adguardhome enable
+exit 0

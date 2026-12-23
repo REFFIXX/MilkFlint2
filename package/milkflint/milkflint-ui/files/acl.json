@@ -1,0 +1,42 @@
+{
+	"milkflint-ui": {
+		"description": "MilkFlint web interface: status, and the settings its pages change",
+		"read": {
+			"ubus": {
+				"milkflint": [ "stats", "sqm_status", "neighbors", "pipeline", "processes", "packages" ],
+				"milkflint.luci": [ "status", "apps" ],
+				"milkflint.tuning": [ "status" ],
+				"milkflint.usb": [ "status" ],
+				"milkflint.firewalllog": [ "status", "events" ],
+				"milkflint.dynamic_dns": [ "get" ],
+				"burrow": [ "instances" ],
+				"system": [ "board", "info" ],
+				"iwinfo": [ "devices", "info", "assoclist", "freqlist", "txpowerlist", "countrylist", "survey" ],
+				"network.interface": [ "dump" ],
+				"network.device": [ "status" ],
+				"luci-rpc": [ "getDHCPLeases", "getHostHints", "getWirelessDevices" ],
+				"usteer": [ "get_clients", "remote_info" ],
+				"uci": [ "get", "changes" ],
+				"luci": [ "getTimezones", "getUnixtime", "getBuiltinEthernetPorts" ],
+				"session": [ "destroy" ]
+			},
+			"uci": [ "network", "wireless", "dhcp", "firewall", "system", "sqm", "milkflint", "dnsproxy", "upnpd", "nlbwmon", "usteer", "mesh11sd", "samba4", "fstab", "infra-port-watch", "minidlna" ],
+			"cgi-io": [ "backup" ]
+		},
+		"write": {
+			"ubus": {
+				"milkflint": [ "signal_process" ],
+				"milkflint.luci": [ "enable", "disable" ],
+				"milkflint.sqm": [ "sync" ],
+				"milkflint.tuning": [ "apply" ],
+				"milkflint.usb": [ "set_enabled", "mount", "save_share", "set_dlna" ],
+				"milkflint.firewalllog": [ "sync", "geoip", "set_key" ],
+				"uci": [ "set", "add", "delete", "rename", "order", "revert", "apply", "confirm", "rollback" ],
+				"system": [ "reboot" ],
+				"burrow": [ "apply_start", "disconnect", "rotate_now", "key_renew" ],
+				"luci": [ "setPassword", "setLocaltime" ]
+			},
+			"uci": [ "network", "wireless", "dhcp", "firewall", "system", "sqm", "milkflint", "dnsproxy", "upnpd", "nlbwmon", "usteer", "mesh11sd", "ddns", "samba4", "fstab", "infra-port-watch", "minidlna" ]
+		}
+	}
+}

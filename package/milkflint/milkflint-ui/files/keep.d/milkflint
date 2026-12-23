@@ -1,0 +1,18 @@
+# AdGuard Home working directory on the internal eMMC. Query log, filters
+# and AdGuardHome.yaml survive sysupgrade.
+/srv/adguardhome
+# Data Usage (nlbwmon) database and optional 24 h history snapshot.
+/etc/nlbwmon
+/etc/milkflint/usage-history.json
+# Network Quality daily history and last-hour live snapshot.
+/root/milkflint-netquality
+/etc/milkflint/netquality.json
+# Persistent System/Kernel/Wi-Fi/Debug/DNS/banIP logs (when persist=1).
+/root/milkflint-logs
+# Wi-Fi DFS radar event log.
+/root/milkflint-wifi
+# Device Control daily traffic-minute usage tracker.
+/etc/milkflint/device-control-usage.json
+# WAN / PHY health history and on-router config snapshots.
+/etc/milkflint/wan-phy-history.json
+/etc/milkflint/snapshots

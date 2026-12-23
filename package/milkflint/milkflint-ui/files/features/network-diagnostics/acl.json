@@ -1,0 +1,16 @@
+{
+	"milkflint-network-diagnostics": {
+		"description": "MilkFlint web interface: bounded network diagnostics",
+		"read": {
+			"ubus": {
+				"milkflint.diagnostics": [ "run", "overview", "phy_health", "bundle" ],
+				"luci-rpc": [ "getDHCPLeases", "getHostHints" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"milkflint.diagnostics": [ "bounce_port" ]
+			}
+		}
+	}
+}

@@ -1,0 +1,43 @@
+# Init scripts this GL-MT6000 image installs, and whether prepare_rootfs may enable them.
+# `on`  the service may start at boot.
+# `off` include/image.mk and package/Makefile pass the name to prepare_rootfs
+#       so a clean flash leaves it disabled. The page, or the monitor that
+#       owns it, turns it on. A keep-settings upgrade keeps the symlinks the
+#       router already has.
+# A package that installs a new init script fails the wiring check until it
+# has a line here.
+
+adguardhome off
+banip off
+burrow on
+burrow-tunnel on
+ddns on
+dnsmasq on
+fstab on
+dnsproxy off
+infra-port-watch off
+log-viewer-history off
+mesh11sd on
+milkflint-adguardhome on
+milkflint-airtime on
+milkflint-banip on
+milkflint-dashboard on
+milkflint-data-statistics on
+milkflint-device-control on
+milkflint-dns on
+milkflint-logs on
+milkflint-luci-access on
+milkflint-network-quality on
+milkflint-tuning on
+milkflint-vpn on
+milkflint-wifi on
+minidlna off
+miniupnpd off
+mwan3 off
+nfsd off
+nlbwmon on
+samba4 off
+sqm off
+tailscale off
+usteer on
+wsdd2 off

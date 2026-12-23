@@ -1,0 +1,298 @@
+#!/usr/bin/ucode
+// banip-sync [all|networks] (ui feature "banip"): keeps what's around banIP
+// in step with the router. Run by MilkFlint's banIP init script (at boot and
+// whenever banip, milkflint, network or firewall settings change) and, for
+// the networks, every few minutes by the monitor (an IPv6 prefix can change
+// without a settings change). Idempotent: it writes only what differs.
+//
+// - banIP's own start at boot (/etc/init.d/banip enable) only while banIP is
+//   on and the router isn't an access point; in access point mode, or once
+//   turned off, a running banIP is stopped (its table goes);
+// - the update schedule (milkflint.banip: schedule, time, day) as a marked
+//   block of root's crontab, while banIP is on;
+// - WireGuard's listen ports in ban_allowflag only when
+//   milkflint.banip.wg_through is 1 and country mode is block. Off means a
+//   phone in a blocked country cannot connect. Allow-only never adds them.
+//   What MilkFlint added is remembered (milkflint.banip.managed_ports,
+//   managed_udp) and taken out again, the rest is the user's; banIP
+//   restarts when they change (its chains have them);
+// - Allow only these countries as table inet milkflint_geo (input and
+//   forward, priority -90). It drops new inbound packets on the WAN whose
+//   source is not in the selected countries. LAN and outbound stay open.
+//   An empty list, a failed download, or banIP off deletes the table.
+// - the router's inside networks (home, guests, Remote access) in banIP's
+//   allowlist, as marked lines, in the file and the loaded set: banIP's log
+//   monitor then never blocks a device of your own.
+'use strict';
+
+import { readfile, access, popen } from 'fs';
+import { cursor } from 'uci';
+import * as b from '/usr/libexec/milkflint/banip.uc';
+
+if (!b.installed())
+	exit(0);
+
+const what = ARGV[0] ?? 'all';
+const c = cursor();
+const enabled = c.get('banip', 'global', 'ban_enabled') == '1';
+const ap = b.router_mode(c) == 'ap';
+const wanted = enabled && !ap;
+const banip_running = () => system('/etc/init.d/banip running > /dev/null 2>&1') == 0;
+
+function crontab() {
+	const CRONTAB = '/etc/crontabs/root';
+	const BEGIN = '# milkflint-banip begin (managed by the web interface)';
+	const END = '# milkflint-banip end';
+	const spec = wanted ? b.cron_spec(c.get('milkflint', 'banip', 'schedule') ?? 'daily', c.get('milkflint', 'banip', 'time'), c.get('milkflint', 'banip', 'day')) : null;
+	const old = readfile(CRONTAB) ?? '';
+	const kept = [];
+	let skip = false;
+	for (let l in split(old, '\n')) {
+		if (l == BEGIN)
+			skip = true;
+		else if (l == END)
+			skip = false;
+		else if (!skip)
+			push(kept, l);
+	}
+	while (length(kept) && kept[-1] == '')
+		pop(kept);
+	if (spec)
+		push(kept, BEGIN, `${spec} /usr/libexec/milkflint/banip-action reload`, END);
+	const text = length(kept) ? join('\n', kept) + '\n' : '';
+	if (text == old)
+		return;
+	b.write_atomic(CRONTAB, text, 0o600);
+	system('/etc/init.d/cron enable; /etc/init.d/cron restart');
+}
+
+function service() {
+	const on_boot = system('/etc/init.d/banip enabled') == 0;
+	if (wanted && !on_boot)
+		system('/etc/init.d/banip enable');
+	if (!wanted && on_boot)
+		system('/etc/init.d/banip disable');
+	if (!wanted && (banip_running() || b.table_loaded())) {
+		system('/etc/init.d/banip stop > /dev/null 2>&1');
+		system('nft delete table inet banIP > /dev/null 2>&1');
+	}
+	// back from access point mode (or turned on by hand): it starts
+	else if (wanted && !banip_running())
+		system('/usr/libexec/milkflint/banip-action start > /dev/null 2>&1 &');
+}
+
+function allowflag() {
+	const allow = (c.get('milkflint', 'banip', 'country_mode') ?? 'block') == 'allow';
+	const through = c.get('milkflint', 'banip', 'wg_through') == '1';
+	const ports = (allow || !through) ? [] : b.wireguard_ports(c);
+	const managed = b.as_list(c.get('milkflint', 'banip', 'managed_ports'));
+	const managed_udp = c.get('milkflint', 'banip', 'managed_udp') == '1';
+	const now = b.as_list(c.get('banip', 'global', 'ban_allowflag'));
+	// the user's own: without what MilkFlint added before
+	const own = filter(now, (t) => !(index(managed, t) >= 0 || (t == 'udp' && managed_udp)));
+	let udp = false;
+	const want = [ ...own ];
+	if (length(ports)) {
+		if (index(own, 'udp') < 0) {
+			push(want, 'udp');
+			udp = true;
+		}
+		for (let p in ports)
+			if (index(want, p) < 0)
+				push(want, p);
+	}
+	// protocols first, as banIP's own examples have them
+	const protos = filter(want, (t) => t == 'tcp' || t == 'udp');
+	const rest = filter(want, (t) => t != 'tcp' && t != 'udp');
+	const text = join(' ', [ ...protos, ...rest ]);
+	const added = filter(ports, (p) => index(own, p) < 0);
+	let changed = false;
+	if (text != join(' ', now)) {
+		if (text == '')
+			c.delete('banip', 'global', 'ban_allowflag');
+		else
+			c.set('banip', 'global', 'ban_allowflag', text);
+		c.commit('banip');
+		changed = true;
+	}
+	if (join(' ', added) != join(' ', managed) || udp != managed_udp) {
+		if (c.get('milkflint', 'banip') == null)
+			c.set('milkflint', 'banip', 'banip');
+		if (length(added))
+			c.set('milkflint', 'banip', 'managed_ports', added);
+		else
+			c.delete('milkflint', 'banip', 'managed_ports');
+		c.set('milkflint', 'banip', 'managed_udp', udp ? '1' : '0');
+		c.commit('milkflint');
+	}
+	// its chains have the ports: a restart, once a run in progress is done
+	if (changed && wanted && banip_running())
+		system('/usr/libexec/milkflint/banip-action restart > /dev/null 2>&1 &');
+}
+
+function networks() {
+	const path = b.LISTS.allowlist;
+	const old = readfile(path) ?? '';
+	const before = b.parse_list(old);
+	const marker = `${b.MANAGED}inside network `;
+	const lines = [];
+	for (let e in before)
+		if (index(e.comment ?? '', marker) != 0 || e.kind == 'comment')
+			push(lines, e.text);
+	for (let n in b.inside_networks(c))
+		push(lines, b.format_entry(n.net, `${marker}${n.iface}`));
+	const text = length(lines) ? join('\n', lines) + '\n' : '';
+	if (text == old)
+		return;
+	b.write_atomic(path, text, 0o644);
+	b.apply_list('allowlist', before, b.parse_list(text));
+}
+
+function wan_devs() {
+	const names = [];
+	const seen = {};
+	for (let iface in [ 'wan', 'wan6' ]) {
+		const st = b.ubus_call(`network.interface.${iface}`, 'status', {}) ?? {};
+		for (let key in [ 'l3_device', 'device' ]) {
+			const name = st[key];
+			if (type(name) == 'string' && match(name, /^[A-Za-z0-9._-]+$/) && !seen[name]) {
+				seen[name] = true;
+				push(names, name);
+			}
+		}
+	}
+	if (!length(names))
+		push(names, 'wan');
+	return names;
+}
+
+function fetch_zone(url) {
+	const p = popen(`uclient-fetch -q -T 20 -O - '${url}' 2>/dev/null`, 'r');
+	const text = p?.read('all') ?? '';
+	p?.close();
+	return text;
+}
+
+function geo_rules(devs, v4, v6) {
+	let rules = '    ct state established,related accept\n';
+	rules += `    iifname != { ${join(', ', devs)} } accept\n`;
+	if (length(v4)) {
+		rules += '    ip saddr @allow4 accept\n';
+		rules += '    meta nfproto ipv4 drop\n';
+	}
+	if (length(v6)) {
+		rules += '    ip6 saddr @allow6 accept\n';
+		rules += '    meta nfproto ipv6 drop\n';
+	}
+	return rules;
+}
+
+function zone_lines(code, fam) {
+	return split(readfile(`/usr/share/GeoIP/zones/${code}.${fam}`) ?? '', '\n');
+}
+
+function take_prefixes(lines, seen, pattern) {
+	const out = [];
+	for (let line in lines) {
+		const prefix = trim(line);
+		if (match(prefix, pattern) && !seen[prefix]) {
+			seen[prefix] = true;
+			push(out, prefix);
+		}
+	}
+	return out;
+}
+
+function geo_codes(mode, source) {
+	if (mode == 'allow')
+		return filter(split(c.get('milkflint', 'banip', 'country_allow') ?? '', ' '), (code) => match(code, /^[a-z]{2}$/));
+	if (source != 'maxmind')
+		return [];
+	const out = [];
+	for (let code in b.as_list(c.get('banip', 'global', 'ban_country'))) {
+		code = lc(code);
+		if (match(code, /^[a-z]{2}$/))
+			push(out, code);
+	}
+	const regions = b.as_list(c.get('banip', 'global', 'ban_region'));
+	if (length(regions))
+		for (let x in b.countries())
+			if (index(regions, x.region) >= 0) {
+				const code = lc(x.code ?? '');
+				if (match(code, /^[a-z]{2}$/))
+					push(out, code);
+			}
+	return uniq(out);
+}
+
+function geo() {
+	system('nft delete table inet milkflint_geo >/dev/null 2>&1 || true');
+	const mode = c.get('milkflint', 'banip', 'country_mode') ?? 'block';
+	const source = c.get('milkflint', 'banip', 'country_source') ?? 'ipdeny';
+	const codes = geo_codes(mode, source);
+	// ipdeny block mode stays on banIP's own country feed. Allow mode, and
+	// MaxMind in either mode, use this table. An empty list installs nothing.
+	if (!wanted || !length(codes) || (mode != 'allow' && source != 'maxmind'))
+		return;
+	const v4 = [];
+	const v6 = [];
+	const seen4 = {};
+	const seen6 = {};
+	const add = (into, lines, seen, pattern) => {
+		for (let prefix in take_prefixes(lines, seen, pattern))
+			push(into, prefix);
+	};
+	for (let code in codes) {
+		if (source == 'maxmind') {
+			add(v4, zone_lines(code, 'ipv4'), seen4, /^[0-9.]+\/[0-9]{1,2}$/);
+			add(v6, zone_lines(code, 'ipv6'), seen6, /^[0-9A-Fa-f:]+\/[0-9]{1,3}$/);
+		}
+		else {
+			add(v4, split(fetch_zone(`https://www.ipdeny.com/ipblocks/data/aggregated/${code}-aggregated.zone`), '\n'), seen4, /^[0-9.]+\/[0-9]{1,2}$/);
+			add(v6, split(fetch_zone(`https://www.ipdeny.com/ipv6/ipaddresses/aggregated/${code}-aggregated.zone`), '\n'), seen6, /^[0-9A-Fa-f:]+\/[0-9]{1,3}$/);
+		}
+	}
+	if (!length(v4) && !length(v6))
+		return;
+	const devs = wan_devs();
+	const set4 = mode == 'block' ? 'block4' : 'allow4';
+	const set6 = mode == 'block' ? 'block6' : 'allow6';
+	let text = 'table inet milkflint_geo {\n';
+	if (length(v4))
+		text += `  set ${set4} { type ipv4_addr; flags interval; auto-merge; elements = { ${join(', ', v4)} } }\n`;
+	if (length(v6))
+		text += `  set ${set6} { type ipv6_addr; flags interval; auto-merge; elements = { ${join(', ', v6)} } }\n`;
+	let input_rules;
+	let forward_rules;
+	if (mode == 'block') {
+		const through = c.get('milkflint', 'banip', 'wg_through') == '1';
+		const wg_ports = through ? b.wireguard_ports(c) : [];
+		const base = '    ct state established,related accept\n' + `    iifname != { ${join(', ', devs)} } accept\n`;
+		const wg_rule = length(wg_ports) ? `    udp dport { ${join(', ', wg_ports)} } accept\n` : '';
+		const drops = (length(v4) ? `    ip saddr @${set4} drop\n` : '') + (length(v6) ? `    ip6 saddr @${set6} drop\n` : '');
+		input_rules = base + wg_rule + drops;
+		forward_rules = base + drops;
+	}
+	else {
+		input_rules = geo_rules(devs, v4, v6);
+		forward_rules = input_rules;
+	}
+	text += `  chain input {\n    type filter hook input priority -90; policy accept;\n${input_rules}  }\n`;
+	text += `  chain forward {\n    type filter hook forward priority -90; policy accept;\n${forward_rules}  }\n}\n`;
+	const fd = popen('cat > /tmp/milkflint-geo.nft', 'w');
+	fd?.write(text);
+	fd?.close();
+	if (system('nft -f /tmp/milkflint-geo.nft') != 0)
+		system('nft delete table inet milkflint_geo >/dev/null 2>&1 || true');
+}
+
+if (what == 'all') {
+	service();
+	crontab();
+	if (wanted)
+		allowflag();
+	geo();
+}
+if (wanted)
+	networks();
+exit(0);
