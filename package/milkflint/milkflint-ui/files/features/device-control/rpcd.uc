@@ -125,13 +125,18 @@ function change(req, fn, cut) {
 		return { error: 'devices' };
 	const now = time();
 	const st = dc.load_state(now);
+	const prev = { paused: as_map(st.paused), extra: as_map(st.extra) };
 	const err = fn(st, macs, now);
 	if (err)
 		return { error: err };
-	if (!dc.save_state(st))
-		return { error: 'write' };
-	if (dc.sets_ready() && !dc.put(st, macs, now))
+	const ready = dc.sets_ready();
+	if (ready && !dc.put(st, macs, now))
 		return { error: 'nft' };
+	if (!dc.save_state(st)) {
+		if (ready)
+			dc.put(prev, macs, now);
+		return { error: 'write' };
+	}
 	// once the set has them, so nothing new gets through meanwhile
 	if (cut)
 		dc.cut(macs);

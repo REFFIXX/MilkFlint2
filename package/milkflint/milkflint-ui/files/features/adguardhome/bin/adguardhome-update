@@ -18,7 +18,7 @@
 //     pinned, ok, error, log, finished }
 'use strict';
 
-import { readfile, mkdir, unlink } from 'fs';
+import { readfile, mkdir, rmdir, unlink } from 'fs';
 import * as agh from './adguardhome.uc';
 
 const STATUS = '/var/run/milkflint/adguardhome-update.json';
@@ -71,12 +71,18 @@ function versions() {
 	const url = feed_url();
 	if (!url)
 		return null;
-	const idx = '/tmp/milkflint-feed.adb';
-	unlink(idx);
-	if (system(`uclient-fetch -q -T 20 -O ${idx} ${agh.sh_quote(url)} 2>/dev/null`) != 0)
+	const dir = `/tmp/milkflint-feed.${agh.random_token(12)}`;
+	if (!mkdir(dir, 0o700))
 		return null;
+	const idx = `${dir}/feed.adb`;
+	if (system(`uclient-fetch -q -T 20 -O ${idx} ${agh.sh_quote(url)} 2>/dev/null`) != 0) {
+		unlink(idx);
+		rmdir(dir);
+		return null;
+	}
 	const dump = agh.cmd(`apk adbdump ${idx}`);
 	unlink(idx);
+	rmdir(dir);
 	if (dump == null || !match(dump, /packages:/))
 		return null;
 	const vs = [];
@@ -118,7 +124,10 @@ else {
 }
 
 if (action == 'install' && status.error == null) {
-	if (want != '' && !(want in vs)) {
+	if (length(vs) == 0 || (want == '' && status.latest == null)) {
+		status.error = 'feed';
+	}
+	else if (want != '' && !(want in vs)) {
 		status.error = 'version';
 	}
 	else {

@@ -39,11 +39,19 @@ return {
 			args: { keep: true, force: false },
 			call: function(req) {
 				if (!stat(IMAGE))
-					return { started: false };
+					return { started: false, error: 'No firmware image found.' };
+				if (type(req.args?.keep) != 'bool')
+					return { started: false, error: 'Explicit keep-settings choice is required.' };
+				const force = req.args?.force === true;
+				if (!force) {
+					const test = run(`/sbin/sysupgrade --test ${IMAGE}`);
+					if (test.code != 0)
+						return { started: false, error: trim(test.output) || 'Firmware image failed validation.' };
+				}
 				let opts = '';
 				if (req.args.keep === false)
 					opts += ' -n';
-				if (req.args.force === true)
+				if (force)
 					opts += ' -F';
 				system(`(sleep 2; /sbin/sysupgrade${opts} ${IMAGE}) > /dev/null 2>&1 &`);
 				return { started: true };

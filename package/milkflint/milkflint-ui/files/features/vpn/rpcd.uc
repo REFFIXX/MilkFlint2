@@ -6,7 +6,7 @@
 // their keys) for the authenticated admin UI. ubus object "milkflint.vpn".
 'use strict';
 
-import { access, chmod, popen, readfile, writefile, rename, mkdir, unlink } from 'fs';
+import { access, chmod, mkdtemp, popen, readfile, writefile, rename, mkdir, rmdir, unlink } from 'fs';
 import { cursor } from 'uci';
 
 const WG = '/usr/bin/wg';
@@ -36,17 +36,27 @@ function new_key(cmd) {
 	return is_key(k) ? k : null;
 }
 
-// rpcd runs one call at a time, so one file for the answer is enough; it
-// only ever holds a public key
+// Use a private per-call temp directory for the public key output.
 function public_key(private_key) {
-	const out = '/tmp/milkflint-wg.pub';
-	const p = popen(`${WG} pubkey > ${out} 2>/dev/null`, 'w');
-	if (!p)
+	const dir = mkdtemp('/tmp/milkflint-wg.XXXXXX');
+	if (!dir)
 		return null;
+	if (!chmod(dir, 0o700)) {
+		rmdir(dir);
+		return null;
+	}
+	const out = `${dir}/pub`;
+	const p = popen(`${WG} pubkey > '${out}' 2>/dev/null`, 'w');
+	if (!p) {
+		unlink(out);
+		rmdir(dir);
+		return null;
+	}
 	p.write(private_key + '\n');
 	p.close();
 	const k = trim(readfile(out) ?? '');
 	unlink(out);
+	rmdir(dir);
 	return is_key(k) ? k : null;
 }
 

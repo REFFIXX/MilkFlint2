@@ -9,7 +9,7 @@
 // lock the household out or leave the router short of memory.
 'use strict';
 
-import { readfile, writefile, rename, open, access, mkdir, unlink, stat, popen, lsdir, glob } from 'fs';
+import { readfile, writefile, rename, open, access, mkdir, chmod, unlink, stat, popen, lsdir, glob } from 'fs';
 import { cursor } from 'uci';
 import { connect } from 'ubus';
 
@@ -218,6 +218,46 @@ function address_ok(v) {
 	return iptoarr(v) != null;
 }
 
+const FETCH_BOOL_FLAGS = {
+	'-4': true, '-6': true, '-f': true, '-g': true, '-k': true, '-L': true,
+	'-q': true, '-s': true, '-S': true,
+	'--compressed': true, '--fail': true, '--globoff': true, '--insecure': true,
+	'--location': true, '--no-cache': true, '--no-check-certificate': true,
+	'--no-cookies': true, '--no-progress-meter': true, '--no-verbose': true,
+	'--quiet': true, '--retry-all-errors': true, '--retry-connrefused': true,
+	'--show-error': true, '--silent': true
+};
+const FETCH_NUM_FLAGS = {
+	'--connect-timeout': true, '--max-filesize': true, '--max-redirs': true,
+	'--max-time': true, '--retry': true, '--retry-delay': true,
+	'--retry-max-time': true, '--speed-limit': true, '--speed-time': true,
+	'--timeout': true, '--tries': true, '--waitretry': true
+};
+
+// Restrict ban_fetchparm to safe curl/wget/uclient-fetch flags ending in -o/-O.
+function fetchparm_ok(v) {
+	const toks = split(trim(v), /[ \t]+/);
+	const n = length(toks);
+	if (n == 0 || (toks[n - 1] != '-o' && toks[n - 1] != '-O'))
+		return false;
+	for (let i = 0; i < n - 1; i++) {
+		const t = toks[i];
+		if (FETCH_BOOL_FLAGS[t])
+			continue;
+		if (FETCH_NUM_FLAGS[t]) {
+			if (i + 1 >= n - 1 || !match(toks[i + 1], /^[0-9]+$/))
+				return false;
+			i++;
+			continue;
+		}
+		const eq = index(t, '=');
+		if (eq > 0 && FETCH_NUM_FLAGS[substr(t, 0, eq)] && match(substr(t, eq + 1), /^[0-9]+$/))
+			continue;
+		return false;
+	}
+	return true;
+}
+
 function int_ok(v, o) {
 	if (!match(v, /^-?[0-9]{1,9}$/))
 		return false;
@@ -273,6 +313,8 @@ export function check_value(name, value, ctx) {
 		if (o.check == 'ports' && !ports_ok(value))
 			return 'range';
 		if (o.check == 'address' && !address_ok(value))
+			return 'format';
+		if (name == 'ban_fetchparm' && !fetchparm_ok(value))
 			return 'format';
 		return null;
 	}
@@ -388,7 +430,8 @@ export function sync_custom(force) {
 		return 'error';
 	own.hash = (want == '') ? null : hash(want);
 	mkdir('/etc/milkflint', 0o700);
-	write_atomic(OWN_FEEDS, sprintf('%.J\n', own), 0o644);
+	chmod('/etc/milkflint', 0o700);
+	write_atomic(OWN_FEEDS, sprintf('%.J\n', own), 0o600);
 	return (want == '') ? 'builtin' : 'ours';
 };
 

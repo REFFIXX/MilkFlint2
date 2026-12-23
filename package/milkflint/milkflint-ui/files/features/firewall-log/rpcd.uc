@@ -4,7 +4,7 @@
 // and calls sync.
 'use strict';
 
-import { access, chmod, open, popen, readfile, unlink, mkdir } from 'fs';
+import { access, chmod, open, popen, readfile, rename, rmdir, stat, unlink, mkdir } from 'fs';
 import { cursor } from 'uci';
 
 function sh(cmd) {
@@ -127,6 +127,10 @@ function geo_for(sources) {
 }
 
 const KEY = '/etc/milkflint/maxmind.key';
+const GEOIP_DIR = '/tmp/log-viewer';
+const GEOIP_STATUS = `${GEOIP_DIR}/geoip-update.status`;
+const GEOIP_LOCK = `${GEOIP_DIR}/geoip-update.lock`;
+const GEOIP_LOCK_TTL = 600;
 
 function key_ok(value) {
 	return type(value) == 'string' && length(value) > 0 && length(value) <= 80 && match(value, /^[A-Za-z0-9_]+$/) != null;
@@ -243,7 +247,22 @@ return {
 					bin = '/usr/libexec/milkflint/maxmind-geo';
 				if (access(bin, 'x') != true)
 					return { started: false };
-				system('mkdir -p /tmp/log-viewer && ' + bin + ' </dev/null >/tmp/log-viewer/geoip-update.out 2>&1 &');
+				mkdir('/tmp/log-viewer', 0o755);
+				const now = time();
+				const upd = read_json(trim(readfile(GEOIP_STATUS) ?? ''));
+				const ust = stat(GEOIP_STATUS);
+				if (type(upd) == 'object' && upd.state == 'running' && ust && (now - ust.mtime) < GEOIP_LOCK_TTL)
+					return { started: false, busy: true };
+				const lst = stat(GEOIP_LOCK);
+				if (lst && (now - lst.mtime) >= GEOIP_LOCK_TTL)
+					rmdir(GEOIP_LOCK);
+				if (!mkdir(GEOIP_LOCK, 0o700))
+					return { started: false, busy: true };
+				const rc = system("sh -c 'trap \"rmdir \\\"$1\\\" 2>/dev/null\" EXIT INT TERM; \"$2\"' _ " + GEOIP_LOCK + ' ' + bin + ' </dev/null >/tmp/log-viewer/geoip-update.out 2>&1 &');
+				if (rc != 0) {
+					rmdir(GEOIP_LOCK);
+					return { started: false };
+				}
 				return { started: true };
 			}
 		},
@@ -264,12 +283,14 @@ return {
 				}
 				if (!key_ok(key))
 					return { ok: false, error: 'key' };
-				const f = open(KEY, 'w', 0o600);
+				const tmp = KEY + '.tmp';
+				const f = open(tmp, 'w', 0o600);
 				if (!f)
 					return { ok: false, error: 'write' };
 				f.write(key + '\n');
 				f.close();
-				chmod(KEY, 0o600);
+				chmod(tmp, 0o600);
+				rename(tmp, KEY);
 				return { ok: true };
 			}
 		}

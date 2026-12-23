@@ -8,7 +8,7 @@
 //   - recent blocked inbound probes from Firewall Log (/tmp/log-viewer/events.json if present)
 'use strict';
 
-import { access, mkdir, popen, readfile, rename, writefile } from 'fs';
+import { access, mkdir, open, popen, readfile, rename, writefile } from 'fs';
 import { cursor } from 'uci';
 import { connect } from 'ubus';
 
@@ -16,11 +16,20 @@ const TMP_DIR = '/tmp/milkflint';
 const PREV_FILE = `${TMP_DIR}/traffic-prev.json`;
 const GEO_CACHE_FILE = `${TMP_DIR}/geoip-cache.json`;
 const PROBES_CACHE_FILE = `${TMP_DIR}/probes-cache.json`;
-const PROBES_TTL = 5;
+const PROBES_TTL = 10;
+
+let nl80211 = null;
+try {
+	nl80211 = require('nl80211');
+}
+catch (e) {
+	// Without ucode-mod-nl80211, Wi-Fi band attribution falls back to 5g.
+}
 const MAX_CT_LINES = 2200;
 const MAX_GEO_BATCH = 40;
 const MAX_GEO_CACHE = 1500;
 const GEO_TTL = 6 * 3600;
+const GEO_MISS_TTL = 300;
 const MAX_FLOWS_OUT = 60;
 
 const PORT_SERVICES = {
@@ -83,13 +92,17 @@ function save_json(path, obj) {
 		rename(tmp, path);
 }
 
-function sh(cmd) {
+function sh_rc(cmd) {
 	const p = popen(cmd, 'r');
 	if (!p)
-		return '';
+		return { out: '', rc: -1 };
 	const out = p.read('all') ?? '';
-	p.close();
-	return out;
+	const rc = p.close();
+	return { out, rc };
+}
+
+function sh(cmd) {
+	return sh_rc(cmd).out;
 }
 
 function round1(v) {
@@ -123,12 +136,14 @@ function is_private_ip(ip) {
 		return true;
 	if (index(ip, ':') >= 0) {
 		const low = lc(ip);
-		return low == '::1' ||
-			low == '::' ||
-			substr(low, 0, 4) == 'fe80' ||
-			substr(low, 0, 2) == 'fc' ||
-			substr(low, 0, 2) == 'fd' ||
-			substr(low, 0, 2) == 'ff';
+		if (substr(low, 0, 7) == '::ffff:') {
+			const tail = substr(low, 7);
+			if (index(tail, '.') >= 0)
+				return is_private_ip(tail);
+		}
+		if (low == '::1' || low == '::')
+			return true;
+		return match(low, /^(fe[89ab][0-9a-f]|f[cd][0-9a-f]{2}|ff[0-9a-f]{2}):/) != null;
 	}
 	const parts = split(ip, '.');
 	if (length(parts) != 4)
@@ -185,17 +200,21 @@ function geo_source() {
 	return { mode: 'none', dir: '' };
 }
 
-function resolve_geo(ips, src, now) {
-	const cache = read_json(GEO_CACHE_FILE) ?? {};
+function resolve_geo(ips, src, now, shared_cache) {
+	const cache = shared_cache ?? (read_json(GEO_CACHE_FILE) ?? {});
 	const out = {};
 	const todo = [];
+	const todo_set = {};
+	let dirty = false;
 
 	for (let ip in ips) {
 		const hit = cache[ip];
-		if (type(hit) == 'object' && hit.ts != null && (now - hit.ts) < GEO_TTL) {
+		const ttl = (type(hit) == 'object' && hit.miss == true) ? GEO_MISS_TTL : GEO_TTL;
+		if (type(hit) == 'object' && hit.ts != null && (now - hit.ts) < ttl) {
 			out[ip] = hit;
 		}
-		else if (src.mode != 'none' && is_valid_ip(ip) && length(todo) < MAX_GEO_BATCH) {
+		else if (src.mode != 'none' && is_valid_ip(ip) && length(todo) < MAX_GEO_BATCH && !todo_set[ip]) {
+			todo_set[ip] = true;
 			push(todo, ip);
 		}
 	}
@@ -204,8 +223,10 @@ function resolve_geo(ips, src, now) {
 		let args = '';
 		for (let ip in todo)
 			args += ` '${ip}'`;
-		const cmd = `GEOIP_DB_DIR='${src.dir}' /usr/bin/flint4-geoip --batch${args} 2>/dev/null`;
-		for (let line in split(sh(cmd), '\n')) {
+		const cmd = `timeout 2 env GEOIP_DB_DIR='${src.dir}' /usr/bin/flint4-geoip --batch${args} 2>/dev/null`;
+		const res = sh_rc(cmd);
+		const returned = {};
+		for (let line in split(res.out, '\n')) {
 			if (trim(line) == '')
 				continue;
 			let obj = null;
@@ -226,25 +247,36 @@ function resolve_geo(ips, src, now) {
 			};
 			cache[obj.ip] = entry;
 			out[obj.ip] = entry;
+			returned[obj.ip] = true;
+			dirty = true;
 		}
 
-		// Bound cache size by evicting oldest entries first
-		const ckeys = keys(cache);
-		if (length(ckeys) > MAX_GEO_CACHE) {
-			const trimmed = {};
-			let kept = 0;
-			const by_age = sort(ckeys, function(a, b) {
-				return (cache[b].ts ?? 0) - (cache[a].ts ?? 0);
-			});
-			for (let k in by_age) {
-				if (cache[k].ts != null && (now - cache[k].ts) < GEO_TTL && kept < MAX_GEO_CACHE - 200) {
-					trimmed[k] = cache[k];
-					kept++;
+		// Negative-cache misses: full TTL on clean exit, short TTL on timeout/error
+		for (let ip in todo) {
+			if (!returned[ip]) {
+				const miss = { cc: '', country: '', asn: '', org: '', ts: now, ...(res.rc == 0 ? {} : { miss: true }) };
+				cache[ip] = miss;
+				out[ip] = miss;
+				dirty = true;
+			}
+		}
+
+		if (dirty) {
+			// Bound cache size by evicting oldest entries first (trim in-place so shared_cache stays bounded)
+			const ckeys = keys(cache);
+			if (length(ckeys) > MAX_GEO_CACHE) {
+				const by_age = sort(ckeys, function(a, b) {
+					return (cache[b].ts ?? 0) - (cache[a].ts ?? 0);
+				});
+				let kept = 0;
+				for (let k in by_age) {
+					const ttl = (cache[k].miss == true) ? GEO_MISS_TTL : GEO_TTL;
+					if (cache[k].ts != null && (now - cache[k].ts) < ttl && kept < MAX_GEO_CACHE - 200)
+						kept++;
+					else
+						delete cache[k];
 				}
 			}
-			save_json(GEO_CACHE_FILE, trimmed);
-		}
-		else {
 			save_json(GEO_CACHE_FILE, cache);
 		}
 	}
@@ -362,7 +394,7 @@ function read_sqm(wan_dev) {
 	for (let dev in [iface, `ifb4${iface}`]) {
 		if (dev == '' || match(dev, /^[a-zA-Z0-9._-]+$/) == null)
 			continue;
-		const txt = sh(`tc -s qdisc show dev '${dev}' 2>/dev/null`);
+		const txt = sh(`timeout 2 tc -s qdisc show dev '${dev}' 2>/dev/null`);
 		const md = match(txt, /dropped[ \t]+([0-9]+)/);
 		if (md) drops += num(md[1]);
 		backlog += parse_backlog_bytes(txt);
@@ -379,20 +411,38 @@ function read_sqm(wan_dev) {
 	};
 }
 
+function read_wifi_bands() {
+	const out = {};
+	if (!nl80211)
+		return out;
+	try {
+		const nc = nl80211.const;
+		for (let i in nl80211.request(nc.NL80211_CMD_GET_INTERFACE, nc.NLM_F_DUMP) ?? []) {
+			if (!i?.ifname)
+				continue;
+			const freq = num(i.wiphy_freq);
+			if (freq >= 5900) out[i.ifname] = '6g';
+			else if (freq >= 4900) out[i.ifname] = '5g';
+			else if (freq > 0) out[i.ifname] = '2g';
+		}
+	}
+	catch (e) {}
+	return out;
+}
+
 function read_clients(bus) {
 	const by_ip = {};
 	const mac_band = {};
-	// Wi-Fi stations via hostapd.* get_clients
+	// Read band frequencies via nl80211 (never call ubus 'iwinfo' from inside
+	// rpcd: rpcd-mod-iwinfo shares the single-threaded rpcd event loop and a
+	// synchronous self-call deadlocks the entire admin panel).
+	const if_bands = read_wifi_bands();
+	// Wi-Fi stations via hostapd.* get_clients (separate daemon from rpcd).
 	try {
 		const objs = bus?.list('hostapd.*') ?? [];
 		for (let obj in objs) {
 			const ifname = replace(obj, /^hostapd\./, '');
-			let band = '5g';
-			const info = bus?.call('iwinfo', 'info', { device: ifname });
-			const freq = num(info?.frequency);
-			if (freq >= 5900) band = '6g';
-			else if (freq >= 4900) band = '5g';
-			else if (freq > 0) band = '2g';
+			const band = if_bands[ifname] ?? '5g';
 			const st = bus?.call(obj, 'get_clients', {});
 			for (let mac, c in (st?.clients ?? {})) {
 				mac_band[lc(mac)] = band;
@@ -463,7 +513,7 @@ function log_field(line, key) {
 	return m ? m[2] : '';
 }
 
-function read_blocked_probes(geo_src, now) {
+function read_blocked_probes(geo_src, now, shared_cache) {
 	const cached = read_json(PROBES_CACHE_FILE);
 	if (type(cached) == 'object' && cached.ts != null && (now - cached.ts) < PROBES_TTL && type(cached.rows) == 'array')
 		return cached.rows;
@@ -472,7 +522,7 @@ function read_blocked_probes(geo_src, now) {
 	const ips = [];
 	const picked = [];
 	if (access('/usr/sbin/log-viewer-query', 'x') == true) {
-		const raw = trim(sh('/usr/sbin/log-viewer-query --verdict blocked --limit 16 --sort time --order desc 2>/dev/null'));
+		const raw = trim(sh('timeout 2 /usr/sbin/log-viewer-query --verdict blocked --limit 16 --sort time --order desc 2>/dev/null'));
 		let page = null;
 		if (raw != '') {
 			try {
@@ -505,7 +555,7 @@ function read_blocked_probes(geo_src, now) {
 				break;
 		}
 	}
-	const geo = length(ips) > 0 ? resolve_geo(ips, geo_src, now) : {};
+	const geo = length(ips) > 0 ? resolve_geo(ips, geo_src, now, shared_cache) : {};
 	for (let p in picked) {
 		const g = geo[p.ip];
 		push(out, {
@@ -568,11 +618,10 @@ function snapshot() {
 		rx_bps = 0;
 		tx_bps = 0;
 	}
-	if (can_delta || prev.ts == null || prev.wan_dev != wan.dev)
+	if (can_delta || prev.ts == null || now < prev.ts || prev.wan_dev != wan.dev)
 		save_json(PREV_FILE, { ts: now, cpu: cpu_now, wan: wan_now, wan_dev: wan.dev, cpu_total, cpu_cores, rx_bps, tx_bps });
 
-	// Parse /proc/net/nf_conntrack
-	const ct_raw = readfile('/proc/net/nf_conntrack') ?? '';
+	// Stream /proc/net/nf_conntrack line-by-line so busy routers never load/split the entire table
 	const flows = [];
 	const remote_ips = {};
 	const dev_stats = {};
@@ -582,12 +631,14 @@ function snapshot() {
 	let total_flows = 0;
 	let lines_read = 0;
 
-	for (let line in split(ct_raw, '\n')) {
-		if (lines_read >= MAX_CT_LINES)
-			break;
-		if (line == '')
-			continue;
-		lines_read++;
+	const ct = open('/proc/net/nf_conntrack', 'r');
+	if (ct) {
+		let line;
+		// ucode's file.read('line') returns "" at EOF, not null.
+		while (lines_read < MAX_CT_LINES && (line = ct.read('line')) != null && line != '') {
+			if (line == '\n')
+				continue;
+			lines_read++;
 		const mp = match(line, /[ \t](tcp|udp|icmp|icmpv6)[ \t]/);
 		if (!mp)
 			continue;
@@ -667,16 +718,19 @@ function snapshot() {
 				bytesUp: tx_b
 			});
 		}
+		}
+		ct.close();
 	}
 
-	// Pick busiest unique public IPs for GeoIP/ASN lookup
+	// Pick busiest unique public IPs for GeoIP/ASN lookup (share one cache read per poll)
+	const geo_cache = read_json(GEO_CACHE_FILE) ?? {};
 	const ip_list = sort(keys(remote_ips), function(a, b) {
 		return (remote_ips[b].bytes - remote_ips[a].bytes) || (remote_ips[b].flows - remote_ips[a].flows);
 	});
 	const lookup_ips = slice(ip_list, 0, 80);
 	if (wan.ip != '' && !is_private_ip(wan.ip) && index(lookup_ips, wan.ip) < 0)
 		push(lookup_ips, wan.ip);
-	const geo = resolve_geo(lookup_ips, gsrc, now);
+	const geo = resolve_geo(lookup_ips, gsrc, now, geo_cache);
 
 	// Aggregate countries & ASNs
 	const country_map = {};
@@ -731,7 +785,7 @@ function snapshot() {
 	}), 0, 14);
 
 	const wan_geo = (wan.ip != '' && geo[wan.ip] != null) ? geo[wan.ip] : null;
-	const probes = read_blocked_probes(gsrc, now);
+	const probes = read_blocked_probes(gsrc, now, geo_cache);
 	const offload_on = cursor().get('firewall', '@defaults[0]', 'flow_offloading') == '1';
 
 	return {

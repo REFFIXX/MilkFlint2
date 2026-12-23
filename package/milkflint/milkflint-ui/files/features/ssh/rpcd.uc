@@ -5,7 +5,7 @@
 // file while PasswordAuth is off (lockout guard).
 'use strict';
 
-import { chmod, readfile, writefile, rename, mkdir, stat } from 'fs';
+import { chmod, readfile, writefile, rename, mkdir, stat, unlink } from 'fs';
 import { cursor } from 'uci';
 
 const KEYS = '/etc/dropbear/authorized_keys';
@@ -30,16 +30,25 @@ function tcp_ports() {
 	return sort(map(keys(seen), (p) => +p), (a, b) => a - b);
 }
 
-function password_auth_on() {
-	const c = cursor();
-	let v = null;
-	c.foreach('dropbear', 'dropbear', (s) => {
-		if (v == null)
-			v = s.PasswordAuth;
-	});
+function auth_enabled(v) {
 	if (v == null || v == '')
 		return true;
-	return !(v == '0' || v == 'off' || v == 'false' || v == 'no');
+	const l = lc(trim(`${v}`));
+	return !(l == '0' || l == 'off' || l == 'false' || l == 'no');
+}
+
+function password_auth_on() {
+	const c = cursor();
+	let checked = false;
+	let pw = null, root_pw = null;
+	c.foreach('dropbear', 'dropbear', (s) => {
+		if (!checked) {
+			checked = true;
+			pw = s.PasswordAuth;
+			root_pw = s.RootPasswordAuth;
+		}
+	});
+	return auth_enabled(pw) && auth_enabled(root_pw);
 }
 
 function read_keys() {
@@ -58,7 +67,10 @@ function public_key_lines(text) {
 		if (match(t, /BEGIN\s+.*PRIVATE\s+KEY/i))
 			continue;
 		const f = split(t, /[ \t]+/);
-		if (length(f) >= 2 && match(f[0], /^ssh-|^ecdsa-|^sk-/))
+		if (length(f) >= 2 &&
+			match(f[0], /^(ssh-|ecdsa-|sk-)[A-Za-z0-9@._-]+$/) &&
+			length(f[1]) >= 40 &&
+			match(f[1], /^[A-Za-z0-9+\/]+={0,2}$/) != null)
 			push(out, t);
 	}
 	return out;
@@ -83,8 +95,12 @@ function set_keys(req) {
 	const body = length(lines) == 0 ? '' : join('\n', lines) + '\n';
 	mkdir(KEYS_DIR, 0o700);
 	chmod(KEYS_DIR, 0o700);
-	if (!writefile(`${KEYS}.tmp`, body) || !chmod(`${KEYS}.tmp`, 0o600) || !rename(`${KEYS}.tmp`, KEYS))
+	const tmp = `${KEYS}.tmp`;
+	const n = writefile(tmp, body);
+	if (n == null || n < length(body) || !chmod(tmp, 0o600) || !rename(tmp, KEYS)) {
+		unlink(tmp);
 		return fail('write');
+	}
 	return { saved: true };
 }
 

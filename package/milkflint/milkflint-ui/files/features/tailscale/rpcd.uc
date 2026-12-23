@@ -171,7 +171,9 @@ return {
 		set_enabled: {
 			args: { enabled: false },
 			call: function(req) {
-				return set_enabled(req.args.enabled ? true : false);
+				if (type(req.args?.enabled) != 'bool')
+					return { ...status(), error: 'enabled must be a boolean' };
+				return set_enabled(req.args.enabled);
 			},
 		},
 		login: {

@@ -157,6 +157,13 @@ function update_info() {
 	}
 }
 
+function has_feed() {
+	for (let line in split(readfile('/etc/apk/repositories.d/milkflint.list') ?? '', '\n'))
+		if (match(trim(line), /^@milkflint[ \t]+\S+$/))
+			return true;
+	return false;
+}
+
 function pause(on) {
 	mkdir('/var/run/milkflint', 0o755);
 	if (on) {
@@ -504,6 +511,10 @@ return {
 			call: function() {
 				if (!agh.installed())
 					return { error: 'not_installed' };
+				if (!has_feed())
+					return { error: 'feed_unavailable' };
+				if (update_info()?.busy)
+					return { error: 'busy' };
 				system(`start-stop-daemon -S -b -m -p ${UPDATE_PID} -x /usr/bin/ucode -- ${UPDATER} check`);
 				return { ok: true };
 			}

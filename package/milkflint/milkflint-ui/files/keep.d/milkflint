@@ -16,3 +16,5 @@
 # WAN / PHY health history and on-router config snapshots.
 /etc/milkflint/wan-phy-history.json
 /etc/milkflint/snapshots
+# MaxMind GeoIP databases and banIP country zone files.
+/usr/share/GeoIP/

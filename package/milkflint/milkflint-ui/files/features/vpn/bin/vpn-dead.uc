@@ -53,7 +53,7 @@ export function client_enabled(c) {
 function rule_present(family) {
 	const cmd = family == 'inet6' ? 'ip -6 rule' : 'ip rule';
 	const text = output(`${cmd} show 2>/dev/null`);
-	return match(text, regexp(`(^|\\n)${PRIORITY}:[^\\n]*lookup main`)) != null;
+	return match(text, regexp(`(^|\\n)${PRIORITY}:[^\\n]*fwmark ${MARK}[^\\n]*lookup main`)) != null;
 }
 
 function add_rules() {

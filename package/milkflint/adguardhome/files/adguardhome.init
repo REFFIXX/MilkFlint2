@@ -67,10 +67,13 @@ start_service() {
 	# change the exact path MilkFlint generated; a user's custom directory stays
 	# theirs. This migration must happen before AdGuard Home opens its config.
 	if [ -s "$config_file" ] && grep -q '^  dir_path: /tmp/adguardhome$' "$config_file"; then
-		sed -i \
-			-e 's#^  dir_path: /tmp/adguardhome$#  dir_path: /srv/adguardhome/querylog#' \
-			-e 's/^  file_enabled: false$/  file_enabled: true/' \
-			"$config_file"
+		awk '
+			/^querylog:/ { in_ql = 1; print; next }
+			/^[^[:space:]#]/ { in_ql = 0 }
+			in_ql && /^  dir_path: \/tmp\/adguardhome$/ { print "  dir_path: /srv/adguardhome/querylog"; next }
+			in_ql && /^  file_enabled: false$/ { print "  file_enabled: true"; next }
+			{ print }
+		' "$config_file" > "${config_file}.tmp" && mv "${config_file}.tmp" "$config_file" || rm -f "${config_file}.tmp"
 	fi
 	mkdir -m 0700 -p "$config_dir" "$work_dir" "$querylog_dir"
 	chown -R "$user:$group" "$config_dir" "$work_dir" "$querylog_dir"

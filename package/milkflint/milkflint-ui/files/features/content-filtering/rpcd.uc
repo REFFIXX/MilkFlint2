@@ -264,7 +264,7 @@ const methods = {
 			if (pid != null && pid != '' && !match(pid, PERSON_ID))
 				return { ok: false, error: 'Invalid profile id.' };
 			let limit = +(req.args?.limit ?? 60);
-			if (limit < 1) limit = 20;
+			if (limit != limit || limit < 1) limit = 60;
 			if (limit > 100) limit = 100;
 
 			const readiness = adguard_readiness();

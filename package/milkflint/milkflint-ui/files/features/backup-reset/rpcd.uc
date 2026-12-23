@@ -92,7 +92,7 @@ function save_snapshot(raw_label) {
 	const now = time();
 	const id = `${now}-${rand_tag()}`;
 	const target = snap_path(id);
-	const tfd = popen(`tar -czf '${target}' -C / etc/config 2>&1`, 'r');
+	const tfd = popen(`(umask 077; exec tar -czf '${target}' -C / etc/config) 2>&1`, 'r');
 	if (!tfd)
 		return { error: 'Could not start tar to create snapshot.' };
 	const tout = trim(tfd.read('all') ?? '');
@@ -125,7 +125,7 @@ function restore_snapshot(id) {
 	if (!st || st.type != 'file' || st.size <= 0)
 		return { error: 'Snapshot file not found.' };
 
-	// Validate archive contents and reject symlinks/hardlinks before touching live /etc/config.
+	// Validate archive entry types strictly (regular files and directories only).
 	const lfd = popen(`tar -tvzf '${file}' 2>&1`, 'r');
 	if (!lfd)
 		return { error: 'Could not inspect snapshot archive.' };
@@ -133,16 +133,28 @@ function restore_snapshot(id) {
 	const lrc = lfd.close();
 	if (lrc != 0)
 		return { error: trim(listing) || 'Snapshot archive is corrupt.' };
-	let has_cfg = false;
 	for (let line in split(listing, '\n')) {
 		const t = trim(line);
 		if (t == '')
 			continue;
 		const ftype = substr(t, 0, 1);
-		if (ftype == 'l' || ftype == 'h')
-			return { error: 'Snapshot archive contains links and was rejected.' };
-		const parts = split(t, /[ \t]+/);
-		const e = parts[length(parts) - 1] ?? '';
+		if (ftype != '-' && ftype != 'd')
+			return { error: 'Snapshot archive contains unsupported entry types and was rejected.' };
+	}
+
+	// Validate archive filenames with tar -tzf so spaces in filenames are preserved.
+	const nfd = popen(`tar -tzf '${file}' 2>&1`, 'r');
+	if (!nfd)
+		return { error: 'Could not list snapshot archive paths.' };
+	const names = nfd.read('all') ?? '';
+	const nrc = nfd.close();
+	if (nrc != 0)
+		return { error: trim(names) || 'Snapshot archive is corrupt.' };
+	let has_cfg = false;
+	for (let line in split(names, '\n')) {
+		const e = replace(line, /\r$/, '');
+		if (e == '')
+			continue;
 		if ((e != 'etc/config' && e != 'etc/config/' && index(e, 'etc/config/') != 0) || index(e, '..') >= 0)
 			return { error: 'Snapshot archive contains unexpected paths and was rejected.' };
 		if (match(e, /^etc\/config\/.+$/))
@@ -153,7 +165,7 @@ function restore_snapshot(id) {
 
 	// Stage on the same filesystem (/etc) so the final mv swap is an atomic rename.
 	const stage = '/etc/.milkflint-snap-stage';
-	if (system(`rm -rf '${stage}' && mkdir -p '${stage}'`) != 0)
+	if (system(`rm -rf '${stage}' && mkdir -m 0700 '${stage}'`) != 0)
 		return { error: 'Could not prepare snapshot staging directory.' };
 	const xfd = popen(`tar -xzf '${file}' -C '${stage}' 2>&1`, 'r');
 	if (!xfd) {
