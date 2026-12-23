@@ -1,0 +1,937 @@
+#!/usr/bin/env python3
+"""Static gate for MilkFlint wiring. No firmware build.
+
+Catches the misses that compiled and still shipped:
+
+- a UI ubus call with no rpcd method, or a method the admin ACL does not grant
+- an fs.* call with no import (ucode compiles that and throws when the line runs)
+- a literal mkdir/writefile whose parent OpenWrt does not ship, and this file
+  never creates
+- a page that writes an sqm queue without syncSmartQueue (the init stays
+  disabled, so the queue never runs)
+- CONFIG_VERSION_NUMBER with no matching release notes, or notes that skip
+  the on-router checks
+- a selected package whose kernel-module dependency is not selected in
+  diffconfig, or an init script that is not marked on or off
+- an init script installed by the GL-MT6000 device profile, which diffconfig
+  does not name
+- an init script marked off that prepare_rootfs still enables
+- an AP start that calls iface.prepare() before the interface knows its phy,
+  so a BSSID the radio cannot answer is still beaconed
+- any GL-BE14000 / MilkFlint4 package or identifier leaking into Flint 2 config
+  or firmware build workflow
+
+The known fixes are locked as source contracts at the bottom.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PKG = ROOT / "package" / "milkflint"
+UI = ROOT / "milkflint" / "ui" / "src"
+
+# ucode fs functions that are not also core builtins. clock(), error(), and
+# file-handle .close() are not these.
+FS_FUNCS = {
+    "access",
+    "chmod",
+    "chown",
+    "glob",
+    "lsdir",
+    "lstat",
+    "mkdir",
+    "mkdtemp",
+    "open",
+    "opendir",
+    "popen",
+    "readfile",
+    "readlink",
+    "realpath",
+    "rename",
+    "rmdir",
+    "stat",
+    "unlink",
+    "writefile",
+}
+
+# Parents that exist on a booted OpenWrt. mkdir() does not create a missing parent.
+STOCK_DIRS = {
+    "/",
+    "/bin",
+    "/dev",
+    "/etc",
+    "/etc/config",
+    "/etc/hotplug.d",
+    "/etc/init.d",
+    "/etc/rc.d",
+    "/lib",
+    "/mnt",
+    "/overlay",
+    "/proc",
+    "/rom",
+    "/root",
+    "/sbin",
+    "/sys",
+    "/tmp",
+    "/usr",
+    "/usr/bin",
+    "/usr/lib",
+    "/usr/libexec",
+    "/usr/sbin",
+    "/usr/share",
+    "/var",
+    "/var/run",
+    "/www",
+}
+
+SKIP_UBUS = {
+    "burrow",
+    "cgi-io",
+    "file",
+    "iwinfo",
+    "luci",
+    "luci-rpc",
+    "network.device",
+    "network.interface",
+    "session",
+    "system",
+    "uci",
+}
+
+FORBIDDEN_BE14000_PACKAGES = (
+    "kmod-mt7996e",
+    "kmod-mt7996-firmware",
+    "kmod-mt7996-233-firmware",
+    "glinet-panel-ui",
+    "milkflint4-lcd-control",
+    "udhcpsnoop",
+    "rtl8261c-firmware",
+    "mipi-dbi-glinet-gl-be14000",
+    "kmod-sfp",
+    "kmod-hwmon-pwmfan",
+    "kmod-input-touchscreen-hynitron-cst3530",
+)
+
+FORBIDDEN_BE14000_STRINGS = (
+    "glinet_gl-be14000",
+    "MilkFlint4",
+)
+
+errors: list[str] = []
+
+
+def fail(message: str) -> None:
+    errors.append(message)
+
+
+def strip_comments(text: str) -> str:
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i] == "'" or text[i] == '"':
+            quote = text[i]
+            out.append(quote)
+            i += 1
+            while i < n:
+                out.append(text[i])
+                if text[i] == "\\":
+                    i += 1
+                    if i < n:
+                        out.append(text[i])
+                        i += 1
+                    continue
+                if text[i] == quote:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if text.startswith("//", i):
+            i = text.find("\n", i)
+            if i < 0:
+                break
+            continue
+        if text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+            out.append(" ")
+            continue
+        out.append(text[i])
+        i += 1
+    return "".join(out)
+
+
+def skip_ws(text: str, i: int) -> int:
+    while i < len(text) and text[i] in " \t\r\n":
+        i += 1
+    return i
+
+
+def read_string(text: str, i: int) -> tuple[str, int] | None:
+    if i >= len(text) or text[i] not in "'\"":
+        return None
+    quote = text[i]
+    i += 1
+    chars = []
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+            chars.append("?")
+            continue
+        if text[i] == quote:
+            return "".join(chars), i + 1
+        chars.append(text[i])
+        i += 1
+    return "".join(chars), i
+
+
+def skip_balanced(text: str, i: int, open_ch: str, close_ch: str) -> int:
+    depth = 0
+    while i < len(text):
+        if text[i] in "'\"":
+            parsed = read_string(text, i)
+            if parsed is None:
+                i += 1
+                continue
+            _, i = parsed
+            continue
+        if text[i] == open_ch:
+            depth += 1
+        elif text[i] == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return i
+
+
+def parse_object(text: str, i: int) -> tuple[dict[str, object], int]:
+    """Parse a `{ ... }` starting at i. Values are nested dicts, idents, or None."""
+    if i >= len(text) or text[i] != "{":
+        return {}, i
+    i += 1
+    obj: dict[str, object] = {}
+    while i < len(text):
+        i = skip_ws(text, i)
+        if i >= len(text):
+            break
+        if text[i] == "}":
+            return obj, i + 1
+        if text[i] == ",":
+            i += 1
+            continue
+        key = None
+        if text[i] in "'\"":
+            parsed = read_string(text, i)
+            if parsed is None:
+                break
+            key, i = parsed
+        else:
+            match = re.match(r"[A-Za-z_][A-Za-z0-9_]*", text[i:])
+            if match is None:
+                i += 1
+                continue
+            key = match.group(0)
+            i += len(key)
+        i = skip_ws(text, i)
+        if i >= len(text) or text[i] != ":":
+            continue
+        i = skip_ws(text, i + 1)
+        if i < len(text) and text[i] == "{":
+            value, i = parse_object(text, i)
+        elif i < len(text) and text[i] == "[":
+            i = skip_balanced(text, i, "[", "]")
+            value = None
+        elif i < len(text) and text[i] in "'\"":
+            parsed = read_string(text, i)
+            value = None
+            if parsed is not None:
+                _, i = parsed
+        else:
+            match = re.match(r"[A-Za-z_][A-Za-z0-9_]*", text[i:])
+            if match is None:
+                value = None
+                i += 1
+            else:
+                value = match.group(0)
+                i += len(value)
+                j = skip_ws(text, i)
+                if value == "function":
+                    if j < len(text) and text[j] == "(":
+                        j = skip_balanced(text, j, "(", ")")
+                    j = skip_ws(text, j)
+                    if j < len(text) and text[j] == "{":
+                        j = skip_balanced(text, j, "{", "}")
+                    i = j
+                    value = None
+                elif j < len(text) and text[j] == "(":
+                    i = skip_balanced(text, j, "(", ")")
+                    value = None
+        if key is not None:
+            obj[key] = value
+    return obj, i
+
+
+def bindings(text: str) -> dict[str, dict[str, object]]:
+    found: dict[str, dict[str, object]] = {}
+    for match in re.finditer(r"(?:^|\n)\s*(?:const|let)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{", text):
+        obj, _ = parse_object(text, match.end() - 1)
+        found[match.group(1)] = obj
+    return found
+
+
+def methods_of(value: object, bound: dict[str, dict[str, object]]) -> set[str]:
+    if isinstance(value, str):
+        value = bound.get(value)
+    if not isinstance(value, dict):
+        return set()
+    names = set()
+    for key, child in value.items():
+        if isinstance(child, dict) and "call" in child:
+            names.add(key)
+        elif isinstance(child, str) and child in bound:
+            names |= methods_of(bound[child], bound)
+    return names
+
+
+def rpcd_methods() -> dict[str, set[str]]:
+    objects: dict[str, set[str]] = {}
+    owners: dict[str, Path] = {}
+    for path in sorted(PKG.rglob("*.uc")):
+        text = strip_comments(path.read_text(errors="replace"))
+        bound = bindings(text)
+        matches = list(re.finditer(r"\breturn\s*\{", text))
+        if path.name == "rpcd.uc" and matches:
+            top, _ = parse_object(text, matches[-1].end() - 1)
+            for key in top:
+                if key != "milkflint" and not key.startswith("milkflint."):
+                    continue
+                if key in owners and owners[key] != path:
+                    fail(
+                        f"duplicate ubus object '{key}' exported by both "
+                        f"{owners[key].relative_to(ROOT)} and {path.relative_to(ROOT)}"
+                    )
+                owners[key] = path
+        for match in matches:
+            obj, _ = parse_object(text, match.end() - 1)
+            for key, value in obj.items():
+                if key != "milkflint" and not key.startswith("milkflint."):
+                    continue
+                objects.setdefault(key, set()).update(methods_of(value, bound))
+    return objects
+
+
+def methods_passed_as(text: str, ident: str) -> set[str]:
+    """String literals passed to functions whose first argument is named `ident`."""
+    wrappers = re.findall(rf"\bfunction\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*{re.escape(ident)}\b", text)
+    found: set[str] = set()
+    for name in wrappers:
+        found.update(re.findall(rf"\b{name}\(\s*['\"]([A-Za-z0-9_]+)['\"]", text))
+    return found
+
+
+def ui_calls() -> dict[str, set[str]]:
+    calls: dict[str, set[str]] = {}
+    start = re.compile(r"""(?:call|callAnonymous|exec)\(\s*['"]([^'"]+)['"]\s*,""", re.S)
+    for path in UI.rglob("*"):
+        if path.suffix not in {".ts", ".tsx"}:
+            continue
+        text = path.read_text(errors="replace")
+        for match in start.finditer(text):
+            obj = match.group(1)
+            if obj in SKIP_UBUS or not (obj == "milkflint" or obj.startswith("milkflint.")):
+                continue
+            rest = text[match.end() : match.end() + 160]
+            literal = re.match(r"""\s*['"]([A-Za-z0-9_]+)['"]""", rest)
+            ternary = re.match(
+                r"""\s*[A-Za-z_][A-Za-z0-9_]*\s*\?\s*['"]([A-Za-z0-9_]+)['"]\s*:\s*['"]([A-Za-z0-9_]+)['"]""",
+                rest,
+            )
+            ident = re.match(r"""\s*([A-Za-z_][A-Za-z0-9_]*)""", rest)
+            if literal:
+                calls.setdefault(obj, set()).add(literal.group(1))
+            elif ternary:
+                calls.setdefault(obj, set()).update(ternary.groups())
+            elif ident:
+                resolved = methods_passed_as(text, ident.group(1))
+                if not resolved:
+                    fail(f"{path.relative_to(ROOT)}: dynamic ubus method on {obj} via {ident.group(1)}")
+                calls.setdefault(obj, set()).update(resolved)
+            else:
+                fail(f"{path.relative_to(ROOT)}: unreadable ubus call to {obj}")
+    return calls
+
+
+def acl_methods() -> dict[str, set[str]]:
+    granted: dict[str, set[str]] = {}
+
+    def walk(node: object) -> None:
+        if isinstance(node, dict):
+            ubus = node.get("ubus")
+            if isinstance(ubus, dict):
+                for obj, methods in ubus.items():
+                    if isinstance(methods, list):
+                        granted.setdefault(obj, set()).update(m for m in methods if isinstance(m, str))
+            for child in node.values():
+                walk(child)
+        elif isinstance(node, list):
+            for child in node:
+                walk(child)
+
+    for path in PKG.rglob("acl.json"):
+        walk(json.loads(path.read_text()))
+    return granted
+
+
+def local_functions(text: str) -> set[str]:
+    return set(re.findall(r"(?:^|\n)\s*function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", text))
+
+
+def check_fs_imports() -> None:
+    call_re = re.compile(r"(?<![\w.?])(" + "|".join(sorted(FS_FUNCS, key=len, reverse=True)) + r")\s*\(")
+    import_re = re.compile(r"import\s*\{([^}]+)\}\s*from\s*'fs'")
+    for path in PKG.rglob("*.uc"):
+        raw = path.read_text(errors="replace")
+        text = strip_comments(raw)
+        imported: set[str] = set()
+        for match in import_re.finditer(text):
+            imported.update(part.strip() for part in match.group(1).split(",") if part.strip())
+        defined = local_functions(text)
+        missing = sorted(set(call_re.findall(text)) - imported - defined)
+        if missing:
+            fail(f"{path.relative_to(ROOT)}: fs call without import: {', '.join(missing)}")
+
+
+def created_dirs(text: str) -> set[str]:
+    created = set(STOCK_DIRS)
+    for match in re.finditer(r"mkdir(?:\s+-p)?\s+((?:/\S+)+)", text):
+        for part in match.group(1).split():
+            created.add(part.rstrip("'\"`"))
+    for match in re.finditer(r"""mkdir\(\s*['"](/[^'"]+)['"]""", text):
+        created.add(match.group(1))
+    return created
+
+
+def check_mkdir_parents() -> None:
+    path_re = re.compile(r"""(?:mkdir|writefile)\(\s*['"](/[^'"]+)['"]""")
+    for path in PKG.rglob("*.uc"):
+        text = strip_comments(path.read_text(errors="replace"))
+        created = created_dirs(text)
+        for fn_path in path_re.findall(text):
+            parent = fn_path.rsplit("/", 1)[0] or "/"
+            if parent not in created and fn_path not in created:
+                fail(f"{path.relative_to(ROOT)}: {fn_path} needs its parent created first ({parent} is not on OpenWrt)")
+
+
+def check_ubus() -> None:
+    have = rpcd_methods()
+    want = ui_calls()
+    granted = acl_methods()
+    for obj, methods in sorted(want.items()):
+        if obj not in have:
+            fail(f"UI calls {obj} ({', '.join(sorted(methods))}) and no rpcd script exports it")
+            continue
+        missing = sorted(methods - have[obj])
+        if missing:
+            fail(f"UI calls {obj} methods with no rpcd handler: {', '.join(missing)}")
+        ungated = sorted(methods - granted.get(obj, set()))
+        if ungated:
+            fail(f"UI calls {obj} methods missing from every ACL: {', '.join(ungated)}")
+
+
+def check_sqm_sync() -> None:
+    features = UI / "features"
+    for directory in sorted(p for p in features.iterdir() if p.is_dir()):
+        texts = [path.read_text(errors="replace") for path in directory.rglob("*") if path.suffix in {".ts", ".tsx"}]
+        if not any(re.search(r"""config:\s*['"]sqm['"]""", text) for text in texts):
+            continue
+        if not any("syncSmartQueue" in text or "withSqmSync" in text for text in texts):
+            fail(f"{directory.relative_to(ROOT)}: writes an sqm queue and never syncs it afterwards")
+
+
+# Release notes have to name the checks no runner can do. The wording is
+# fixed so a future notes file cannot drop them by accident.
+ROUTER_CHECKS = (
+    "A wired device and a phone both show online.",
+    "The WAN link is up.",
+    "Settings from the previous version are still there.",
+)
+
+SKIP_SCAN = {
+    ".git",
+    "node_modules",
+    "dist",
+    "htdocs",
+    "build_dir",
+    "staging_dir",
+    "tmp",
+    "feeds",
+    "bin",
+}
+
+
+def continued(text: str) -> str:
+    out: list[str] = []
+    buf = ""
+    for line in text.splitlines():
+        if line.rstrip().endswith("\\"):
+            buf += line.rstrip()[:-1] + " "
+        else:
+            out.append(buf + line)
+            buf = ""
+    if buf:
+        out.append(buf)
+    return "\n".join(out)
+
+
+def define_blocks(text: str) -> dict[str, str]:
+    """Map `Package/name` and `KernelPackage/name` define bodies, through endef."""
+    lines = text.splitlines()
+    blocks: dict[str, str] = {}
+    i = 0
+    while i < len(lines):
+        match = re.match(r"^define (Package|KernelPackage)/([A-Za-z0-9_+./-]+)\s*$", lines[i])
+        if match is None:
+            i += 1
+            continue
+        kind, name = match.group(1), match.group(2)
+        i += 1
+        body: list[str] = []
+        while i < len(lines) and lines[i] != "endef":
+            body.append(lines[i])
+            i += 1
+        key = name if kind == "Package" else f"kmod-{name}"
+        blocks[key] = "\n".join(body)
+        i += 1
+    return blocks
+
+
+def unconditional_kmods(body: str) -> set[str]:
+    found: set[str] = set()
+    for line in continued(body).splitlines():
+        if "DEPENDS" not in line and not line.lstrip().startswith("+"):
+            continue
+        for match in re.finditer(r"(?<![:\w])\+kmod-[a-z0-9-]+", line):
+            found.add(match.group(0)[1:])
+    return found
+
+
+def init_names(body: str) -> set[str]:
+    names: set[str] = set()
+    for match in re.finditer(r"init\.d/([A-Za-z0-9_-]+)", body):
+        if match.end() < len(body) and body[match.end()] == "$":
+            continue
+        name = match.group(1).strip("-")
+        if name and "$" not in name:
+            names.add(name)
+    return names
+
+
+def follow(key: str, blocks: dict[str, str], seen: set[str], want_inits: bool) -> set[str]:
+    if key in seen or key not in blocks:
+        return set()
+    seen.add(key)
+    body = blocks[key]
+    found = init_names(body) if want_inits else unconditional_kmods(body)
+    for ref in re.findall(r"\$\(call Package/([A-Za-z0-9_+./-]+)", body):
+        found |= follow(ref, blocks, seen, want_inits)
+    return found
+
+
+def source_files() -> list[Path]:
+    files: list[Path] = []
+    for pattern in ("**/Makefile", "**/*.mk"):
+        for path in ROOT.glob(pattern):
+            if any(part in SKIP_SCAN for part in path.parts):
+                continue
+            if path.name == "feed-packages.mk":
+                continue
+            files.append(path)
+    extra = ROOT / "milkflint" / "feed-packages.mk"
+    if extra.is_file():
+        files.append(extra)
+    return files
+
+
+def package_records() -> dict[str, dict[str, set[str]]]:
+    blocks: dict[str, str] = {}
+    for path in source_files():
+        text = path.read_text(errors="replace")
+        blocks.update(define_blocks(text))
+        for name in re.findall(r"^Package/([A-Za-z0-9_+-]+) =", text, re.M):
+            blocks.setdefault(name, "")
+    records: dict[str, dict[str, set[str]]] = {}
+    for key in blocks:
+        if "/" in key:
+            continue
+        records[key] = {
+            "kmods": follow(key, blocks, set(), False),
+            "inits": follow(f"{key}/install", blocks, set(), True),
+        }
+    features = ROOT / "package" / "milkflint" / "milkflint-ui" / "files" / "features"
+    if features.is_dir():
+        record = records.setdefault("milkflint-ui", {"kmods": set(), "inits": set()})
+        for init in features.glob("*/init"):
+            record["inits"].add(f"milkflint-{init.parent.name}")
+    return records
+
+
+def device_profile_packages() -> set[str]:
+    """Packages the GL-MT6000 profile installs even when diffconfig does not name them."""
+    text = (ROOT / "target/linux/mediatek/image/filogic.mk").read_text()
+    match = re.search(r"define Device/glinet_gl-mt6000\n(.*)\nendef\n", text, re.S)
+    if match is None:
+        fail("target/linux/mediatek/image/filogic.mk has no Device/glinet_gl-mt6000")
+        return set()
+    body = continued(match.group(1))
+    names: set[str] = set()
+    for key in ("DEVICE_PACKAGES", "FEED_DEVICE_PACKAGES"):
+        found = re.search(rf"^\s*{key}\s*:?=\s*(.+)$", body, re.M)
+        if found is None:
+            continue
+        for token in found.group(1).split():
+            if token.startswith("-"):
+                continue
+            names.add(token)
+    return names
+
+
+def enabled_packages() -> set[str]:
+    names: set[str] = set()
+    for line in (ROOT / "milkflint" / "diffconfig").read_text().splitlines():
+        match = re.match(r"^CONFIG_PACKAGE_([A-Za-z0-9+-]+)=y\s*$", line)
+        if match and "_" not in match.group(1):
+            names.add(match.group(1))
+    return names
+
+
+def boot_disabled() -> set[str]:
+    """Names left disabled by every prepare_rootfs call that builds an image.
+
+    include/image.mk runs for a per-device rootfs. package/Makefile runs for
+    the shared rootfs this firmware actually packs. A call that omits the
+    exclusion list enables every init script, so it counts as disabling none.
+    """
+    disabled: set[str] | None = None
+    call = re.compile(r"\$\(call prepare_rootfs,([^,\n]*),([^,\n]*)(?:,([^)\n]*))?\)")
+    for path in (ROOT / "include" / "image.mk", ROOT / "package" / "Makefile"):
+        for match in call.finditer(path.read_text()):
+            names = set(match.group(3).split()) if match.group(3) else set()
+            disabled = names if disabled is None else disabled & names
+    return disabled or set()
+
+
+def boot_policy() -> dict[str, str]:
+    policy: dict[str, str] = {}
+    path = ROOT / "milkflint" / "boot-policy.txt"
+    if not path.is_file():
+        fail("milkflint/boot-policy.txt is missing")
+        return policy
+    for lineno, raw in enumerate(path.read_text().splitlines(), 1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) != 2 or parts[1] not in {"on", "off"}:
+            fail(f"milkflint/boot-policy.txt:{lineno}: expected `name on` or `name off`")
+            continue
+        policy[parts[0]] = parts[1]
+    return policy
+
+
+def check_image_packages() -> None:
+    records = package_records()
+    enabled = enabled_packages()
+    disabled = boot_disabled()
+    policy = boot_policy()
+    for name in sorted(enabled):
+        if name.startswith("kmod-"):
+            continue
+        record = records.get(name)
+        if record is None:
+            fail(
+                f"milkflint/diffconfig selects {name} with no makefile in this tree "
+                "or milkflint/feed-packages.mk"
+            )
+            continue
+        for kmod in sorted(record["kmods"]):
+            if kmod not in enabled:
+                fail(
+                    f"{name} depends on {kmod}, which is not CONFIG_PACKAGE_{kmod}=y "
+                    "in milkflint/diffconfig"
+                )
+        for init in sorted(record["inits"]):
+            mode = policy.get(init)
+            if mode is None:
+                fail(
+                    f"{name} installs init script {init}; add `{init} on` or `{init} off` "
+                    "to milkflint/boot-policy.txt"
+                )
+            elif mode == "off" and init not in disabled:
+                fail(
+                    f"{init} is off in milkflint/boot-policy.txt, and a prepare_rootfs "
+                    "call in include/image.mk or package/Makefile does not disable it"
+                )
+    for name in sorted(device_profile_packages() - enabled):
+        if name.startswith("kmod-"):
+            continue
+        record = records.get(name)
+        if record is None:
+            continue
+        for init in sorted(record["inits"]):
+            if policy.get(init) is None:
+                fail(
+                    f"{name} is in the GL-MT6000 device profile and installs init script "
+                    f"{init}; add `{init} on` or `{init} off` to milkflint/boot-policy.txt"
+                )
+    for init, mode in sorted(policy.items()):
+        if mode == "off" and init not in disabled:
+            fail(
+                f"{init} is off in milkflint/boot-policy.txt, and a prepare_rootfs "
+                "call in include/image.mk or package/Makefile does not disable it"
+            )
+
+
+def check_version() -> None:
+    diff = (ROOT / "milkflint" / "diffconfig").read_text()
+    match = re.search(r'^CONFIG_VERSION_NUMBER="([^"]+)"', diff, re.M)
+    if match is None:
+        fail("milkflint/diffconfig has no CONFIG_VERSION_NUMBER")
+        return
+    notes = ROOT / "docs" / f"RELEASE-{match.group(1)}.md"
+    if not notes.is_file():
+        fail(f"version {match.group(1)} has no {notes.relative_to(ROOT)}")
+        return
+    text = notes.read_text()
+    missing = [line for line in ROUTER_CHECKS if line not in text]
+    if missing:
+        fail(f"{notes.relative_to(ROOT)} is missing the on-router checks: {'; '.join(missing)}")
+
+
+def check_boot_policy_rcd() -> None:
+    text = (ROOT / ".github/workflows/build-firmware.yml").read_text()
+    if "rc.d/*${name}" in text:
+        fail(
+            "the firmware boot-policy check matches rc.d/*${name}, which also "
+            "matches milkflint-adguardhome and milkflint-banip"
+        )
+    if '"$(readlink "$link")" = "../init.d/${name}"' not in text:
+        fail("the firmware boot-policy check must follow S* links to ../init.d/${name}")
+
+
+def check_apk_feeds_and_footstrap() -> None:
+    diff = (ROOT / "milkflint" / "diffconfig").read_text()
+    if 'CONFIG_FEED_burrow=m' not in diff:
+        fail("milkflint/diffconfig must set CONFIG_FEED_burrow=m so apk does not fetch a missing OpenWrt burrow index")
+    if 'CONFIG_FEED_logviewer=m' not in diff:
+        fail("milkflint/diffconfig must set CONFIG_FEED_logviewer=m so apk does not fetch a missing firewall-log index")
+    if 'CONFIG_PACKAGE_openwrt-keyring=y' not in diff:
+        fail("milkflint/diffconfig must install openwrt-keyring so snapshot apk indexes are trusted")
+    postinst = (ROOT / "package/milkflint/milkflint-ui/Makefile").read_text()
+    if "fs-axes.js" in postinst:
+        fail("milkflint-ui still installs fs-axes.js, which calls prefs.listAxis and breaks the LuCI Footstrap page")
+    if "appearance.js" not in postinst or "luci-theme-footstrap.json" not in postinst:
+        fail("milkflint-ui postinst must replace the Footstrap appearance page and drop its menu entry")
+    feeds = (ROOT / "feeds.conf.default").read_text()
+    if "Aladex/burrow.git^01156582" in feeds:
+        fail("Burrow feed must be pinned at 9a76828 (v0.4.0 + linux-vpn-gui@7.0.0) or newer")
+    proton_patch = ROOT / "package/milkflint/patches/feeds-burrow/110-proton-error-details.patch"
+    if not proton_patch.is_file() or "LoginFailedReason" not in proton_patch.read_text():
+        fail("Burrow Proton patch must surface Details.LoginFailedReason on login failures")
+
+
+def check_ap_bssid_phy() -> None:
+    """prepare() drops a BSSID the radio cannot answer only when data.phy is set.
+
+    mac80211.sh is the call that still has the chosen address. ap.uc assigns
+    phy later, on a copy, and does not call prepare() again.
+    """
+    rel = "package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh"
+    text = (ROOT / rel).read_text()
+    if not re.search(
+        r"if \(mode == 'ap'\) \{\s*"
+        r"v\.config\.phy = data\.phy;\s*"
+        r"if \(data\.config\.radio != null\)\s*"
+        r"v\.config\.answer_radio = data\.config\.radio;\s*"
+        r"\}\s*"
+        r"iface\.prepare\(v\.config\);",
+        text,
+    ):
+        fail(
+            f"{rel}: set v.config.phy and v.config.answer_radio for an AP before "
+            "iface.prepare(), or a custom or random BSSID is beaconed on an address "
+            "the radio never answers"
+        )
+    iface = (
+        ROOT
+        / "package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/iface.uc"
+    ).read_text()
+    if "radio_answers(data.phy, data.macaddr, data.answer_radio)" not in iface:
+        fail(
+            "wifi/iface.uc: prepare() must ask radio_answers about this radio, "
+            "not every address on the phy"
+        )
+
+
+def check_contracts() -> None:
+    contracts = {
+        "package/milkflint/milkflint-ui/files/features/upnp/rpcd.uc": [
+            "/etc/init.d/miniupnpd enable",
+            "/etc/init.d/miniupnpd disable",
+        ],
+        "package/milkflint/milkflint-ui/files/features/sqm/rpcd.uc": [
+            "/etc/init.d/sqm enable",
+            "/etc/init.d/sqm disable",
+        ],
+        "package/milkflint/milkflint-ui/files/features/adguardhome/rpcd.uc": [
+            "mkdir -p /srv",
+        ],
+        "milkflint/ui/src/features/upnp/page.tsx": ["milkflint.upnp", "sync"],
+        "milkflint/ui/src/features/usb-share/page.tsx": ["milkflint.usb", "set_enabled"],
+    }
+    for rel, needles in contracts.items():
+        text = (ROOT / rel).read_text(errors="replace")
+        missing = [needle for needle in needles if needle not in text]
+        if missing:
+            fail(f"{rel}: missing {', '.join(missing)}")
+
+
+def check_multi_radio_hostapd() -> None:
+    """Keep hostapd lookup safe for both single- and multi-radio phys (MT7986/MT7915e); never hardcode hostapd-${phy}.conf."""
+    base = ROOT / "package/milkflint/milkflint-ui/files/features"
+    for path in sorted(base.rglob("*.uc")):
+        rel = path.relative_to(ROOT).as_posix()
+        text = path.read_text(errors="replace")
+        for m in re.finditer(r"/var/run/hostapd-\$\{phy\}\.conf", text):
+            # Only wifi/rpcd.uc's hostapd_state() fallback may read single-radio path.
+            if rel != "package/milkflint/milkflint-ui/files/features/wifi/rpcd.uc":
+                fail(f"{rel}: direct /var/run/hostapd-${{phy}}.conf breaks multi-radio phys; use hostapd_state()")
+                break
+        if rel != "package/milkflint/milkflint-ui/files/features/wifi/rpcd.uc" and "index(s, `${phy}-`)" in text:
+            fail(f"{rel}: direct `${{phy}}-` socket match breaks multi-radio phys; use hostapd_state()")
+
+
+def check_no_stale_milkflint_feed() -> None:
+    """While PACKAGE_FEED_READY is false, uci-defaults must not add the 1.x pages.dev feed."""
+    apk_ver = (ROOT / "milkflint/ui/src/lib/apk-version.ts").read_text(errors="replace")
+    if "PACKAGE_FEED_READY = false" not in apk_ver:
+        return
+    uci_defaults = ROOT / "package/milkflint/milkflint-ui/files/features/adguardhome/uci-defaults"
+    text = uci_defaults.read_text(errors="replace")
+    if "site=https://milkflint-packages.pages.dev" in text or "s/^adguardhome\\(><.*\\)\\{0,1\\}$/adguardhome@milkflint/" in text:
+        fail(
+            "features/adguardhome/uci-defaults must not configure milkflint-packages.pages.dev "
+            "or tag adguardhome@milkflint while PACKAGE_FEED_READY is false"
+        )
+
+
+def check_security_hygiene() -> None:
+    """Catch shell-pipe file writes and missing secret file modes in rpcd plugins."""
+    base = ROOT / "package/milkflint/milkflint-ui/files/features"
+    for path in sorted(base.rglob("rpcd.uc")):
+        rel = path.relative_to(ROOT).as_posix()
+        text = path.read_text(errors="replace")
+        if re.search(r"popen\(\s*['\"]cat\s*>", text):
+            fail(f"{rel}: use writefile() instead of popen('cat > ...')")
+    vpn = (base / "vpn/rpcd.uc").read_text(errors="replace")
+    if "0o700" not in vpn or "0o600" not in vpn:
+        fail("features/vpn/rpcd.uc must enforce 0o700 on /etc/milkflint and 0o600 on vpn-profiles.json")
+
+
+def check_persistence_keepd() -> None:
+    """Critical history stores must remain listed in keep.d/milkflint across sysupgrades."""
+    keepd = (ROOT / "package/milkflint/milkflint-ui/files/keep.d/milkflint").read_text(errors="replace")
+    for entry in (
+        "/srv/adguardhome",
+        "/etc/nlbwmon",
+        "/etc/milkflint/usage-history.json",
+        "/root/milkflint-netquality",
+        "/etc/milkflint/netquality.json",
+        "/root/milkflint-logs",
+        "/root/milkflint-wifi",
+        "/etc/milkflint/device-control-usage.json",
+    ):
+        if entry not in keepd:
+            fail(f"keep.d/milkflint is missing persistence entry: {entry}")
+
+
+def check_luci_exits() -> None:
+    """Only luci-access may ship user-facing /cgi-bin/luci links."""
+    ui_root = ROOT / "milkflint/ui/src"
+    for path in sorted(ui_root.rglob("*.ts*")):
+        rel = path.relative_to(ROOT).as_posix()
+        if "/features/luci-access/" in rel:
+            continue
+        text = path.read_text(errors="replace")
+        if "/cgi-bin/luci" in text:
+            fail(f"{rel}: only features/luci-access may contain /cgi-bin/luci links")
+
+
+def check_flash_wear() -> None:
+    """Prevent accidental aggressive flash checkpointing in background daemons."""
+    for rel in (
+        "package/milkflint/milkflint-ui/files/features/data-statistics/bin/usage-history",
+        "package/milkflint/milkflint-ui/files/features/network-quality/bin/netquality",
+    ):
+        text = (ROOT / rel).read_text(errors="replace")
+        m = re.search(r"const\s+SAVE_EVERY\s*=\s*(\d+)", text)
+        if m is None or int(m.group(1)) < 300:
+            fail(f"{rel}: SAVE_EVERY must be defined and >= 300 seconds to protect flash wear")
+
+
+def check_flint2_only(root: Path = ROOT) -> None:
+    """Keep MilkFlint2 scoped to GL-MT6000; block BE14000 packages and identifiers."""
+    diff_path = root / "milkflint" / "diffconfig"
+    diff_text = diff_path.read_text(errors="replace")
+    enabled_all: set[str] = set()
+    for line in diff_text.splitlines():
+        match = re.match(r"^CONFIG_PACKAGE_([A-Za-z0-9_+-]+)=[ym]\s*$", line)
+        if match:
+            enabled_all.add(match.group(1))
+    for pkg in FORBIDDEN_BE14000_PACKAGES:
+        if pkg in enabled_all:
+            fail(f"milkflint/diffconfig enables forbidden BE14000 package: {pkg}")
+    for rel in ("milkflint/diffconfig", ".github/workflows/build-firmware.yml"):
+        path = root / rel
+        if not path.is_file():
+            continue
+        text = path.read_text(errors="replace")
+        for needle in FORBIDDEN_BE14000_STRINGS:
+            if needle in text:
+                fail(f"{rel} contains forbidden reference: {needle}")
+
+
+def main() -> int:
+    check_version()
+    check_fs_imports()
+    check_mkdir_parents()
+    check_ubus()
+    check_sqm_sync()
+    check_contracts()
+    check_boot_policy_rcd()
+    check_apk_feeds_and_footstrap()
+    check_ap_bssid_phy()
+    check_multi_radio_hostapd()
+    check_no_stale_milkflint_feed()
+    check_security_hygiene()
+    check_persistence_keepd()
+    check_luci_exits()
+    check_flash_wear()
+    check_flint2_only()
+    check_image_packages()
+    if errors:
+        print(f"check-milkflint: {len(errors)} problem(s)")
+        for message in errors:
+            print(f"  {message}")
+        return 1
+    print("check-milkflint: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
