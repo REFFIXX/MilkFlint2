@@ -54,6 +54,7 @@ OpenWrt firmware for **GL-MT6000 (Flint 2)** · MT7986A · kernel **6.18** · `m
 ## Development guardrails
 
 - Check the current GitHub `main`, tags, release notes, and working tree before work. Retain and inspect untracked work before syncing.
+- **Cross-check `MilkFlint4` for shared UI fixes:** Since `MilkFlint2` shares the React UI shell and most features with `MilkFlint4` (`REFFIXX/MilkFlint4` / sibling `/home/m00trix/milkflint4`), check recent `MilkFlint4` commits for UI, UX, and shared backend fixes that also apply here, and port them cleanly when relevant. Never import BE14000-only hardware assumptions (`lcd-setup`, 6 GHz, MLO, Wi-Fi 7, 10G/RTL8261/YT9224, SFP, PWM fan, `mt7996*`, or BE14000 tuning/WED/IRQ maps).
 - Prefer selective upstream fixes tracked in `milkflint/upstream-accepted.txt`. Do not rebase `mt76` or change kernel architecture without a regression plan and explicit GL-MT6000 hardware validation.
 - Keep explanatory help focused on settings where a wrong choice can cause trouble. Reuse shared UI patterns instead of adding duplicate components or parallel systems.
 - Static + UI checks locally: run the 5 Python scripts above from the repo root, then `cd milkflint/ui && pnpm check`.
