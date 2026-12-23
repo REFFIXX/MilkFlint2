@@ -137,6 +137,11 @@ CONFIG_PACKAGE_kmod-fs-exfat=y
 CONFIG_PACKAGE_kmod-fs-ntfs3=y
 CONFIG_PACKAGE_kmod-fs-vfat=y
 CONFIG_PACKAGE_samba4-server=y
+# minidlna pulls libffmpeg; GL-MT6000 has no display/DRM hardware, so keep
+# FFmpeg's DRM/V4L2 hwaccel options off instead of enabling video-support.
+# CONFIG_FFMPEG_LIBDRM is not set
+# CONFIG_FFMPEG_V4L2_M2M is not set
+# CONFIG_FFMPEG_V4L2_REQUEST is not set
 CONFIG_PACKAGE_minidlna=y
 CONFIG_PACKAGE_wsdd2=y
 CONFIG_PACKAGE_nfs-kernel-server=y

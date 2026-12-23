@@ -125,7 +125,7 @@ jobs:
           for pkg in kmod-mt7915e kmod-mt7986-firmware mt7986-wo-firmware e2fsprogs f2fsck mkf2fs milkflint-ui burrow burrow-airvpn burrow-ivpn mwan3 gre sqm-scripts kmod-sched-cake kmod-ifb kmod-nft-tproxy kmod-nft-socket kmod-tcp-bbr uhttpd-mod-ucode samba4-server kmod-usb-storage minidlna miniupnpd-nftables banip adguardhome dnsmasq-full tailscale kmod-tun kmod-inet-diag kmod-netlink-diag kmod-gre6 luci-app-log-viewer libmaxminddb; do
             if ! grep -qx "CONFIG_PACKAGE_${pkg}=y" .config; then
               echo "::error::Missing CONFIG_PACKAGE_${pkg}=y in .config after make defconfig"
-              grep -E "CONFIG_PACKAGE_${pkg}(=| )" .config || true
+              grep -E "(CONFIG_PACKAGE_${pkg}(=| )|# CONFIG_PACKAGE_${pkg} is not set)" .config || true
               exit 1
             fi
           done
