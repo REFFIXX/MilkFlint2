@@ -113,15 +113,69 @@ export function explainWifiEvent(raw: string, source = 'syslog'): ExplainedWifiE
   const mac = MAC_RE.exec(raw)?.[1]?.toLowerCase();
   const who = mac ?? 'A device';
 
-  if (/RADAR-DETECTED|CAC-FINISHED|CAC-STARTED|DFS-CAC|DFS-NEW-CHANNEL/i.test(raw)) {
+  if (
+    /RADAR-DETECTED|CAC-FINISHED|CAC-STARTED|DFS-CAC-COMPLETED|DFS-CAC|DFS-NEW-CHANNEL|DFS-NOP-FINISHED|DFS-SCAN-START|DFS-SCAN-END/i.test(
+      raw,
+    )
+  ) {
     const isHit = /RADAR-DETECTED/i.test(raw);
+    const isScanHit = isHit && /\bscan=1\b/i.test(raw);
+    if (isScanHit) {
+      return {
+        kind: 'radar',
+        mac,
+        title: 'Radar detected during passive scan',
+        explanation:
+          'A passive 5 GHz radar scan heard radar on this DFS channel; the radio only listened and put those channels off limits for 30 minutes.',
+        raw,
+        source,
+      };
+    }
+    if (isHit) {
+      return {
+        kind: 'radar',
+        mac,
+        title: 'Radar detected on DFS channel',
+        explanation: 'The 5 GHz radio heard radar and moved to a clear channel as required by regulations.',
+        raw,
+        source,
+      };
+    }
+    if (/DFS-NOP-FINISHED/i.test(raw)) {
+      return {
+        kind: 'radar',
+        mac,
+        title: 'DFS channel usable again',
+        explanation: 'The 30-minute non-occupancy period after radar ended, so this 5 GHz channel may be used again.',
+        raw,
+        source,
+      };
+    }
+    if (/DFS-SCAN-START/i.test(raw)) {
+      return {
+        kind: 'radar',
+        mac,
+        title: 'Passive radar scan started',
+        explanation: 'A passive 5 GHz radar scan started listening for radar on a DFS channel.',
+        raw,
+        source,
+      };
+    }
+    if (/DFS-SCAN-END/i.test(raw)) {
+      return {
+        kind: 'radar',
+        mac,
+        title: 'Passive radar scan finished',
+        explanation: 'The passive 5 GHz radar scan finished.',
+        raw,
+        source,
+      };
+    }
     return {
       kind: 'radar',
       mac,
-      title: isHit ? 'Radar detected on DFS channel' : 'DFS radar check event',
-      explanation: isHit
-        ? 'The 5 GHz radio heard radar and moved to a clear channel as required by regulations.'
-        : 'The 5 GHz radio checked a DFS channel for radar before transmitting.',
+      title: 'DFS radar check event',
+      explanation: 'The 5 GHz radio checked a DFS channel for radar before transmitting.',
       raw,
       source,
     };

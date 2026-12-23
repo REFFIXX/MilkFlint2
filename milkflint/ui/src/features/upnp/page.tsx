@@ -356,11 +356,7 @@ function UpnpContent({ data, reload }: { data: UpnpForm; reload: () => void }): 
                 <Field
                   id="upnp-enabled"
                   label="Automatic port opening"
-                  {...explain(
-                    'Lets games, consoles, and calls open temporary ports automatically. Off means devices may report a strict NAT type, while manual port forwards still work.',
-                    ['upnpd.config.enabled'],
-                    { recommended: 'On for gaming/consoles; Off for maximum lockdown' },
-                  )}
+                  hint="Allows games and calls to open temporary ports automatically."
                 >
                   <Switch
                     id="upnp-enabled"

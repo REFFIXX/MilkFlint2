@@ -146,3 +146,28 @@ test('Edit Main Network dialog blocks saving when all ports and Wi-Fi SSIDs are 
   // Save button remains enabled while Main Network still has ports/SSIDs.
   await expect.element(screen.getByRole('button', { name: 'Save VLAN' })).toBeEnabled();
 });
+
+test('non-main VLAN dialog prevents stealing the last port and SSID from Main Network and clears stale grid pending', async () => {
+  const screen = await render(
+    <TooltipProvider>
+      <VlansPage />
+    </TooltipProvider>,
+  );
+
+  // Queue a quick-grid port move on LAN 5, then open Add VLAN — pending SaveBar clears.
+  await screen.getByTitle('Click to bind LAN 5 to Homelab Network').click();
+  await expect.element(screen.getByRole('button', { name: 'Save & apply' })).toBeVisible();
+  await screen.getByRole('button', { name: 'Add VLAN' }).click();
+  await expect.element(screen.getByRole('heading', { name: 'Add VLAN network' })).toBeVisible();
+  await expect.element(screen.getByRole('button', { name: 'Save & apply' })).not.toBeInTheDocument();
+
+  // Select every remaining Main port (WAN/eth1, LAN 2, LAN 5) and MainWiFi inside the new VLAN dialog.
+  await screen.getByRole('button', { name: /WAN \(eth1\)/ }).click();
+  await screen.getByRole('button', { name: /LAN 2 \(lan2\)/ }).click();
+  await screen.getByRole('button', { name: /LAN 5 \(lan5\)/ }).click();
+  await screen.getByRole('button', { name: /MainWiFi/ }).click();
+
+  // Main Network lockout blocks creating the VLAN.
+  await expect.element(screen.getByRole('alert')).toBeVisible();
+  await expect.element(screen.getByRole('button', { name: 'Create VLAN' })).toBeDisabled();
+});

@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { type ReactElement, type SubmitEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { CardHeading } from '@/components/card-heading';
-import { explain } from '@/components/explain';
 import { Field } from '@/components/field';
 import { PageHeader } from '@/components/layout/page-header';
 import { Answer, AnswerCell, Figure, GoLink } from '@/components/page-kit';
@@ -969,10 +968,7 @@ export function NetworkDiagnosticsPage(): ReactElement {
                   <Field
                     id="diagnostics-target"
                     label="Host or IP address"
-                    {...explain(
-                      `${activeTool?.help ?? ''} Input is validated before running and limited to 253 characters with safe host/IP syntax.`,
-                      [],
-                    )}
+                    hint={activeTool?.help}
                     error={target.trim() !== '' ? targetError : undefined}
                   >
                     <Input
@@ -1009,14 +1005,7 @@ export function NetworkDiagnosticsPage(): ReactElement {
                     ))}
                   </div>
 
-                  <Field
-                    id="diagnostics-family"
-                    label="IP version"
-                    {...explain(
-                      'Auto picks IPv6 for IPv6 addresses and IPv4 otherwise. Force IPv4 or IPv6 to test dual-stack hosts separately.',
-                      [],
-                    )}
-                  >
+                  <Field id="diagnostics-family" label="IP version">
                     <Select
                       value={family}
                       onValueChange={(v) => {

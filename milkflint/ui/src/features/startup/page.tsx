@@ -224,9 +224,7 @@ function LocalStartupTab({ text, onChange }: { text: string; onChange: (next: st
           id="rc-local"
           label="/etc/rc.local"
           labelHidden
-          {...explain('Runs as root after all enabled init scripts. Keep exit 0 at the end so the boot is marked complete.', [
-            '/etc/rc.local',
-          ])}
+          {...explain('Runs as root after enabled init scripts. Keep exit 0 at the end.', ['/etc/rc.local'])}
         >
           <textarea
             id="rc-local"

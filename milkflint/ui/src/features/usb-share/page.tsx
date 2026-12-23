@@ -92,7 +92,7 @@ export function UsbSharePage(): ReactElement {
                   id="usb-on"
                   label="Network sharing"
                   {...explain(
-                    'Starts Samba so computers can open the shares below, and exports the same folders with NFS. Off on a new install: neither service runs until you turn this on. Guest access lets anyone on the LAN in without a password, so leave it off unless you mean that.',
+                    'Starts Samba and exports the same folders over NFS. Off on a new install until you turn this on.',
                     ['milkflint.usb.sharing', 'samba4.@sambashare[0].path'],
                   )}
                 >
@@ -113,7 +113,7 @@ export function UsbSharePage(): ReactElement {
                   id="usb-dlna"
                   label="DLNA for TVs"
                   {...explain(
-                    'Starts MiniDLNA so a TV, including a Tizen TV with a community media app, can browse the USB folders. Computers keep using Samba above. Off until you turn this on. It needs a folder under /mnt/, from a share or a mounted disk. With no folder it stays stopped, so it does not advertise an empty library. The name TVs see is MilkFlint.',
+                    'Starts MiniDLNA advertising /mnt/ folders as MilkFlint for TVs and media players. Stays stopped when no folder exists under /mnt/.',
                     ['milkflint.usb.dlna'],
                   )}
                 >
@@ -241,11 +241,7 @@ export function UsbSharePage(): ReactElement {
                     )}
                   </div>
                 ))}
-                <Field
-                  id="usb-name"
-                  label="Share name"
-                  {...explain('The name computers see on the network.', ['samba4.@sambashare[0].name'])}
-                >
+                <Field id="usb-name" label="Share name">
                   <Input
                     id="usb-name"
                     value={draft.name}
@@ -254,13 +250,7 @@ export function UsbSharePage(): ReactElement {
                     }}
                   />
                 </Field>
-                <Field
-                  id="usb-path"
-                  label="Folder"
-                  {...explain('A folder under /mnt/, usually the mount point of a USB partition such as /mnt/sda1.', [
-                    'samba4.@sambashare[0].path',
-                  ])}
-                >
+                <Field id="usb-path" label="Folder" hint="Path under /mnt/, e.g. /mnt/sda1.">
                   <Input
                     id="usb-path"
                     value={draft.path}
@@ -269,13 +259,7 @@ export function UsbSharePage(): ReactElement {
                     }}
                   />
                 </Field>
-                <Field
-                  id="usb-ro"
-                  label="Read only"
-                  {...explain('On: the LAN can look but not change files. Off: they can add and delete.', [
-                    'samba4.@sambashare[0].read_only',
-                  ])}
-                >
+                <Field id="usb-ro" label="Read only">
                   <Switch
                     id="usb-ro"
                     checked={draft.readOnly}

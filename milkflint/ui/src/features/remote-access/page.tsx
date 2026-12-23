@@ -821,11 +821,11 @@ export function RemoteAccessPage(): ReactElement {
                         id="endpoint"
                         label="Address devices connect to"
                         {...explain(
-                          `Empty: this router’s internet address${data.wan.ipv4 === undefined ? '' : ` (${data.wan.ipv4})`}. It goes into each device’s config (its file or QR code), so it’s the address devices dial. ${
+                          `Empty uses this router’s internet address${data.wan.ipv4 === undefined ? '' : ` (${data.wan.ipv4})`} in each device’s config. ${
                             fixedAddress
-                              ? 'Your provider gives this router a fixed address, so devices can rely on it.'
-                              : 'Your provider hands this address out and can change it, and devices then stop connecting until they get a new config: until MilkFlint has dynamic DNS (below), remote access is dependable with a static IP from your provider, or a hostname you keep up to date yourself.'
-                          } OpenWrt has no option for this, so MilkFlint saves it in its own settings.`,
+                              ? 'Your provider assigns a fixed address, so devices can rely on it.'
+                              : 'Dynamic addresses change; point this at your Dynamic DNS hostname below for dependable access.'
+                          }`,
                           ['milkflint.remote_access.endpoint'],
                         )}
                         error={errors['endpoint']}

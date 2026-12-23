@@ -510,11 +510,7 @@ export function DataStatisticsPage(): ReactElement {
                 <Field
                   id="ds-on"
                   label="Count data usage"
-                  {...explain(
-                    'Counts what each device downloads and uploads. While it’s off nothing is counted; the counts from before are kept.',
-                    ['milkflint.datastats.enabled'],
-                    <p>The counting is nlbwmon reading the router’s connection tracking.</p>,
-                  )}
+                  hint="Tracks per-device downloads and uploads; existing counts are kept when off."
                 >
                   <Switch
                     id="ds-on"

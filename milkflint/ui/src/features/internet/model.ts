@@ -226,8 +226,8 @@ export function toChanges(f: InternetForm, before: InternetForm): Change[] {
         ];
         if (unsetDev.length > 0) changes.push({ op: 'unset', config: 'network', section: before.vlanSection, options: unsetDev });
       }
-      // Move a custom MAC off the base port onto the VLAN device so a later Reset clears it completely.
-      if (before.vlan === '' && before.devSection !== undefined && mac !== '' && beforeMac !== '') {
+      // Move or clear a custom MAC on the base port so a later VLAN change never leaves a stale override behind.
+      if (before.vlan === '' && before.devSection !== undefined && beforeMac !== '') {
         changes.push({ op: 'unset', config: 'network', section: before.devSection, options: ['macaddr'] });
       }
     } else if (before.vlanSection !== undefined) {
@@ -320,7 +320,7 @@ export function sqmQueueTo(f: InternetForm, before: InternetForm): string | unde
     return on === before.port || on === wasDevice ? pppoeDevice('wan') : undefined;
   }
   if (before.proto === 'pppoe') {
-    return isPppoeDevice(on) ? f.port : undefined;
+    return isPppoeDevice(on) ? nextDevice : undefined;
   }
   if (before.vlan !== '' && nextDevice !== wasDevice && on === wasDevice) {
     return nextDevice;
@@ -336,11 +336,15 @@ export type PortRoleResult = { ok: true; changes: Change[] } | { ok: false; erro
  * is left alone; a wan6 that named the old port follows the new one.
  * Smart Queue is not rewritten here.
  */
-export function portRoleChanges(sections: readonly Section[], nextPort: string, liveMac?: string): PortRoleResult {
+export function portRoleChanges(sections: readonly Section[], nextPort: string): PortRoleResult {
   if (BOARD_RATED[nextPort] === undefined) return { ok: false, error: 'That port is not on this board.' };
   const wan = sections.find((s) => s['.type'] === 'interface' && s['.name'] === 'wan');
   if (wan === undefined) return { ok: false, error: 'The WAN interface is missing.' };
-  const currentDevice = str(wan, 'device') ?? 'eth1';
+  const wanProto = str(wan, 'proto') ?? '';
+  const currentDevice = str(wan, 'device') ?? '';
+  if (wanProto === 'none' || currentDevice === '') {
+    return { ok: false, error: 'Cannot move the internet port in Access Point mode or when WAN has no device.' };
+  }
   const current = wanPort([...sections], currentDevice);
   if (current.port === nextPort) return { ok: true, changes: [] };
   const bridge = sections.find((s) => s['.type'] === 'device' && str(s, 'type') === 'bridge' && str(s, 'name') === 'br-lan');
@@ -421,55 +425,54 @@ export function portRoleChanges(sections: readonly Section[], nextPort: string, 
       changes.push({ op: 'unset', config: 'network', section: fromDev['.name'], options: unset });
     }
   }
-  // Fresh boards give each port its own hardware MAC. The provider often
-  // still expects the address it already saw, so keep that MAC on the
-  // internet device. OpenWrt stores that override on the device, which is
-  // also where this page reads a custom MAC.
+  // Transfer only an explicit user-configured legacy `network.wan.macaddr` override
+  // (never clone the old port's live factory MAC, which would create duplicate MACs in br-lan).
   const vlanDev = current.vlanSection === undefined ? undefined : sections.find((s) => s['.name'] === current.vlanSection);
-  const storedMac = str(wan, 'macaddr') ?? str(vlanDev, 'macaddr') ?? str(fromDev, 'macaddr');
-  const mac = storedMac === undefined ? normalizeMac(liveMac ?? '') : undefined;
-  if (mac !== undefined && isValidUnicastMac(mac)) {
+  const hasDeviceMac = str(vlanDev, 'macaddr') !== undefined || str(fromDev, 'macaddr') !== undefined;
+  const legacyMac = hasDeviceMac ? undefined : normalizeMac(str(wan, 'macaddr') ?? '');
+  if (legacyMac !== undefined && isValidUnicastMac(legacyMac)) {
     if (current.vlan !== '' && current.vlanSection !== undefined) {
       const vlanChange = changes.find((change) => change.op === 'set' && change.section === current.vlanSection);
-      if (vlanChange?.op === 'set') vlanChange.values['macaddr'] = mac;
+      if (vlanChange?.op === 'set') vlanChange.values['macaddr'] = legacyMac;
     } else if (current.vlan !== '') {
       const existingVlan = sections.find((s) => s['.type'] === 'device' && str(s, 'name') === nextDevice);
       if (existingVlan !== undefined) {
-        changes.push({ op: 'set', config: 'network', section: existingVlan['.name'], values: { macaddr: mac } });
+        changes.push({ op: 'set', config: 'network', section: existingVlan['.name'], values: { macaddr: legacyMac } });
       } else {
         changes.push({
           op: 'add',
           config: 'network',
           type: 'device',
           name: 'wan_vlan',
-          values: { type: '8021q', ifname: nextPort, vid: current.vlan, name: nextDevice, macaddr: mac },
+          values: { type: '8021q', ifname: nextPort, vid: current.vlan, name: nextDevice, macaddr: legacyMac },
         });
       }
     } else {
       const added = changes.find(
         (change) => change.op === 'add' && change.type === 'device' && change.values['name'] === nextPort,
       );
-      if (added?.op === 'add') added.values['macaddr'] = mac;
+      if (added?.op === 'add') added.values['macaddr'] = legacyMac;
       else {
         const nextDev = sections.find((s) => s['.type'] === 'device' && str(s, 'name') === nextPort);
         const pending =
           nextDev === undefined
             ? undefined
             : changes.find((change) => change.op === 'set' && change.section === nextDev['.name']);
-        if (pending?.op === 'set') pending.values['macaddr'] = mac;
+        if (pending?.op === 'set') pending.values['macaddr'] = legacyMac;
         else if (nextDev !== undefined) {
-          changes.push({ op: 'set', config: 'network', section: nextDev['.name'], values: { macaddr: mac } });
+          changes.push({ op: 'set', config: 'network', section: nextDev['.name'], values: { macaddr: legacyMac } });
         } else {
           changes.push({
             op: 'add',
             config: 'network',
             type: 'device',
             name: `${nextPort.replace(/[^a-zA-Z0-9_]/g, '_')}_dev`,
-            values: { name: nextPort, macaddr: mac },
+            values: { name: nextPort, macaddr: legacyMac },
           });
         }
       }
     }
+    changes.push({ op: 'unset', config: 'network', section: 'wan', options: ['macaddr'] });
   }
   return { ok: true, changes };
 }

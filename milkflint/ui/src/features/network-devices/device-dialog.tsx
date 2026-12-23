@@ -126,7 +126,7 @@ function DeviceDialogBody({
       <div className="divide-y">
         {d.isNew && (
           <>
-            <Field id="dev-type" label="Device type" {...explain('Virtual device kind to create in UCI network.', [])}>
+            <Field id="dev-type" label="Device type">
               <Select
                 value={d.uciType}
                 onValueChange={(v) => {
@@ -145,12 +145,7 @@ function DeviceDialogBody({
                 </SelectContent>
               </Select>
             </Field>
-            <Field
-              id="dev-name"
-              label="Device name"
-              {...explain('Kernel interface name (for example wan.100 or br-iot).', [])}
-              error={errors.name}
-            >
+            <Field id="dev-name" label="Device name" hint="For example wan.100 or br-iot." error={errors.name}>
               <Input
                 id="dev-name"
                 className="font-mono"
@@ -166,12 +161,7 @@ function DeviceDialogBody({
         )}
 
         {(d.uciType === '8021q' || d.uciType === '8021ad' || d.uciType === 'macvlan') && (
-          <Field
-            id="dev-base"
-            label="Base device"
-            {...explain('Underlying physical or bridge device.', [`network.${sec}.ifname`])}
-            error={errors.ifname}
-          >
+          <Field id="dev-base" label="Base device" error={errors.ifname}>
             <Input
               id="dev-base"
               list="netdev-base-list"
@@ -192,12 +182,7 @@ function DeviceDialogBody({
         )}
 
         {(d.uciType === '8021q' || d.uciType === '8021ad') && (
-          <Field
-            id="dev-vid"
-            label="VLAN ID"
-            {...explain('IEEE 802.1Q VLAN tag from 1 to 4094.', [`network.${sec}.vid`])}
-            error={errors.vid}
-          >
+          <Field id="dev-vid" label="VLAN ID" hint="1 to 4094." error={errors.vid}>
             <Input
               id="dev-vid"
               className="max-w-32 tabular"
@@ -212,7 +197,14 @@ function DeviceDialogBody({
         )}
 
         {d.uciType === 'macvlan' && (
-          <Field id="dev-mv-mode" label="MACVLAN mode" {...explain('Virtual forwarding mode.', [`network.${sec}.mode`])}>
+          <Field
+            id="dev-mv-mode"
+            label="MACVLAN mode"
+            {...explain(
+              'VEPA sends inter-VIF traffic out to the upstream switch; Bridge lets sibling MACVLANs talk directly; Private isolates them completely; Passthru assigns the parent NIC MAC to one VIF.',
+              [`network.${sec}.mode`],
+            )}
+          >
             <Select
               value={d.mode !== '' ? d.mode : 'vepa'}
               onValueChange={(v) => {
@@ -234,11 +226,7 @@ function DeviceDialogBody({
 
         {d.uciType === 'bridge' && (
           <>
-            <Field
-              id="dev-ports"
-              label="Bridge ports"
-              {...explain('Space-separated member interfaces included in this bridge.', [`network.${sec}.ports`])}
-            >
+            <Field id="dev-ports" label="Bridge ports" hint="Space-separated member interfaces.">
               <Input
                 id="dev-ports"
                 className="font-mono"
@@ -275,11 +263,7 @@ function DeviceDialogBody({
                 }}
               />
             </Field>
-            <Field
-              id="dev-empty"
-              label="Bring up empty bridge"
-              {...explain('Keep bridge interface up without member ports.', [`network.${sec}.bridge_empty`])}
-            >
+            <Field id="dev-empty" label="Bring up empty bridge">
               <Switch
                 id="dev-empty"
                 checked={d.bridgeEmpty}
@@ -294,12 +278,8 @@ function DeviceDialogBody({
         <Field
           id="dev-mac"
           label="MAC address override"
-          {...explain(
-            liveMac !== undefined
-              ? `Current hardware/active MAC: ${liveMac}. Leave blank to restore default.`
-              : 'Leave blank to use the hardware MAC address.',
-            [`network.${sec}.macaddr`],
-          )}
+          hint="Leave blank for the hardware MAC."
+          status={liveMac !== undefined ? `Active MAC: ${liveMac}` : undefined}
           error={errors.macaddr}
         >
           <div className="flex flex-wrap gap-2">
@@ -340,12 +320,7 @@ function DeviceDialogBody({
           </div>
         </Field>
 
-        <Field
-          id="dev-mtu"
-          label="MTU"
-          {...explain('Optional IPv4 MTU (576–9000). Leave blank for default.', [`network.${sec}.mtu`])}
-          error={errors.mtu}
-        >
+        <Field id="dev-mtu" label="MTU" hint="576–9000. Blank uses default." error={errors.mtu}>
           <Input
             id="dev-mtu"
             className="max-w-32 tabular"

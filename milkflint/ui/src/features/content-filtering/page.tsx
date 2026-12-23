@@ -374,8 +374,9 @@ export function ContentFilteringPage(): ReactElement {
                       }}
                       title="Enable network-wide content filtering"
                       {...explain(
-                        'Applies your chosen preset, category blocks, curated lists and custom domain rules across the network. Leave this off until AdGuard Home is running. Start with Safe. Choose Family when children use the network. This filters DNS names. It does not use Wireless Ethernet Dispatch, and it does not turn Smart Queue off.',
+                        'Applies your preset, categories, curated lists and custom domain rules across the network. Turn on after AdGuard Home is running; filters DNS names only and leaves Smart Queue unchanged.',
                         ['milkflint.contentfilter.enabled'],
+                        { recommended: 'Safe (or Family when children use the network)' },
                       )}
                     />
 

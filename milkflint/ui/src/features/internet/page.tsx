@@ -18,7 +18,7 @@ import { Switch } from '@/components/ui/switch';
 import { useApply } from '@/hooks/use-apply';
 import { useLoad } from '@/hooks/use-load';
 import { usePoll } from '@/hooks/use-poll';
-import { getDevices, getInterfaces, ipv4, type NetworkDevice, randomLocalMac, wanInterfaces, wanIpv6 } from '@/lib/api/network';
+import { getDevices, getInterfaces, ipv4, randomLocalMac, wanInterfaces, wanIpv6 } from '@/lib/api/network';
 import { bool, getConfig, list, str } from '@/lib/api/uci';
 import { formatDuration } from '@/lib/format';
 import { href } from '@/lib/router';
@@ -267,14 +267,8 @@ export function InternetPage(): ReactElement {
           busy={state.phase === 'applying'}
           sqmOn={bool(data?.sqmQueue, 'enabled')}
           onUsePort={async (device) => {
-            const [sections, sqm, devices] = await Promise.all([
-              getConfig('network'),
-              getConfig('sqm').catch(() => undefined),
-              getDevices().catch((): Record<string, NetworkDevice> => ({})),
-            ]);
-            const wan = sections.find((s) => s['.name'] === 'wan');
-            const current = wanPort(sections, str(wan, 'device') ?? 'eth1');
-            const result = portRoleChanges(sections, device, devices[current.port]?.macaddr);
+            const [sections, sqm] = await Promise.all([getConfig('network'), getConfig('sqm').catch(() => undefined)]);
+            const result = portRoleChanges(sections, device);
             if (!result.ok) throw new Error(result.error);
             const follow = sqmFollowPort(sections, internetQueue(sqm), device);
             const changes = follow === undefined ? result.changes : [...result.changes, follow];
@@ -294,12 +288,11 @@ export function InternetPage(): ReactElement {
                 <Field
                   id="proto"
                   label="Connection type"
-                  {...explain(
-                    queueTo === undefined
-                      ? 'PPPoE when your provider gave you a username and password.'
-                      : `Smart Queue moves to ${queueTo} with it, where CAKE can read your traffic.`,
-                    ['network.wan.proto'],
-                  )}
+                  {...(queueTo === undefined
+                    ? {}
+                    : explain(`Smart Queue moves to ${queueTo} with it, where CAKE can read your traffic.`, [
+                        'network.wan.proto',
+                      ]))}
                 >
                   <Select
                     value={form.proto}
@@ -322,12 +315,7 @@ export function InternetPage(): ReactElement {
                 </Field>
                 {form.proto === 'pppoe' && (
                   <>
-                    <Field
-                      id="username"
-                      label="Username"
-                      {...explain('From your provider, with the password.', ['network.wan.username', 'network.wan.password'])}
-                      error={errors.username}
-                    >
+                    <Field id="username" label="Username" error={errors.username}>
                       <Input
                         id="username"
                         autoComplete="off"
@@ -357,13 +345,6 @@ export function InternetPage(): ReactElement {
                       key={key}
                       id={key}
                       label={key === 'ipaddr' ? 'IP address' : key === 'netmask' ? 'Netmask' : 'Gateway'}
-                      {...(key === 'ipaddr'
-                        ? explain('The fixed address, netmask and gateway your provider gave you.', [
-                            'network.wan.ipaddr',
-                            'network.wan.netmask',
-                            'network.wan.gateway',
-                          ])
-                        : {})}
                       error={errors[key]}
                     >
                       <Input
@@ -391,7 +372,6 @@ export function InternetPage(): ReactElement {
                         .
                       </>
                     }
-                    why={explain('', ['network.wan.dns', 'network.wan.peerdns']).why}
                     error={errors.staticDns}
                   >
                     <Input
@@ -409,17 +389,15 @@ export function InternetPage(): ReactElement {
                 <Field
                   id="ipv6"
                   label="IPv6"
-                  {...explain(
-                    'Gets IPv6 from your provider automatically when it offers it.',
-                    form.proto === 'pppoe' ? ['network.wan6.disabled', 'network.wan.ipv6'] : ['network.wan6.disabled'],
-                    <p>
+                  status={
+                    <>
                       How your devices get IPv6 addresses is on the{' '}
-                      <a href={href('ipv6')} className="font-medium underline underline-offset-2">
+                      <a href={href('ipv6')} className="font-medium text-foreground underline underline-offset-2">
                         IPv6 page
                       </a>
                       .
-                    </p>,
-                  )}
+                    </>
+                  }
                 >
                   <Switch
                     id="ipv6"
@@ -505,15 +483,7 @@ export function InternetPage(): ReactElement {
                     }}
                   />
                 </Field>
-                <Field
-                  id="wan-macaddr"
-                  label="Custom MAC address"
-                  {...explain(
-                    'Override the hardware MAC address the router presents to your ISP modem/ONT. Leave blank to keep the factory MAC.',
-                    [`network.${form.vlan !== '' ? (form.vlanSection ?? 'wan_vlan') : (form.devSection ?? 'wan_dev')}.macaddr`],
-                  )}
-                  error={errors.macaddr}
-                >
+                <Field id="wan-macaddr" label="Custom MAC address" error={errors.macaddr}>
                   <div className="flex flex-wrap gap-2">
                     <Input
                       id="wan-macaddr"
@@ -573,15 +543,7 @@ export function InternetPage(): ReactElement {
                   />
                 </Field>
                 {form.proto === 'dhcp' && (
-                  <Field
-                    id="wan-dhcp-hostname"
-                    label="Hostname sent with DHCP"
-                    {...explain(
-                      'Optional hostname included in DHCP requests to your internet provider (option 12). Leave blank for none.',
-                      ['network.wan.hostname'],
-                    )}
-                    error={errors.dhcpHostname}
-                  >
+                  <Field id="wan-dhcp-hostname" label="Hostname sent with DHCP" error={errors.dhcpHostname}>
                     <Input
                       id="wan-dhcp-hostname"
                       className="max-w-64"

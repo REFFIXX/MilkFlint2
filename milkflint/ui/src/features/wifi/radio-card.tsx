@@ -255,10 +255,10 @@ export function RadioFields({
           label="Transmit power"
           {...explain(
             limit === undefined
-              ? 'Maximum allowed lets the radio use the highest power permitted by your country code and hardware. You can also choose a specific value up to 30 dBm (1000 mW). The driver (cfg80211/regdb) and radio calibration still clamp actual output to legal and hardware limits. You are responsible for complying with local regulations; MilkFlint2 takes no responsibility for radio power settings.'
+              ? 'Maximum allowed uses the highest power permitted by your country code and hardware; manual values up to 30 dBm (1000 mW) may still be clamped by cfg80211/regdb. You are responsible for local regulatory compliance.'
               : form.channel === 'auto'
-                ? `Country limit is up to ${String(limit)} dBm (${String(Math.round(10 ** (limit / 10)))} mW), depending on the channel Auto picks. You can request higher values up to 30 dBm (1000 mW), though cfg80211/regdb and hardware calibration may clamp actual output. You are responsible for local regulatory compliance; MilkFlint2 takes no responsibility for radio power settings.`
-                : `Country limit is ${String(limit)} dBm (${String(Math.round(10 ** (limit / 10)))} mW) on channel ${form.channel}. You can request higher values up to 30 dBm (1000 mW), though cfg80211/regdb and hardware calibration may clamp actual output. You are responsible for local regulatory compliance; MilkFlint2 takes no responsibility for radio power settings.`,
+                ? `Country limit is up to ${String(limit)} dBm (${String(Math.round(10 ** (limit / 10)))} mW) depending on channel; higher manual values may still be clamped by cfg80211/regdb. You are responsible for local regulatory compliance.`
+                : `Country limit is ${String(limit)} dBm (${String(Math.round(10 ** (limit / 10)))} mW) on channel ${form.channel}; higher manual values may still be clamped by cfg80211/regdb. You are responsible for local regulatory compliance.`,
             [`${radio}.txpower`],
             { recommended: 'Maximum allowed' },
           )}
@@ -304,9 +304,7 @@ export function RadioFields({
             <Field
               id={id('hidden')}
               label="Hide the network name"
-              {...explain('Devices must type the name to join. Leave this off. Hiding the name does not keep the network safe.', [
-                `${iface}.hidden`,
-              ])}
+              hint="Devices must enter the name manually; does not improve security."
             >
               <Switch
                 id={id('hidden')}
@@ -409,8 +407,9 @@ export function RadioFields({
               label="MU-MIMO"
               status={form.beamforming ? undefined : 'Needs beamforming.'}
               {...explain(
-                'Beamforming to several devices at once for better multi-client throughput. Recommended: On on this Flint 2 (MT7915E). Turn Off if a particular client keeps dropping when the air is busy — some older cards mishandle MU-MIMO.',
+                'Beamforming to several devices at once for higher multi-client throughput. Turn off if older clients drop under load.',
                 [`${radio}.mu_beamformer`, `${radio}.he_mu_beamformer`, `${radio}.mu_beamformee`],
+                { recommended: 'On on Flint 2 (MT7915E)' },
               )}
             >
               <Switch

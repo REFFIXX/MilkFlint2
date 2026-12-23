@@ -4,7 +4,6 @@ import { InfoIcon, LoaderCircleIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } f
 import { type ReactElement, useCallback, useState } from 'react';
 import { ApplyStatus } from '@/components/apply-status';
 import { CardHeading } from '@/components/card-heading';
-import { explain } from '@/components/explain';
 import { Field } from '@/components/field';
 import { Note } from '@/components/note';
 import { FormSkeleton, LoadError } from '@/components/page-states';
@@ -45,24 +44,13 @@ function MakeAKeyCard(): ReactElement {
         <Field
           id="ssh-tip-mac"
           label="Mac or Linux"
-          {...explain(
-            'In Terminal: ssh-keygen -t ed25519 -C "you@home". Press Enter for the defaults. Then open ~/.ssh/id_ed25519.pub and paste that one line here.',
-            [],
-            <p>Keep id_ed25519 private. Only the .pub file goes on the router.</p>,
-          )}
+          hint="Run in Terminal, then paste ~/.ssh/id_ed25519.pub. Keep id_ed25519 private."
         >
           <code className="block rounded-md bg-muted px-3 py-2 font-mono text-xs break-all">
             ssh-keygen -t ed25519 -C &quot;you@home&quot;
           </code>
         </Field>
-        <Field
-          id="ssh-tip-win"
-          label="Windows"
-          {...explain(
-            'In PowerShell or Windows Terminal, the same ssh-keygen command works. The public key is usually in %USERPROFILE%\\.ssh\\id_ed25519.pub. PuTTYgen users: export the OpenSSH public key line, not the .ppk private file.',
-            [],
-          )}
-        >
+        <Field id="ssh-tip-win" label="Windows" hint="Run in PowerShell, then paste the OpenSSH .pub line (not .ppk).">
           <code className="block rounded-md bg-muted px-3 py-2 font-mono text-xs break-all">
             type %USERPROFILE%\.ssh\id_ed25519.pub
           </code>

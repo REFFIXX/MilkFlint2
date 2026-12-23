@@ -177,7 +177,7 @@ export function LuciAccessPage(): ReactElement {
                     id="luci-access"
                     label="LuCI access"
                     {...explain(
-                      'While this is off, /cgi-bin/luci/ comes back to MilkFlint2. Turn it on only for third-party LuCI apps such as Adblock Lean Plus, QoS-Ex and Darkmoon. The web server restarts. Keep core router and Wi-Fi settings in MilkFlint2 so the two interfaces do not overwrite each other.',
+                      'While off, /cgi-bin/luci/ redirects back to MilkFlint2. Turn on only for third-party LuCI apps; the web server restarts. Keep core router and Wi-Fi settings in MilkFlint2 to avoid conflicts.',
                       ['milkflint.luci.access', 'uhttpd.main.ucode_prefix'],
                       { recommended: 'Off unless running a third-party LuCI app' },
                     )}
@@ -191,15 +191,7 @@ export function LuciAccessPage(): ReactElement {
                       }}
                     />
                   </Field>
-                  <Field
-                    id="luci-timer"
-                    label="Auto-off timer"
-                    {...explain(
-                      'Automatically turns LuCI access back off after a maintenance window so it is not left exposed longer than needed.',
-                      ['milkflint.luci.until'],
-                      { recommended: '1 hour' },
-                    )}
-                  >
+                  <Field id="luci-timer" label="Auto-off timer" hint="Turns LuCI back off when the window expires.">
                     <Select
                       value={duration}
                       disabled={busy || data === undefined}

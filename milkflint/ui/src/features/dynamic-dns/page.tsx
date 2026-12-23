@@ -466,7 +466,7 @@ export function DynamicDnsPage(): ReactElement {
                   id="ddns-check"
                   label="Check interval"
                   {...explain(
-                    'How often to check whether the public address changed. Lower intervals react faster; providers may rate-limit very frequent checks (minimum 5 minutes).',
+                    'Lower intervals react faster, but providers may rate-limit frequent checks (minimum 5 minutes).',
                     ['ddns.@service.check_interval'],
                     { recommended: '10 minutes' },
                   )}

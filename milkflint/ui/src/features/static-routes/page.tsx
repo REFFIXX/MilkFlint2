@@ -3,7 +3,6 @@ import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { type ReactElement, useCallback, useState } from 'react';
 import { ApplyStatus } from '@/components/apply-status';
 import { CardHeading } from '@/components/card-heading';
-import { explain } from '@/components/explain';
 import { Field } from '@/components/field';
 import { PageHeader } from '@/components/layout/page-header';
 import { Answer, AnswerCell, Figure, GoLink } from '@/components/page-kit';
@@ -272,17 +271,7 @@ export function StaticRoutesPage(): ReactElement {
                   </SelectContent>
                 </Select>
               </Field>
-              <Field
-                id="route-target"
-                label="Target network / host"
-                {...explain(
-                  draft.family === 'ipv6'
-                    ? 'IPv6 host or CIDR prefix (e.g. fd00:10::/64).'
-                    : 'IPv4 host or CIDR (e.g. 10.20.0.0/16).',
-                  [],
-                )}
-                error={errors.target}
-              >
+              <Field id="route-target" label="Target network / host" error={errors.target}>
                 <Input
                   id="route-target"
                   className="font-mono"

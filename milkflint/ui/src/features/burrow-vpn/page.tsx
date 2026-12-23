@@ -869,11 +869,7 @@ export function BurrowVpnPage(): ReactElement {
                         <Field
                           id={`burrow-locations-${tunnel.instance}`}
                           label="Exit locations"
-                          {...explain(
-                            'Comma-separated country or city codes for the VPN exit server. Leave empty to let Burrow pick any location.',
-                            ['burrow.instance.locations'],
-                            { recommended: 'Pick a nearby country for lowest latency' },
-                          )}
+                          hint="Country or city codes, comma-separated. Empty lets Burrow pick."
                         >
                           <Input
                             id={`burrow-locations-${tunnel.instance}`}

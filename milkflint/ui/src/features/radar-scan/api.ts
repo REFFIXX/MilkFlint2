@@ -75,11 +75,17 @@ const scanStatus = z.object({
   error: z.string().nullish(),
   /** false when 5 GHz still had no AP after the scan ended */
   restored: z.boolean().optional(),
+  /** true when 5 GHz is still running its post-scan DFS radar check (CAC) */
+  cac_pending: z.boolean().optional(),
+  /** false when 5 GHz was already down before the scan started */
+  was_up: z.boolean().optional(),
   /** home channel moved off a DFS NOP channel so 5 GHz could return */
   channel_moved: z
     .object({
       from: z.string().nullable().optional(),
       to: z.string(),
+      htmode_from: z.string().nullable().optional(),
+      htmode_to: z.string().nullable().optional(),
     })
     .nullable()
     .optional(),

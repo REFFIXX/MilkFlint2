@@ -265,7 +265,7 @@ test('to PPPoE: Smart Queue moves onto the session, with Fibre / Ethernet’s ov
   assert.equal(data.form.link, 'ethernet');
 });
 
-test('from PPPoE: back onto the port, with the port’s overhead, under a VLAN too', () => {
+test('from PPPoE: back onto the port (or its VLAN device), with the port’s overhead', () => {
   const q = fibreQueue({ interface: 'pppoe-wan', overhead: '52' });
   const before = form({ proto: 'pppoe', username: 'u', wan6Device: '@wan', sqmQueue: q });
   assert.deepEqual(sqmChanges(toChanges(form({ wan6Device: '@wan', sqmQueue: q }), before)), [
@@ -273,7 +273,7 @@ test('from PPPoE: back onto the port, with the port’s overhead, under a VLAN t
   ]);
   const vlan = form({ proto: 'pppoe', username: 'u', vlan: '911', vlanSection: 'wan_vlan', wan6Device: '@wan', sqmQueue: q });
   assert.deepEqual(sqmChanges(toChanges({ ...vlan, proto: 'dhcp' }, vlan)), [
-    { op: 'set', config: 'sqm', section: 'eth1', values: { interface: 'eth1', overhead: '44' } },
+    { op: 'set', config: 'sqm', section: 'eth1', values: { interface: 'eth1.911', overhead: '44' } },
   ]);
 });
 

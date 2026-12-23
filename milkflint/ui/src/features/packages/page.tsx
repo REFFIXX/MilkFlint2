@@ -294,11 +294,9 @@ export function PackagesPage(): ReactElement {
                   <Field
                     id="pkg-search"
                     label="Package name"
-                    {...explain(
-                      'Searches available user-space tools such as tcpdump, htop, or iperf3. Snapshot kernel modules (kmod-*) are shown as blocked so they cannot mismatch kernel 6.18.',
-                      [],
-                      { recommended: 'Click Update index before searching on a fresh boot' },
-                    )}
+                    {...explain('Snapshot kernel modules (kmod-*) are blocked so they cannot mismatch kernel 6.18.', [], {
+                      recommended: 'Click Update index before searching on a fresh boot',
+                    })}
                     error={searchError !== '' ? searchError : undefined}
                   >
                     <Input

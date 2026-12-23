@@ -477,7 +477,7 @@ function Answer({
             label="AdGuard Home"
             className="py-0"
             {...explain(
-              'This starts AdGuard Home, the program that answers DNS lookups. Content filter is a separate switch: it chooses adult sites, ads, SafeSearch and app blocks, and it only applies while this program is running. Turning this off leaves those choices saved, and the router answers lookups itself until AdGuard Home is back. Turning Content filter off leaves AdGuard Home running, including lists you added on its own page.',
+              'Starts the AdGuard Home DNS blocker. Content filter is a separate toggle whose choices stay saved while this is off, letting the router answer lookups directly.',
               ['adguardhome.config.enabled'],
             )}
           >

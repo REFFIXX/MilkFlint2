@@ -239,10 +239,9 @@ export function MeshPage(): ReactElement {
             <Field
               id={`${id}-auto`}
               label="Auto-config (mesh11sd)"
-              {...explain(
-                'When on, mesh11sd builds the wireless and network settings for the mesh for you. Recommended: Off (confidence-test) on brand-new hardware until mesh11sd status looks healthy, then On for day-to-day use.',
-                ['mesh11sd.setup.auto_config'],
-              )}
+              {...explain('Generates wireless and network settings for the mesh automatically.', ['mesh11sd.setup.auto_config'], {
+                recommended: 'Off while validating new nodes, then On',
+              })}
               status={
                 status?.running === true ? (
                   <Badge variant="success">Running</Badge>
@@ -261,14 +260,7 @@ export function MeshPage(): ReactElement {
                 }}
               />
             </Field>
-            <Field
-              id={`${id}-en`}
-              label="mesh11sd daemon"
-              {...explain(
-                'Master power switch for the mesh11sd service that runs the 802.11s mesh. Recommended: On whenever you want this node in the mesh.',
-                ['mesh11sd.setup.enabled'],
-              )}
-            >
+            <Field id={`${id}-en`} label="mesh11sd daemon" hint="Runs the 802.11s mesh service.">
               <Switch
                 id={`${id}-en`}
                 checked={current.enabled}
@@ -290,8 +282,9 @@ export function MeshPage(): ReactElement {
               id={`${id}-mid`}
               label="Mesh ID"
               {...explain(
-                'A shared name that becomes the 802.11s mesh ID after hashing. Recommended: one memorable lab name (for example MilkFlintLab) used on every node. Different IDs will not form one mesh.',
+                'Shared name hashed into the 802.11s mesh ID. Must match on every node.',
                 ['mesh11sd.setup.auto_mesh_id'],
+                { recommended: 'One short name shared across all nodes' },
               )}
             >
               <Input
@@ -306,10 +299,9 @@ export function MeshPage(): ReactElement {
             <Field
               id={`${id}-mkey`}
               label="Mesh key (optional)"
-              {...explain(
-                'Optional extra secret mixed into the mesh SAE key. Recommended: leave blank for a simple home mesh, or set the same strong phrase on every node if you want a private backhaul password.',
-                ['mesh11sd.setup.auto_mesh_key'],
-              )}
+              {...explain('Extra secret mixed into the mesh SAE backhaul key.', ['mesh11sd.setup.auto_mesh_key'], {
+                recommended: 'Leave blank, or match a strong phrase on every node',
+              })}
             >
               <Input
                 id={`${id}-mkey`}
@@ -326,8 +318,9 @@ export function MeshPage(): ReactElement {
               id={`${id}-band`}
               label="Mesh band"
               {...explain(
-                'Which radio carries the AP-to-AP backhaul (not the band phones use for everyday Wi-Fi). Recommended: 5 GHz when the APs are close and you want speed; 2.4 GHz when walls are thick and you need range. Match this on every node.',
+                'Radio carrying AP-to-AP backhaul (2.4 GHz or 5 GHz only). Must match on every node.',
                 ['mesh11sd.setup.auto_mesh_band'],
+                { recommended: '5 GHz for speed, 2.4 GHz through thick walls' },
               )}
             >
               <Select
@@ -349,8 +342,9 @@ export function MeshPage(): ReactElement {
               id={`${id}-ssid`}
               label="Gate SSID base"
               {...explain(
-                'The Wi-Fi name guests and phones see on the mesh gate APs. Recommended: your household name (for example MilkFlint). Keep it under 22 characters if the MAC suffix is On; spaces are stripped.',
+                'Wi-Fi name broadcast by mesh gate APs; spaces are stripped. Keep under 22 characters if MAC suffix is on.',
                 ['mesh11sd.setup.mesh_gate_base_ssid'],
+                { recommended: 'Your household Wi-Fi name' },
               )}
             >
               <Input
@@ -367,8 +361,9 @@ export function MeshPage(): ReactElement {
               id={`${id}-suffix`}
               label="SSID MAC suffix"
               {...explain(
-                'Appends the last four hex digits of each AP’s mesh MAC to the gate SSID so nodes stay unique while testing. Recommended: On while you bring APs online; Off later if you want one clean SSID everywhere and rely on roaming instead.',
+                'Appends the last four hex digits of each AP’s mesh MAC so nodes stay distinct.',
                 ['mesh11sd.setup.ssid_suffix_enable'],
+                { recommended: 'On during setup; Off for one unified SSID' },
               )}
             >
               <Switch
@@ -382,10 +377,9 @@ export function MeshPage(): ReactElement {
             <Field
               id={`${id}-enc`}
               label="Gate encryption"
-              {...explain(
-                'How phones authenticate to the gate Wi-Fi. Recommended: OWE (Opportunistic Wireless Encryption) for open-looking but encrypted guest-style gates — mesh11sd’s default. Choose WPA2/WPA3 when you want a normal passworded SSID.',
-                ['mesh11sd.setup.mesh_gate_encryption'],
-              )}
+              {...explain('Authentication mode for the gate Wi-Fi.', ['mesh11sd.setup.mesh_gate_encryption'], {
+                recommended: 'OWE for open-encrypted gates, or WPA2/WPA3 for a password',
+              })}
             >
               <Select
                 value={current.gateEncryption}
@@ -406,14 +400,7 @@ export function MeshPage(): ReactElement {
               </Select>
             </Field>
             {current.gateEncryption !== '0' && current.gateEncryption !== '4' && (
-              <Field
-                id={`${id}-gkey`}
-                label="Gate key"
-                {...explain(
-                  'The Wi-Fi password phones type for the gate SSID. Recommended: 8+ characters, same on every node that shares this encryption mode.',
-                  ['mesh11sd.setup.mesh_gate_key'],
-                )}
-              >
+              <Field id={`${id}-gkey`} label="Gate key" hint="8+ characters, matching every node.">
                 <Input
                   id={`${id}-gkey`}
                   type="password"

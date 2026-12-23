@@ -95,6 +95,7 @@ export function channelState(radar: Radar | undefined, channels: readonly number
 
 /** "2 checked with no radar heard, 1 off limits after radar and 3 not checked yet." */
 export function radarSummary(radar: Radar | undefined, options: readonly BlockOption[]): string {
+  if (radar === undefined) return 'Couldn’t read radar channels from the router.';
   const states = options.map((o) => channelState(radar, o.channels).kind);
   const count = (kind: ChannelState['kind']): number => states.filter((k) => k === kind).length;
   const parts = [

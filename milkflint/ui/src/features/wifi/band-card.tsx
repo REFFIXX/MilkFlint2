@@ -362,14 +362,7 @@ export function BandCard({
               </p>
             ) : (
               <div className="divide-y">
-                <Field
-                  id={id('ssid')}
-                  label="Network name"
-                  error={errors.ssid}
-                  {...explain('The name devices see in their list of Wi-Fi networks. 1 to 32 characters.', [
-                    `wireless.${iface}.ssid`,
-                  ])}
-                >
+                <Field id={id('ssid')} label="Network name" error={errors.ssid}>
                   <Input
                     id={id('ssid')}
                     value={form.ssid}
@@ -382,14 +375,7 @@ export function BandCard({
                   />
                 </Field>
                 {needsPassword(form.encryption) && (
-                  <Field
-                    id={id('key')}
-                    label="Password"
-                    error={errors.key}
-                    {...explain('8 to 63 characters. Devices already joined need the new one to join again.', [
-                      `wireless.${iface}.key`,
-                    ])}
-                  >
+                  <Field id={id('key')} label="Password" error={errors.key} hint="8 to 63 characters.">
                     <PasswordInput
                       id={id('key')}
                       value={form.key}
@@ -404,7 +390,7 @@ export function BandCard({
                   id={id('security')}
                   label="Security"
                   {...explain(
-                    `${security?.hint ?? 'Set outside this page.'} ${security === undefined ? '' : `In OpenWrt’s terms: ${security.label} (${security.value}).`} The cipher is further down this card.`,
+                    `${security?.hint ?? 'Set outside this page.'}${security === undefined ? '' : ` OpenWrt: ${security.label} (${security.value}).`}`,
                     [`wireless.${iface}.encryption`],
                   )}
                 >

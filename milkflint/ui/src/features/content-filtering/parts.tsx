@@ -1,6 +1,5 @@
 import { ChevronDownIcon, ChevronRightIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react';
 import { type ReactElement, useId, useMemo, useState } from 'react';
-import { explain } from '@/components/explain';
 import { Field } from '@/components/field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -324,10 +323,7 @@ export function AllowScheduleEditor({
           onChange({ ...schedule, enabled });
         }}
         title="Timed app break (allow window)"
-        {...explain(
-          `${formatAllowSchedule(schedule)}. Turn this on to allow blocked categories and apps during a chosen daily window, while keeping them blocked at all other times.`,
-          ['milkflint.contentfilter.schedule_enabled'],
-        )}
+        hint={`${formatAllowSchedule(schedule)}. Blocks stay active outside this daily window.`}
       />
       {schedule.enabled && (
         <div className="grid gap-3 border-t pt-3">

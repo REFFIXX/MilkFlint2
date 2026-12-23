@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { cn, errorMessage } from '@/lib/utils';
 import { speedText } from '../dashboard/ports';
-import { type PortBindMode, type VlanDraft, type VlanState, nextFreeSubnet, validateVlanDraft } from './model';
+import { isGuestSsid, nextFreeSubnet, type PortBindMode, validateVlanDraft, type VlanDraft, type VlanState } from './model';
 
 const LEASE_OPTIONS = [
   { value: '1h', label: '1 hour' },
@@ -56,10 +56,40 @@ export function VlanDialog({
   const mainNotStatic = isMain && current.proto !== 'static';
   const allowTagged = !isMain && /^\d+$/.test(draft.vid.trim()) && Number(draft.vid.trim()) >= 2;
   const errors = validateVlanDraft(draft, state);
+  const main = state.networks.find((n) => n.kind === 'main');
   const enabledSsidKeys = new Set(state.ssids.filter((g) => g.enabled).map((g) => g.key));
-  const enabledSsidNames = new Set(state.ssids.filter((g) => g.enabled).map((g) => g.ssid));
-  const hasEnabledSsid = draft.ssids.some((s) => enabledSsidKeys.has(s) || enabledSsidNames.has(s));
-  const mainLockout = isMain && draft.untaggedPorts.length === 0 && !hasEnabledSsid;
+  let mainLockout = false;
+  if (main !== undefined) {
+    if (isMain) {
+      const remainingPorts = draft.untaggedPorts.filter((p) => p !== state.wanPort);
+      const hasEnabledSsid = draft.ssids.some((s) => enabledSsidKeys.has(s));
+      mainLockout = remainingPorts.length === 0 && !hasEnabledSsid;
+    } else {
+      const returnedToMain =
+        current === undefined
+          ? []
+          : current.untaggedPorts.filter(
+              (p) =>
+                p !== state.wanPort &&
+                !draft.untaggedPorts.includes(p) &&
+                !draft.taggedPorts.includes(p) &&
+                !state.networks.some((n) => n.id !== current.id && n.id !== main.id && n.untaggedPorts.includes(p)),
+            );
+      const remainingMainPorts = new Set([
+        ...main.untaggedPorts.filter((p) => !draft.untaggedPorts.includes(p)),
+        ...returnedToMain,
+      ]);
+      const remainingMainEnabledSsids = state.ssids.filter((g) => {
+        if (!g.enabled || isGuestSsid(g)) return false;
+        const onMain = g.networks.includes(main.id);
+        const onCurrent = current !== undefined && g.networks.includes(current.id);
+        const chosenHere = draft.ssids.includes(g.key);
+        if (chosenHere) return false;
+        return onMain || onCurrent;
+      });
+      mainLockout = remainingMainPorts.size === 0 && remainingMainEnabledSsids.length === 0;
+    }
+  }
   const hasErrors = Object.keys(errors).length > 0 || mainLockout;
 
   const set = <K extends keyof VlanDraft>(key: K, value: VlanDraft[K]): void => {
@@ -243,7 +273,9 @@ export function VlanDialog({
                         aria-hidden="true"
                       />
                     </span>
-                    <span className="text-xs font-semibold">{p.label}</span>
+                    <span className="text-xs font-semibold">
+                      {state.wanPort !== 'eth1' ? `${p.label} (${p.device})` : p.label}
+                    </span>
                     <span className="text-xs text-muted-foreground tabular">
                       {p.isWan
                         ? 'WAN'
@@ -260,6 +292,7 @@ export function VlanDialog({
               })}
             </div>
             {errors.untaggedPorts !== undefined && <p className="text-xs text-destructive">{errors.untaggedPorts}</p>}
+            {errors.taggedPorts !== undefined && <p className="text-xs text-destructive">{errors.taggedPorts}</p>}
             {mainLockout && (
               <p role="alert" className="text-xs text-destructive">
                 Main Network must keep at least one physical port or Wi-Fi network so you don’t lose access to MilkFlint.
@@ -279,28 +312,37 @@ export function VlanDialog({
               </div>
               <div className="flex flex-wrap gap-2">
                 {state.ssids.map((g) => {
-                  const active = draft.ssids.includes(g.key) || draft.ssids.includes(g.ssid);
+                  const guestLocked = isGuestSsid(g);
+                  const active = draft.ssids.includes(g.key);
                   const lockedOnMain = isMain && active;
+                  const disabled = lockedOnMain || guestLocked;
                   return (
                     <button
                       key={g.key}
                       type="button"
-                      disabled={lockedOnMain}
+                      disabled={disabled}
                       aria-pressed={active}
-                      title={lockedOnMain ? 'Assign this SSID to another VLAN to move it off Main Network.' : undefined}
+                      title={
+                        guestLocked
+                          ? 'Guest Wi-Fi SSIDs are managed on the Guest Wi-Fi page.'
+                          : lockedOnMain
+                            ? 'Assign this SSID to another VLAN to move it off Main Network.'
+                            : undefined
+                      }
                       onClick={() => {
                         toggleSsid(g.key);
                       }}
                       className={cn(
                         'inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
-                        lockedOnMain && 'cursor-not-allowed opacity-80',
+                        disabled && 'cursor-not-allowed opacity-80',
                         active
                           ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
                           : 'bg-card text-muted-foreground hover:bg-accent/50 hover:text-foreground',
                       )}
                     >
-                      <WifiIcon className="size-3.5" />
+                      {guestLocked ? <LockIcon className="size-3.5" /> : <WifiIcon className="size-3.5" />}
                       <span>{g.ssid}</span>
+                      {guestLocked && <Badge variant="outline">Guest Wi-Fi</Badge>}
                       {g.bands.length > 0 && <Badge variant="outline">{g.bands.join('/')}</Badge>}
                     </button>
                   );
@@ -313,6 +355,7 @@ export function VlanDialog({
             <Field id="vlan-dhcp" label="DHCP server" hint="Assign IPv4 addresses automatically to devices on this network.">
               <Switch
                 id="vlan-dhcp"
+                disabled={mainNotStatic}
                 checked={draft.dhcpEnabled}
                 onCheckedChange={(v) => {
                   set('dhcpEnabled', v);
@@ -367,13 +410,7 @@ export function VlanDialog({
 
             {!isMain && (
               <>
-                <Field
-                  id="vlan-internet"
-                  label="Internet access"
-                  {...explain('Allow devices on this VLAN to reach the internet through WAN.', [], {
-                    recommended: 'On for most VLANs; off for offline cameras or local labs',
-                  })}
-                >
+                <Field id="vlan-internet" label="Internet access">
                   <Switch
                     id="vlan-internet"
                     checked={draft.internetAccess}
@@ -382,13 +419,7 @@ export function VlanDialog({
                     }}
                   />
                 </Field>
-                <Field
-                  id="vlan-isolate"
-                  label="Isolate from other LANs"
-                  {...explain('Stops devices on this VLAN from opening connections to your Main Network or other VLANs.', [], {
-                    recommended: 'On for Guest, IoT, and lab networks',
-                  })}
-                >
+                <Field id="vlan-isolate" label="Isolate from other LANs">
                   <Switch
                     id="vlan-isolate"
                     checked={draft.isolateFromLans}

@@ -94,7 +94,7 @@ test('saveVlanChanges creates bridge, tagged trunk entry, interface, DHCP, firew
     ipaddr: '192.168.44.1',
     untaggedPorts: ['lan3', 'lan4'],
     taggedPorts: ['lan5'],
-    ssids: ['MilkFlint-IoT'],
+    ssids: ['MilkFlint-IoT::lan'],
     blockWanSubnet: true,
     isolateFromLans: true,
     blockRouterAdmin: true,
@@ -159,11 +159,11 @@ test('deleteVlanChanges safely returns physical ports and Wi-Fi SSIDs back to Ma
   assert.ok(net44 !== undefined);
   assert.deepEqual(net44.untaggedPorts, ['lan3', 'lan4']);
   assert.deepEqual(net44.taggedPorts, ['lan5']);
-  assert.equal(draftFromVlan(net44).label, 'Homelab');
+  assert.equal(draftFromVlan(net44, state).label, 'Homelab');
 
   const moves = movePortToVlanChanges('lan2', 'vlan44', state);
   assert.ok(moves.some((c) => c.op === 'set' && c.section === 'br_vlan44'));
-  const ssidMoves = moveSsidToVlanChanges('MilkFlint-IoT', 'lan', state);
+  const ssidMoves = moveSsidToVlanChanges('MilkFlint-IoT::vlan44', 'lan', state);
   assert.deepEqual(ssidMoves, [{ op: 'set', config: 'wireless', section: 'iot_2g', values: { network: 'lan' } }]);
 
   const del = deleteVlanChanges(net44, state);
@@ -225,7 +225,7 @@ test('parseVlanState reads list-form ipaddr and guards Guest Wi-Fi from direct d
   assert.deepEqual(deleteVlanChanges(guest, state), []);
 
   // Saving Guest Wi-Fi preserves shared zone `network` members and reuses guest_dhcp/guest_dns rules.
-  const changes = saveVlanChanges(draftFromVlan(guest), state);
+  const changes = saveVlanChanges(draftFromVlan(guest, state), state);
   const zoneSet = changes.find((c) => c.op === 'set' && c.config === 'firewall' && c.section === 'zone_guest');
   assert.ok(zoneSet?.op === 'set');
   assert.deepEqual(zoneSet.values['network'], ['guest', 'guest2']);
@@ -419,4 +419,128 @@ test('saveVlanChanges preserves AP mode DHCP addressing on Main Network and dete
     changes.some((c) => c.config === 'network' && 'section' in c && c.section === 'lan'),
     false,
   );
+  assert.equal(
+    changes.some((c) => c.config === 'dhcp' && 'section' in c && c.section === 'lan'),
+    false,
+  );
+});
+
+test('removing an untagged port from a non-main VLAN returns it to br-lan', () => {
+  const inputs = baseInputs();
+  inputs.network = [
+    section('interface', 'loopback', { proto: 'static', device: 'lo', ipaddr: '127.0.0.1' }),
+    section('interface', 'wan', { proto: 'dhcp', device: 'eth1' }),
+    section('device', 'br_lan', { type: 'bridge', name: 'br-lan', ports: ['lan1', 'lan2'] }),
+    section('interface', 'lan', { proto: 'static', device: 'br-lan', ipaddr: '192.168.8.1', netmask: '255.255.255.0' }),
+    section('device', 'br_vlan44', { type: 'bridge', name: 'br-vlan44', ports: ['lan3', 'lan4'] }),
+    section('interface', 'vlan44', { proto: 'static', device: 'br-vlan44', ipaddr: '192.168.44.1', netmask: '255.255.255.0' }),
+  ];
+  const state = parseVlanState(inputs);
+  const net44 = state.networks.find((n) => n.id === 'vlan44');
+  assert.ok(net44 !== undefined);
+  const draft = { ...draftFromVlan(net44, state), untaggedPorts: ['lan3'] };
+  const changes = saveVlanChanges(draft, state);
+  const brLan = changes.find((c) => c.op === 'set' && c.config === 'network' && c.section === 'br_lan');
+  assert.ok(brLan?.op === 'set');
+  assert.deepEqual(brLan.values['ports'], ['lan1', 'lan2', 'lan4']);
+});
+
+test('validateVlanDraft blocks MT7531 DSA tag/untag leak in both directions and reserves WAN VLAN tag', () => {
+  const inputs = baseInputs('eth1.100');
+  inputs.network.push(
+    section('device', 'br_vlan44', { type: 'bridge', name: 'br-vlan44', ports: ['lan3', 'lan5.44'] }),
+    section('interface', 'vlan44', { proto: 'static', device: 'br-vlan44', ipaddr: '192.168.44.1', netmask: '255.255.255.0' }),
+  );
+  const state = parseVlanState(inputs);
+
+  // Attempting to tag lan2 (untagged in Main) onto a new VLAN fails validation.
+  const tagOntoUntagged = { ...newVlanDraft(state), vid: '55', ipaddr: '192.168.55.1', taggedPorts: ['lan2'] };
+  assert.match(validateVlanDraft(tagOntoUntagged, state).taggedPorts ?? '', /MT7531 DSA/);
+
+  // Attempting to bind lan5 untagged on Main while lan5 is tagged in vlan44 fails validation.
+  const main = state.networks.find((n) => n.kind === 'main');
+  assert.ok(main !== undefined);
+  const untagOnTagged = draftFromVlan(main, state);
+  assert.match(validateVlanDraft(untagOnTagged, state).untaggedPorts ?? '', /MT7531 DSA/);
+
+  // WAN provider VLAN tag 100 is reserved.
+  const wanVidClash = { ...newVlanDraft(state), vid: '100', ipaddr: '192.168.100.1' };
+  assert.match(validateVlanDraft(wanVidClash, state).vid ?? '', /already tagged/);
+});
+
+test('firewall rules handle list dest_port, preserve guest/user rules, and include family=ipv4 on Block WAN subnet', () => {
+  const inputs = baseInputs();
+  inputs.network.push(
+    section('device', 'br_guest', { type: 'bridge', name: 'br-guest', bridge_empty: '1' }),
+    section('interface', 'guest', { proto: 'static', device: 'br-guest', ipaddr: '192.168.9.1', netmask: '255.255.255.0' }),
+  );
+  inputs.firewall.push(
+    section('zone', 'zone_guest', { name: 'guest', network: ['guest'], input: 'REJECT', output: 'ACCEPT', forward: 'REJECT' }),
+    section('rule', 'guest_dhcp', { name: 'Guest DHCP', src: 'guest', proto: 'udp', dest_port: ['67', '68'], target: 'ACCEPT' }),
+    section('rule', 'guest_dns', { name: 'Guest DNS', src: 'guest', proto: 'tcp udp', dest_port: '53', target: 'ACCEPT' }),
+  );
+  inputs.milkflint.push(section('guest_network', 'guest', { label: 'Guest', vid: '99' }));
+  const state = parseVlanState(inputs);
+  const guest = state.networks.find((n) => n.id === 'guest');
+  assert.ok(guest !== undefined);
+
+  // Keeping blockRouterAdmin=true does not duplicate guest_dhcp when dest_port is ['67', '68'].
+  const onChanges = saveVlanChanges({ ...draftFromVlan(guest, state), vid: '', blockWanSubnet: true }, state);
+  assert.equal(
+    onChanges.some((c) => c.op === 'add' && c.config === 'firewall' && c.name === 'milkflint_vlan_dhcp_guest'),
+    false,
+  );
+  assert.ok(
+    onChanges.some(
+      (c) =>
+        c.op === 'add' && c.config === 'firewall' && c.name === 'milkflint_vlan_nowan_guest' && c.values['family'] === 'ipv4',
+    ),
+  );
+  // Clearing vid on guest unsets milkflint.guest.vid.
+  assert.ok(
+    onChanges.some((c) => c.op === 'unset' && c.config === 'milkflint' && c.section === 'guest' && c.options.includes('vid')),
+  );
+
+  // Turning blockRouterAdmin=false does NOT delete guest_dhcp / guest_dns.
+  const offChanges = saveVlanChanges({ ...draftFromVlan(guest, state), blockRouterAdmin: false }, state);
+  assert.equal(
+    offChanges.some(
+      (c) => c.op === 'delete' && c.config === 'firewall' && (c.section === 'guest_dhcp' || c.section === 'guest_dns'),
+    ),
+    false,
+  );
+});
+
+test('saveVlanChanges preserves CIDR list ipaddr, locks Guest Wi-Fi SSIDs, and preserves extra wifi-iface networks', () => {
+  const inputs = baseInputs();
+  inputs.network[3] = section('interface', 'lan', { proto: 'static', device: 'br-lan', ipaddr: ['192.168.8.1/24'] });
+  inputs.network.push(
+    section('device', 'br_vlan44', { type: 'bridge', name: 'br-vlan44', ports: ['lan3'] }),
+    section('interface', 'vlan44', { proto: 'static', device: 'br-vlan44', ipaddr: '192.168.44.1', netmask: '255.255.255.0' }),
+  );
+  inputs.wireless = [
+    section('wifi-device', 'radio0', { band: '2g' }),
+    section('wifi-iface', 'main_2g', { device: 'radio0', mode: 'ap', ssid: 'Main', network: ['lan', 'extra_net'] }),
+    section('wifi-iface', 'guest_2g', { device: 'radio0', mode: 'ap', ssid: 'Guest', network: ['guest2'] }),
+  ];
+  const state = parseVlanState(inputs);
+  const main = state.networks.find((n) => n.kind === 'main');
+  assert.ok(main !== undefined);
+  const mainSave = saveVlanChanges({ ...draftFromVlan(main, state), ipaddr: '192.168.10.1' }, state);
+  const lanSet = mainSave.find((c) => c.op === 'set' && c.config === 'network' && c.section === 'lan');
+  assert.ok(lanSet?.op === 'set');
+  assert.deepEqual(lanSet.values['ipaddr'], ['192.168.10.1/24']);
+
+  // Assigning multi-network SSID to vlan44 preserves extra_net; guest2 SSID cannot be stolen.
+  const net44 = state.networks.find((n) => n.id === 'vlan44');
+  assert.ok(net44 !== undefined);
+  const multiSave = saveVlanChanges({ ...draftFromVlan(net44, state), ssids: ['Main::extra_net,lan', 'Guest::guest2'] }, state);
+  const mainWifiSet = multiSave.find((c) => c.op === 'set' && c.config === 'wireless' && c.section === 'main_2g');
+  assert.ok(mainWifiSet?.op === 'set');
+  assert.deepEqual(mainWifiSet.values['network'], ['extra_net', 'vlan44']);
+  assert.equal(
+    multiSave.some((c) => c.config === 'wireless' && 'section' in c && c.section === 'guest_2g'),
+    false,
+  );
+  assert.deepEqual(moveSsidToVlanChanges('Guest::guest2', 'vlan44', state), []);
 });

@@ -87,7 +87,7 @@ export function LogSettingsCard({ onApplied }: { onApplied: () => void }): React
                   id="logs-wifi"
                   label="Wi-Fi log"
                   {...explain(
-                    'Wi-Fi events from the system log, and a line for each connected device: signal, packets, retries, failures, speeds and queued airtime. NO TX marks a device that sent to the router but got nothing back.',
+                    'System Wi-Fi events plus per-device signal, retries, rates and airtime. NO TX flags devices whose frames got no reply.',
                     [uci('wifi')],
                   )}
                 >
@@ -119,7 +119,7 @@ export function LogSettingsCard({ onApplied }: { onApplied: () => void }): React
                   id="logs-dns"
                   label="DNS log"
                   {...explain(
-                    'For chasing slow pages or apps: each lookup that takes over 500 ms, fails or gets no answer, with the site and the device, a summary every minute, and the DNS services’ errors. To time them, the router notes every lookup in memory for a moment and keeps only the slow ones. Turning it on or off restarts the DNS service: a second without lookups.',
+                    'Records lookups over 500 ms or failing, with per-minute summaries and service errors. Holds recent queries briefly in memory; toggling restarts DNS for about a second.',
                     [uci('dns'), 'dhcp.@dnsmasq[0].logqueries'],
                   )}
                 >
@@ -190,7 +190,7 @@ export function LogSettingsCard({ onApplied }: { onApplied: () => void }): React
                   id="logs-persist"
                   label="Keep after a restart"
                   {...explain(
-                    'Saves the system log, the kernel’s lines included, the Wi-Fi, debug and DNS logs on the router’s storage (/root/milkflint-logs). Otherwise they’re only in memory, and a restart or crash clears them.',
+                    'Writes system, kernel, Wi-Fi, debug and DNS logs to /root/milkflint-logs. Otherwise logs stay in memory and clear on reboot or crash.',
                     [uci('persist')],
                   )}
                 >
@@ -202,11 +202,7 @@ export function LogSettingsCard({ onApplied }: { onApplied: () => void }): React
                     }}
                   />
                 </Field>
-                <Field
-                  id="logs-size"
-                  label="Size per log"
-                  {...explain('When a log reaches this, its older half is deleted.', [uci('size')])}
-                >
+                <Field id="logs-size" label="Size per log" hint="Older half is pruned once reached.">
                   <Select
                     value={form.size}
                     onValueChange={(v) => {
@@ -226,13 +222,7 @@ export function LogSettingsCard({ onApplied }: { onApplied: () => void }): React
                     </SelectContent>
                   </Select>
                 </Field>
-                <Field
-                  id="logs-interval"
-                  label="Sample every"
-                  {...explain('The Wi-Fi log’s devices (idle ones once a minute) and the debug counters.', [
-                    uci('wifi_interval'),
-                  ])}
-                >
+                <Field id="logs-interval" label="Sample every" hint="Wi-Fi device log and debug counter interval.">
                   <Select
                     value={form.interval}
                     disabled={!form.wifi && !form.counters && !form.snapshot}

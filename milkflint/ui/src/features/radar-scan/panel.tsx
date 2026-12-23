@@ -14,7 +14,7 @@ import {
   TriangleAlertIcon,
   WifiOffIcon,
 } from 'lucide-react';
-import { type ReactElement, type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { CardHeading } from '@/components/card-heading';
 import { Field } from '@/components/field';
 import { Note } from '@/components/note';
@@ -34,7 +34,7 @@ import { getRadar, getWirelessStatus, type Radar } from '@/lib/api/wireless';
 import { href } from '@/lib/router';
 import { cn, errorMessage } from '@/lib/utils';
 import { describeChannels } from '../wifi/channels';
-import { type ChipReport, getChipReports, getScanStatus, type ScanBlock, startScan, stopScan } from './api';
+import { type ChipReport, getChipReports, getScanStatus, type ScanBlock, type ScanStatus, startScan, stopScan } from './api';
 import {
   blockLabel,
   blocksOf,
@@ -53,6 +53,8 @@ interface Radio {
   radio: string;
   phy: string;
   radar: Radar | undefined;
+  disabled: boolean;
+  up: boolean;
 }
 
 async function loadRadio(): Promise<Radio | null> {
@@ -61,7 +63,18 @@ async function loadRadio(): Promise<Radio | null> {
   if (entry === undefined) return null;
   const [radio, r] = entry;
   const phy = r.iwinfo?.phy ?? '';
-  return { radio, phy, radar: await getRadar(phy).catch(() => undefined) };
+  return {
+    radio,
+    phy,
+    radar: await getRadar(phy).catch(() => undefined),
+    disabled: r.disabled === true,
+    up: r.up,
+  };
+}
+
+function isScanActive(s: ScanStatus | undefined): boolean {
+  if (s === undefined || (s.state !== 'starting' && s.state !== 'running')) return false;
+  return s.alive !== false || s.now - (s.started ?? s.now) < 15;
 }
 
 function time(unixS: number): string {
@@ -216,7 +229,11 @@ function BlockRow({ block, seconds }: { block: ScanBlock; seconds: number }): Re
       </div>
       {block.status === 'listening' && (
         <div className="flex items-center gap-3">
-          <Progress value={(100 * elapsed) / seconds} className="flex-1" aria-label={`${blockLabel(block)}: listened so far`} />
+          <Progress
+            value={Math.min(100, Math.max(0, seconds > 0 ? (100 * elapsed) / seconds : 0))}
+            className="flex-1"
+            aria-label={`${blockLabel(block)}: listened so far`}
+          />
           <span className="text-xs text-muted-foreground tabular">
             {String(elapsed)} / {String(seconds)} s
           </span>
@@ -236,7 +253,15 @@ function BlockRow({ block, seconds }: { block: ScanBlock; seconds: number }): Re
 
 function LinkOn({ children }: { children: ReactNode }): ReactElement {
   return (
-    <a href={href('wifi')} className="inline-flex items-center gap-0.5 font-medium link underline-offset-4">
+    <a
+      href={href('wifi')}
+      className="inline-flex items-center gap-0.5 font-medium link underline-offset-4"
+      onClick={() => {
+        window.setTimeout(() => {
+          document.getElementById('wifi-radar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 150);
+      }}
+    >
       {children}
       <ChevronRightIcon className="size-4" aria-hidden />
     </a>
@@ -247,7 +272,17 @@ export function RadarScanPanel(): ReactElement {
   const radioPoll = usePoll(loadRadio, 30_000);
   const radio = radioPoll.data;
   const [fast, setFast] = useState(false);
-  const status = usePoll(getScanStatus, fast ? 1000 : 15_000);
+  const pollStatus = useCallback(async (): Promise<ScanStatus> => {
+    try {
+      const next = await getScanStatus();
+      setFast(isScanActive(next));
+      return next;
+    } catch (err) {
+      setFast(true);
+      throw err;
+    }
+  }, []);
+  const status = usePoll(pollStatus, fast ? 1000 : 15_000);
   const reports = usePoll(
     () => (radio === null || radio === undefined ? Promise.resolve(null) : getChipReports(radio.phy)),
     15_000,
@@ -259,24 +294,24 @@ export function RadarScanPanel(): ReactElement {
   const [custom, setCustom] = useState('90');
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [startError, setStartError] = useState<string>();
   const starting = useRef(false);
 
   const s = status.data;
-  const active = s?.state === 'starting' || s?.state === 'running';
-  // poll quickly while a scan runs (or the router can't be reached, which a scan can cause)
-  const wantFast = active || busy || (status.error !== undefined && s !== undefined && s.state !== 'done');
-  if (wantFast !== fast) setFast(wantFast);
+  const active = isScanActive(s);
 
   const seconds = duration === 'custom' ? Math.round(Number(custom)) : Number(duration);
   const chosen = options.filter((o) => picked.has(o.key));
   const plan = scanPlan(chosen.length, seconds);
-  const canStart = radio !== null && radio !== undefined && plan.ok && !active;
+  const radioOff = radio !== null && radio !== undefined && (radio.disabled || !radio.up);
+  const canStart = radio?.radar !== undefined && !radioOff && plan.ok && !active;
 
   const start = async (): Promise<void> => {
-    if (starting.current || radio === null || radio === undefined) return;
+    if (starting.current || radio?.radar === undefined || radioOff) return;
     starting.current = true;
     setBusy(true);
+    setFast(true);
     setStartError(undefined);
     setConfirming(false);
     try {
@@ -288,6 +323,7 @@ export function RadarScanPanel(): ReactElement {
       );
       status.refresh();
     } catch (err) {
+      setFast(isScanActive(s));
       setStartError(errorMessage(err));
     } finally {
       starting.current = false;
@@ -297,6 +333,14 @@ export function RadarScanPanel(): ReactElement {
 
   const unreachable = status.error !== undefined && s !== undefined && s.state !== 'done';
   const blocks = s !== undefined && s.state !== 'none' ? (s.blocks ?? []) : [];
+  const watchdogOrUnknownRestore =
+    !active &&
+    s !== undefined &&
+    s.state !== 'none' &&
+    s.cac_pending !== true &&
+    s.restored === undefined &&
+    s.was_up !== false &&
+    (s.channel_moved === undefined || s.channel_moved === null);
 
   const scanCard = blocks.length > 0 && s !== undefined && (
     <Card className="gap-0 pb-0">
@@ -310,10 +354,29 @@ export function RadarScanPanel(): ReactElement {
             {active
               ? '. The 5 GHz network is off until it ends.'
               : s.channel_moved !== undefined && s.channel_moved !== null
-                ? `. 5 GHz moved from channel ${s.channel_moved.from ?? '?'} to ${s.channel_moved.to} so the band could return after radar.`
-                : s.restored === false
-                  ? '. 5 GHz did not come back — its channel may be off limits for up to about 30 minutes after radar.'
-                  : '.'}
+                ? s.channel_moved.from === s.channel_moved.to &&
+                  s.channel_moved.htmode_from !== undefined &&
+                  s.channel_moved.htmode_from !== null &&
+                  s.channel_moved.htmode_to !== undefined &&
+                  s.channel_moved.htmode_to !== null &&
+                  s.channel_moved.htmode_from !== s.channel_moved.htmode_to
+                  ? `. 5 GHz stayed on channel ${s.channel_moved.to} and narrowed from ${s.channel_moved.htmode_from} to ${s.channel_moved.htmode_to} so the band could return after radar.`
+                  : `. 5 GHz moved from channel ${s.channel_moved.from ?? '?'} to ${s.channel_moved.to}${
+                      s.channel_moved.htmode_to !== undefined &&
+                      s.channel_moved.htmode_to !== null &&
+                      s.channel_moved.htmode_to !== s.channel_moved.htmode_from
+                        ? ` (${s.channel_moved.htmode_to})`
+                        : ''
+                    } so the band could return after radar.`
+                : s.cac_pending === true
+                  ? '. 5 GHz is waiting on a radar check (CAC) before turning back on.'
+                  : s.was_up === false
+                    ? '. 5 GHz was off before the scan started.'
+                    : s.restored === false
+                      ? '. 5 GHz did not come back — its channel may be off limits for up to about 30 minutes after radar.'
+                      : s.restored === undefined
+                        ? '. Check Networks & radios to confirm 5 GHz is back.'
+                        : '.'}
           </>
         }
         {...(active
@@ -322,7 +385,10 @@ export function RadarScanPanel(): ReactElement {
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={stopping}
                   onClick={() => {
+                    if (stopping) return;
+                    setStopping(true);
                     void stopScan()
                       .then(() => {
                         setStartError(undefined);
@@ -330,11 +396,14 @@ export function RadarScanPanel(): ReactElement {
                       })
                       .catch((err: unknown) => {
                         setStartError(errorMessage(err));
+                      })
+                      .finally(() => {
+                        setStopping(false);
                       });
                   }}
                 >
-                  <CircleStopIcon />
-                  Stop and bring 5 GHz back
+                  {stopping ? <LoaderCircleIcon className="motion-safe:animate-spin" /> : <CircleStopIcon />}
+                  {stopping ? 'Stopping…' : 'Stop and bring 5 GHz back'}
                 </Button>
               ),
             }
@@ -350,21 +419,53 @@ export function RadarScanPanel(): ReactElement {
       {!active && s.channel_moved !== undefined && s.channel_moved !== null && (
         <div className="px-5 pt-3">
           <Note tone="warning" icon={<TriangleAlertIcon />} title="5 GHz channel changed">
-            Radar (or a false detect) put the previous channel off limits for about 30 minutes. The radio was moved to channel{' '}
-            {s.channel_moved.to} so 5 GHz came back. You can pick another channel on Networks &amp; radios when the old one is
-            usable again.
+            Radar (or a false detect) put part of the previous channel block off limits for about 30 minutes. The radio is now on
+            channel {s.channel_moved.to}
+            {s.channel_moved.htmode_to !== undefined &&
+            s.channel_moved.htmode_to !== null &&
+            s.channel_moved.htmode_to !== s.channel_moved.htmode_from
+              ? ` (${s.channel_moved.htmode_to})`
+              : ''}{' '}
+            so 5 GHz came back. You can pick another channel on Networks &amp; radios when the old one is usable again.
           </Note>
         </div>
       )}
-      {!active && s.restored === false && (s.channel_moved === undefined || s.channel_moved === null) && (
+      {!active && s.cac_pending === true && (s.channel_moved === undefined || s.channel_moved === null) && (
         <div className="px-5 pt-3">
-          <Note tone="destructive" icon={<TriangleAlertIcon />} title="5 GHz is still down">
-            The scan ended but no access point came back. If radar was heard on its channel, that channel can stay off limits for
-            about 30 minutes (reboots usually do not shorten it). Use 2.4 GHz meanwhile, or set 5 GHz to a non-DFS channel such as
-            36 on Networks &amp; radios.
+          <Note tone="info" icon={<LoaderCircleIcon className="motion-safe:animate-spin" />} title="5 GHz is checking for radar">
+            The scan ended and 5 GHz is running its required radar check (CAC) before coming back on. This usually takes about a
+            minute (longer on weather radar channels).
           </Note>
         </div>
       )}
+      {!active && s.was_up === false && (s.channel_moved === undefined || s.channel_moved === null) && (
+        <div className="px-5 pt-3">
+          <Note tone="info" icon={<WifiOffIcon />} title="5 GHz was already off">
+            5 GHz was down before this scan started, so it stayed down afterwards.
+          </Note>
+        </div>
+      )}
+      {watchdogOrUnknownRestore && (
+        <div className="px-5 pt-3">
+          <Note tone="warning" icon={<TriangleAlertIcon />} title="5 GHz recovery not confirmed">
+            The scan stopped without confirming whether 5 GHz came back (its watchdog may have recovered it). Check{' '}
+            <LinkOn>Networks &amp; radios</LinkOn> to verify 5 GHz is online.
+          </Note>
+        </div>
+      )}
+      {!active &&
+        s.restored === false &&
+        s.cac_pending !== true &&
+        s.was_up !== false &&
+        (s.channel_moved === undefined || s.channel_moved === null) && (
+          <div className="px-5 pt-3">
+            <Note tone="destructive" icon={<TriangleAlertIcon />} title="5 GHz is still down">
+              The scan ended but no access point came back. If radar was heard on its channel, that channel can stay off limits
+              for about 30 minutes (reboots usually do not shorten it). Use 2.4 GHz meanwhile, or set 5 GHz to a non-DFS channel
+              such as 36 on Networks &amp; radios.
+            </Note>
+          </div>
+        )}
       <ul className="mt-4 divide-y border-t">
         {blocks.map((b) => (
           <BlockRow key={`${String(b.freq)}-${String(b.width)}`} block={b} seconds={s.seconds ?? 60} />
@@ -383,6 +484,28 @@ export function RadarScanPanel(): ReactElement {
           <AlertDescription>
             <p>
               Radar channels are on 5 GHz, so the scan needs the 5 GHz radio. <LinkOn>Networks &amp; radios</LinkOn>
+            </p>
+          </AlertDescription>
+        </Alert>
+      )}
+      {radioOff && (
+        <Alert variant="warning">
+          <WifiOffIcon />
+          <AlertTitle>{radio.disabled ? '5 GHz radio is disabled' : '5 GHz radio is down'}</AlertTitle>
+          <AlertDescription>
+            <p>
+              Turn 5 GHz on in <LinkOn>Networks &amp; radios</LinkOn> before running a radar scan.
+            </p>
+          </AlertDescription>
+        </Alert>
+      )}
+      {radio !== null && radio !== undefined && radio.radar === undefined && (
+        <Alert variant="warning">
+          <TriangleAlertIcon />
+          <AlertTitle>Couldn’t read DFS channel status</AlertTitle>
+          <AlertDescription>
+            <p>
+              The router did not return radar channel data for {radio.phy}. This does not mean the country has no DFS channels.
             </p>
           </AlertDescription>
         </Alert>
@@ -530,8 +653,8 @@ export function RadarScanPanel(): ReactElement {
             <p className="text-sm text-muted-foreground">Reading them…</p>
           ) : reports.data === null ? (
             <p className="text-sm text-muted-foreground">
-              This Wi-Fi driver doesn’t keep them (MilkFlint’s own driver does): radar is still detected and logged, without the
-              details.
+              This Wi-Fi driver build doesn’t expose mt76 radar pulse reports: radar is still detected and logged, without the
+              pulse details.
             </p>
           ) : reports.data.length === 0 ? (
             <p className="text-sm text-muted-foreground">None since the driver last started.</p>

@@ -184,7 +184,7 @@ export function TuningPage(): ReactElement {
                 id="tune-hw"
                 label="Hardware flow offloading"
                 {...explain(
-                  'The Ethernet chip forwards established connections itself. Requires Software flow offloading and stays off while Smart Queue is on. Wireless Ethernet Dispatch is not used on this image.',
+                  'Forwards established flows in the Ethernet chip. Requires Software flow offloading and stays off while Smart Queue is on.',
                   ['firewall.@defaults[0].flow_offloading_hw'],
                   { recommended: 'Off (required for Smart Queue)' },
                 )}
@@ -274,7 +274,7 @@ export function TuningPage(): ReactElement {
                   id="tune-cc"
                   label="TCP congestion control"
                   {...explain(
-                    'Controls how router-originated TCP connections (downloads, VPN, proxies like sing-box) ramp speed. Saved and re-applied on every boot.',
+                    'Controls how router-originated TCP connections ramp speed; re-applied on every boot.',
                     ['net.ipv4.tcp_congestion_control'],
                     { recommended: 'cubic (or bbr for high-latency links)' },
                   )}

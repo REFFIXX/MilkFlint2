@@ -127,15 +127,7 @@ export function NotificationsPage(): ReactElement {
       <Card>
         <CardHeading title="ntfy connection" status="Credentials stay on the router and are never returned to the browser." />
         <CardContent className="flex flex-col gap-5 pt-4">
-          <Field
-            id="notifications-enabled"
-            label="Send event notifications"
-            {...explain(
-              'Sends router alerts to your ntfy topic when enabled. When off, no event messages are sent, though Send test still works.',
-              ['milkflint.notifications.enabled'],
-              { recommended: 'Off until Send test succeeds' },
-            )}
-          >
+          <Field id="notifications-enabled" label="Send event notifications" hint="When off, only Send test sends messages.">
             <Switch
               id="notifications-enabled"
               checked={form.enabled}
@@ -144,15 +136,7 @@ export function NotificationsPage(): ReactElement {
               }}
             />
           </Field>
-          <Field
-            id="notifications-server"
-            label="ntfy server URL"
-            {...explain(
-              'Base URL of your ntfy server, without the topic path. Use https://ntfy.sh or your own self-hosted HTTPS server.',
-              ['milkflint.notifications.server'],
-              { recommended: 'https://ntfy.sh or your self-hosted HTTPS URL' },
-            )}
-          >
+          <Field id="notifications-server" label="ntfy server URL" hint="Base URL without the topic path.">
             <Input
               id="notifications-server"
               value={form.server}
@@ -233,11 +217,7 @@ export function NotificationsPage(): ReactElement {
           <Field
             id="notifications-new-device"
             label="A device gets a new DHCP lease"
-            {...explain(
-              'Alerts when a device connects for the first time. Sends its hostname, local IP, and MAC address; routine lease renewals are skipped.',
-              ['milkflint.notifications.new_device'],
-              { recommended: 'On for home security awareness' },
-            )}
+            hint="Sends hostname, local IP, and MAC for first-time leases."
           >
             <Switch
               id="notifications-new-device"
@@ -251,7 +231,7 @@ export function NotificationsPage(): ReactElement {
             id="notifications-interface-down"
             label="A network interface goes down"
             {...explain(
-              'Alerts when a WAN or LAN interface drops. Planned reloads and config applies can also briefly trigger this event.',
+              'Planned reloads and config applies can also briefly trigger this event.',
               ['milkflint.notifications.interface_down'],
               { recommended: 'On if troubleshooting line drops' },
             )}

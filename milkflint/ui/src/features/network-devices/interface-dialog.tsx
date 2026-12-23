@@ -104,11 +104,7 @@ function InterfaceDialogBody({
             />
           </Field>
         )}
-        <Field
-          id="iface-proto"
-          label="Protocol"
-          {...explain('Address assignment method for this interface.', [`network.${d.name !== '' ? d.name : 'iface'}.proto`])}
-        >
+        <Field id="iface-proto" label="Protocol">
           <Select
             value={PROTOS.some((p) => p.value === d.proto) ? d.proto : 'custom'}
             onValueChange={(v) => {
@@ -151,14 +147,7 @@ function InterfaceDialogBody({
         )}
         {isGreProto(d.proto) && (
           <>
-            <Field
-              id="iface-peer"
-              label="Remote endpoint"
-              {...explain('Public or reachable IP address of the remote GRE tunnel peer.', [
-                `network.${d.name !== '' ? d.name : 'gre0'}.peeraddr`,
-              ])}
-              error={errors.peeraddr}
-            >
+            <Field id="iface-peer" label="Remote endpoint" error={errors.peeraddr}>
               <Input
                 id="iface-peer"
                 className="font-mono"
@@ -208,14 +197,7 @@ function InterfaceDialogBody({
                 }}
               />
             </Field>
-            <Field
-              id="iface-ikey"
-              label="Input key"
-              {...explain('Optional 32-bit GRE key required on incoming packets.', [
-                `network.${d.name !== '' ? d.name : 'gre0'}.ikey`,
-              ])}
-              error={errors.ikey}
-            >
+            <Field id="iface-ikey" label="Input key" hint="Optional 32-bit GRE key." error={errors.ikey}>
               <Input
                 id="iface-ikey"
                 className="font-mono"
@@ -227,14 +209,7 @@ function InterfaceDialogBody({
                 }}
               />
             </Field>
-            <Field
-              id="iface-okey"
-              label="Output key"
-              {...explain('Optional 32-bit GRE key stamped on outgoing packets.', [
-                `network.${d.name !== '' ? d.name : 'gre0'}.okey`,
-              ])}
-              error={errors.okey}
-            >
+            <Field id="iface-okey" label="Output key" hint="Optional 32-bit GRE key." error={errors.okey}>
               <Input
                 id="iface-okey"
                 className="font-mono"
@@ -246,14 +221,7 @@ function InterfaceDialogBody({
                 }}
               />
             </Field>
-            <Field
-              id="iface-ttl"
-              label="TTL"
-              {...explain('Outer packet Time-To-Live (1–255). Leave blank for kernel default.', [
-                `network.${d.name !== '' ? d.name : 'gre0'}.ttl`,
-              ])}
-              error={errors.ttl}
-            >
+            <Field id="iface-ttl" label="TTL" hint="1–255. Blank uses kernel default." error={errors.ttl}>
               <Input
                 id="iface-ttl"
                 className="max-w-32 tabular"
@@ -393,7 +361,7 @@ function InterfaceDialogBody({
           <Field
             id="iface-mac"
             label="Legacy MAC override"
-            {...explain('Prefer setting MAC overrides on Devices rather than on the logical interface.', [])}
+            status="Deprecated — prefer setting MAC overrides on Devices."
             error={errors.macaddr}
           >
             <div className="flex flex-wrap gap-2">

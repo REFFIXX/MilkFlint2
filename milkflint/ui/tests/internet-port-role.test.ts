@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type PortRoleResult, portRoleChanges, sqmFollowPort } from '../src/features/internet/model.ts';
+import {
+  type InternetForm,
+  type PortRoleResult,
+  portRoleChanges,
+  sqmFollowPort,
+  sqmQueueTo,
+  toChanges,
+} from '../src/features/internet/model.ts';
 import type { Change, Section } from '../src/lib/api/uci.ts';
 import { section } from './uci-fixture.ts';
 
@@ -74,35 +81,46 @@ test('a custom MAC and MTU follow the internet port', () => {
   assert.deepEqual(prev?.op === 'unset' ? prev.options : undefined, ['macaddr', 'mtu']);
 });
 
-test('the provider keeps seeing the same MAC when the internet port moves', () => {
-  const changes = changesOf(portRoleChanges(network(), 'lan3', '94:83:C4:00:11:22'));
-  const next = changes.find((change) => change.op === 'add' && change.name === 'lan3_dev');
-  const wan = changes.find((change) => change.op === 'set' && change.section === 'wan');
-  assert.deepEqual(next?.op === 'add' ? next.values : undefined, { name: 'lan3', macaddr: '94:83:c4:00:11:22' });
-  assert.equal(wan?.op === 'set' ? wan.values['macaddr'] : undefined, undefined);
+test('moving WAN without a configured macaddr override does not clone factory MACs', () => {
+  const changes = changesOf(portRoleChanges(network(), 'lan3'));
+  assert.equal(
+    changes.some((change) => (change.op === 'add' || change.op === 'set') && change.values['macaddr'] !== undefined),
+    false,
+  );
 });
 
-test('a provider VLAN keeps the old port MAC on the VLAN device', () => {
+test('a provider VLAN keeps its own configured MAC when moved onto the new port', () => {
   const sections = [
     section('device', 'br_lan', { name: 'br-lan', type: 'bridge', ports: ['lan2', 'lan3'] }),
-    section('device', 'wan_vlan', { type: '8021q', ifname: 'eth1', vid: '100', name: 'eth1.100' }),
+    section('device', 'wan_vlan', {
+      type: '8021q',
+      ifname: 'eth1',
+      vid: '100',
+      name: 'eth1.100',
+      macaddr: '02:11:22:33:44:55',
+    }),
     section('interface', 'wan', { device: 'eth1.100', proto: 'dhcp' }),
   ];
-  const changes = changesOf(portRoleChanges(sections, 'lan3', '94:83:C4:00:11:22'));
+  const changes = changesOf(portRoleChanges(sections, 'lan3'));
   const vlan = changes.find((change) => change.op === 'set' && change.section === 'wan_vlan');
-  assert.equal(vlan?.op === 'set' ? vlan.values['macaddr'] : undefined, '94:83:c4:00:11:22');
   assert.equal(vlan?.op === 'set' ? vlan.values['name'] : undefined, 'lan3.100');
+  assert.equal(vlan?.op === 'set' ? vlan.values['ifname'] : undefined, 'lan3');
+  assert.equal(
+    changes.some((change) => change.op === 'add' && change.type === 'device'),
+    false,
+  );
 });
 
-test('a stored custom MAC is not replaced by the live port MAC', () => {
+test('explicit legacy wan.macaddr moves to the new device and unsets legacy option', () => {
   const sections = [
     section('device', 'br_lan', { name: 'br-lan', type: 'bridge', ports: ['lan1', 'lan2', 'lan3'] }),
-    section('device', 'wan_dev', { name: 'eth1', macaddr: '02:11:22:33:44:55' }),
-    section('interface', 'wan', { device: 'eth1', proto: 'dhcp' }),
+    section('interface', 'wan', { device: 'eth1', proto: 'dhcp', macaddr: '02:11:22:33:44:55' }),
   ];
-  const changes = changesOf(portRoleChanges(sections, 'lan3', '94:83:C4:00:11:22'));
+  const changes = changesOf(portRoleChanges(sections, 'lan3'));
   const next = changes.find((change) => change.op === 'add' && change.name === 'lan3_dev');
-  assert.equal(next?.op === 'add' ? next.values['macaddr'] : undefined, '02:11:22:33:44:55');
+  const unsetWan = changes.find((change) => change.op === 'unset' && change.section === 'wan');
+  assert.deepEqual(next?.op === 'add' ? next.values : undefined, { name: 'lan3', macaddr: '02:11:22:33:44:55' });
+  assert.deepEqual(unsetWan?.op === 'unset' ? unsetWan.options : undefined, ['macaddr']);
 });
 
 test('port 01 (eth1) can take the internet role back', () => {
@@ -144,12 +162,77 @@ test('base-port MTU moves even when a provider VLAN is active', () => {
   assert.deepEqual(prev?.op === 'unset' ? prev.options : undefined, ['mtu']);
 });
 
-test('implicit VLAN creates a device override instead of writing legacy wan.macaddr', () => {
+test('AP mode refuses moving the internet port', () => {
+  const apSections = [
+    section('device', 'br_lan', { name: 'br-lan', type: 'bridge', ports: ['lan1', 'lan2', 'eth1'] }),
+    section('interface', 'wan', { device: 'eth1', proto: 'none' }),
+  ];
+  const res = portRoleChanges(apSections, 'lan1');
+  assert.equal(res.ok, false);
+  const noDev = [
+    section('device', 'br_lan', { name: 'br-lan', type: 'bridge', ports: ['lan1', 'lan2'] }),
+    section('interface', 'wan', { proto: 'dhcp' }),
+  ];
+  assert.equal(portRoleChanges(noDev, 'lan1').ok, false);
+});
+
+test('toChanges unsets stale base-port macaddr when enabling a VLAN and clearing custom MAC', () => {
+  const before: InternetForm = {
+    proto: 'dhcp',
+    username: '',
+    password: '',
+    ipaddr: '',
+    netmask: '255.255.255.0',
+    gateway: '',
+    staticDns: '',
+    ipv6: true,
+    wan6Exists: true,
+    wan6Device: 'eth1',
+    port: 'eth1',
+    vlan: '',
+    vlanSection: undefined,
+    clientIdMode: 'text',
+    clientId: '',
+    macaddr: '02:11:22:33:44:55',
+    devSection: 'wan_dev',
+    sqmQueue: undefined,
+  };
+  const next: InternetForm = { ...before, vlan: '911', macaddr: '' };
+  const changes = toChanges(next, before);
+  assert.ok(
+    changes.some((c) => c.op === 'unset' && c.config === 'network' && c.section === 'wan_dev' && c.options.includes('macaddr')),
+  );
+});
+
+test('sqmQueueTo returns port.vlan when switching pppoe to dhcp/static with a VLAN ID set', () => {
+  const before: InternetForm = {
+    proto: 'pppoe',
+    username: 'u',
+    password: 'p',
+    ipaddr: '',
+    netmask: '255.255.255.0',
+    gateway: '',
+    staticDns: '',
+    ipv6: true,
+    wan6Exists: true,
+    wan6Device: '@wan',
+    port: 'eth1',
+    vlan: '911',
+    vlanSection: 'wan_vlan',
+    clientIdMode: 'text',
+    clientId: '',
+    sqmQueue: section('queue', 'wan', { interface: 'pppoe-wan', enabled: '1' }),
+  };
+  const next: InternetForm = { ...before, proto: 'dhcp' };
+  assert.equal(sqmQueueTo(next, before), 'eth1.911');
+});
+
+test('implicit VLAN transfers explicit legacy wan.macaddr onto the VLAN device instead of leaving it on wan', () => {
   const sections = [
     section('device', 'br_lan', { name: 'br-lan', type: 'bridge', ports: ['lan2', 'lan3'] }),
-    section('interface', 'wan', { device: 'eth1.100', proto: 'dhcp' }),
+    section('interface', 'wan', { device: 'eth1.100', proto: 'dhcp', macaddr: '02:11:22:33:44:55' }),
   ];
-  const changes = changesOf(portRoleChanges(sections, 'lan3', '94:83:C4:00:11:22'));
+  const changes = changesOf(portRoleChanges(sections, 'lan3'));
   const wan = changes.find((change) => change.op === 'set' && change.section === 'wan');
   const vlan = changes.find((change) => change.op === 'add' && change.name === 'wan_vlan');
   assert.equal(wan?.op === 'set' ? wan.values['macaddr'] : undefined, undefined);
@@ -158,6 +241,6 @@ test('implicit VLAN creates a device override instead of writing legacy wan.maca
     ifname: 'lan3',
     vid: '100',
     name: 'lan3.100',
-    macaddr: '94:83:c4:00:11:22',
+    macaddr: '02:11:22:33:44:55',
   });
 });

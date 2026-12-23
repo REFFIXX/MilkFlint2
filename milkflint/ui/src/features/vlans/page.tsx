@@ -34,7 +34,9 @@ import { loadVlans } from './api';
 import {
   deleteVlanChanges,
   draftFromVlan,
+  isGuestSsid,
   newVlanDraft,
+  nextWifiNetwork,
   saveVlanChanges,
   type VlanDraft,
   type VlanNetwork,
@@ -110,13 +112,22 @@ function buildPendingChanges(state: VlanState, pending: PendingMap): Change[] {
   }
 
   // Recompute wifi-iface network bindings for moved SSID groups.
+  const managedIds = new Set(state.networks.map((n) => n.id));
+  const mainId = state.networks.find((n) => n.kind === 'main')?.id ?? 'lan';
   for (const [groupKey, nextId] of Object.entries(pending.ssids)) {
     const group = state.ssids.find((g) => g.key === groupKey);
-    if (group === undefined) continue;
+    if (group === undefined || isGuestSsid(group)) continue;
     const prevId = state.networks.find((n) => group.networks.includes(n.id))?.id;
     if (prevId === nextId) continue;
     for (const secName of group.sections) {
-      changes.push({ op: 'set', config: 'wireless', section: secName, values: { network: nextId } });
+      const sec = state.wirelessSections.find((s) => s['.name'] === secName);
+      if (sec === undefined) continue;
+      const currentNets = list(sec, 'network');
+      const network =
+        nextId === mainId && prevId !== undefined
+          ? nextWifiNetwork(currentNets, { remove: prevId, fallback: mainId })
+          : nextWifiNetwork(currentNets, { add: nextId, managedIds });
+      changes.push({ op: 'set', config: 'wireless', section: secName, values: { network } });
     }
   }
 
@@ -145,12 +156,14 @@ export function VlansPage(): ReactElement {
   }, [reload]);
 
   const onDialogApplied = useCallback(() => {
+    setPending(EMPTY_PENDING);
     reload();
   }, [reload]);
 
   const { state: applyState, apply } = useApply(onApplied);
   const { state: dialogApplyState, apply: applyDialog, reset: resetDialogApply } = useApply(onDialogApplied);
   const busy = applyState.phase === 'applying' || dialogApplyState.phase === 'applying';
+  const mainId = data?.networks.find((n) => n.kind === 'main')?.id ?? 'lan';
 
   const pendingChanges = useMemo(() => (data === undefined ? [] : buildPendingChanges(data, pending)), [data, pending]);
   const dirty = pendingChanges.length > 0;
@@ -167,9 +180,10 @@ export function VlansPage(): ReactElement {
 
   const togglePort = (portDevice: string, targetNet: VlanNetwork): void => {
     if (data === undefined || portDevice === data.wanPort) return;
+    if (data.networks.some((n) => n.id !== targetNet.id && n.taggedPorts.includes(portDevice))) return;
     setPending((prev) => {
       const currentOwner = effectiveUntaggedOwner(portDevice, data, prev);
-      const nextOwner = currentOwner === targetNet.id && targetNet.kind !== 'main' ? 'lan' : targetNet.id;
+      const nextOwner = currentOwner === targetNet.id && targetNet.kind !== 'main' ? mainId : targetNet.id;
       const savedOwner = data.networks.find((n) => n.untaggedPorts.includes(portDevice))?.id;
       const nextPorts = { ...prev.ports };
       if (nextOwner === savedOwner) {
@@ -184,11 +198,12 @@ export function VlansPage(): ReactElement {
 
   const toggleSsid = (groupKey: string, targetNet: VlanNetwork): void => {
     if (data === undefined) return;
+    const group = data.ssids.find((g) => g.key === groupKey);
+    if (group === undefined || isGuestSsid(group)) return;
     setPending((prev) => {
       const currentOwner = effectiveSsidOwner(groupKey, data, prev);
-      const nextOwner = currentOwner === targetNet.id && targetNet.kind !== 'main' ? 'lan' : targetNet.id;
-      const group = data.ssids.find((g) => g.key === groupKey);
-      const savedOwner = group === undefined ? undefined : data.networks.find((n) => group.networks.includes(n.id))?.id;
+      const nextOwner = currentOwner === targetNet.id && targetNet.kind !== 'main' ? mainId : targetNet.id;
+      const savedOwner = data.networks.find((n) => group.networks.includes(n.id))?.id;
       const nextSsids = { ...prev.ssids };
       if (nextOwner === savedOwner) {
         const rest: Record<string, string> = {};
@@ -218,7 +233,10 @@ export function VlansPage(): ReactElement {
           <Button
             disabled={data === undefined || busy}
             onClick={() => {
-              if (data !== undefined) setDialogDraft(newVlanDraft(data));
+              if (data !== undefined) {
+                setPending(EMPTY_PENDING);
+                setDialogDraft(newVlanDraft(data));
+              }
             }}
           >
             <PlusIcon /> Add VLAN
@@ -276,7 +294,9 @@ export function VlansPage(): ReactElement {
                             title={p.carrier ? 'Link up' : 'No cable'}
                           />
                         </div>
-                        <span className="truncate text-xs font-semibold">{p.label}</span>
+                        <span className="truncate text-xs font-semibold">
+                          {data.wanPort !== 'eth1' ? `${p.label} (${p.device})` : p.label}
+                        </span>
                         <span className="truncate text-xs text-muted-foreground">
                           {p.isWan
                             ? 'Internet'
@@ -353,6 +373,7 @@ export function VlansPage(): ReactElement {
                             aria-label={`Edit ${net.label}`}
                             disabled={busy}
                             onClick={() => {
+                              setPending(EMPTY_PENDING);
                               setDialogDraft(draftFromVlan(net, data));
                             }}
                           >
@@ -402,6 +423,7 @@ export function VlansPage(): ReactElement {
                           {data.ports.map((p) => {
                             const isUntaggedHere = !p.isWan && effectiveUntaggedOwner(p.device, data, pending) === net.id;
                             const isTaggedHere = !p.isWan && taggedSet.has(p.device);
+                            const taggedOther = data.networks.find((n) => n.id !== net.id && n.taggedPorts.includes(p.device));
                             if (!isUntaggedHere && !isTaggedHere && p.isWan) {
                               return (
                                 <span
@@ -410,7 +432,7 @@ export function VlansPage(): ReactElement {
                                   className="inline-flex items-center gap-1 rounded-md border border-dashed bg-muted/30 px-2 py-1 text-xs text-muted-foreground"
                                 >
                                   <LockIcon className="size-3" />
-                                  {p.label}
+                                  {data.wanPort !== 'eth1' ? `${p.label} (${p.device})` : p.label}
                                 </span>
                               );
                             }
@@ -418,22 +440,25 @@ export function VlansPage(): ReactElement {
                               <button
                                 key={p.device}
                                 type="button"
-                                disabled={busy || p.isWan || isTaggedHere}
+                                disabled={busy || p.isWan || isTaggedHere || taggedOther !== undefined}
                                 aria-pressed={isUntaggedHere || isTaggedHere}
                                 title={
                                   isTaggedHere
                                     ? `Tagged 802.1Q trunk (${p.device}.${String(net.vid ?? '')}) — edit VLAN to change`
-                                    : isUntaggedHere
-                                      ? isMain
-                                        ? `${p.label} is on Main Network`
-                                        : `Click to move ${p.label} back to Main Network`
-                                      : `Click to bind ${p.label} to ${net.label}`
+                                    : taggedOther !== undefined
+                                      ? `${p.label} is tagged in ${taggedOther.label}. On MT7531 DSA without vlan_filtering=1, remove that tagged trunk before binding ${p.label} untagged here.`
+                                      : isUntaggedHere
+                                        ? isMain
+                                          ? `${p.label} is on Main Network`
+                                          : `Click to move ${p.label} back to Main Network`
+                                        : `Click to bind ${p.label} to ${net.label}`
                                 }
                                 onClick={() => {
                                   togglePort(p.device, net);
                                 }}
                                 className={cn(
                                   'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors',
+                                  taggedOther !== undefined && 'cursor-not-allowed opacity-60',
                                   isUntaggedHere
                                     ? 'border-primary bg-primary/15 text-foreground'
                                     : isTaggedHere
@@ -444,7 +469,7 @@ export function VlansPage(): ReactElement {
                                 <span
                                   className={cn('size-1.5 rounded-full', p.carrier ? 'bg-success' : 'bg-muted-foreground/40')}
                                 />
-                                <span>{p.label}</span>
+                                <span>{data.wanPort !== 'eth1' ? `${p.label} (${p.device})` : p.label}</span>
                                 {isTaggedHere && <span className="font-mono text-info">T</span>}
                               </button>
                             );
@@ -455,32 +480,37 @@ export function VlansPage(): ReactElement {
                           <div className="flex flex-wrap gap-1.5 pt-1">
                             {data.ssids.map((g) => {
                               const here = effectiveSsidOwner(g.key, data, pending) === net.id;
+                              const guestLocked = isGuestSsid(g);
                               const dupName = data.ssids.filter((other) => other.ssid === g.ssid).length > 1;
                               return (
                                 <button
                                   key={g.key}
                                   type="button"
-                                  disabled={busy}
+                                  disabled={busy || guestLocked}
                                   aria-pressed={here}
                                   title={
-                                    here
-                                      ? isMain
-                                        ? `${g.ssid} is on Main Network`
-                                        : `Click to move ${g.ssid} back to Main Network`
-                                      : `Click to bind Wi-Fi "${g.ssid}" to ${net.label}`
+                                    guestLocked
+                                      ? 'Guest Wi-Fi SSIDs are managed on the Guest Wi-Fi page.'
+                                      : here
+                                        ? isMain
+                                          ? `${g.ssid} is on Main Network`
+                                          : `Click to move ${g.ssid} back to Main Network`
+                                        : `Click to bind Wi-Fi "${g.ssid}" to ${net.label}`
                                   }
                                   onClick={() => {
                                     toggleSsid(g.key, net);
                                   }}
                                   className={cn(
                                     'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors',
+                                    guestLocked && 'cursor-not-allowed opacity-75',
                                     here
                                       ? 'border-primary bg-primary/15 text-foreground'
                                       : 'border-border bg-card text-muted-foreground hover:bg-accent/50 hover:text-foreground',
                                   )}
                                 >
-                                  <WifiIcon className="size-3" />
+                                  {guestLocked ? <LockIcon className="size-3" /> : <WifiIcon className="size-3" />}
                                   <span className="max-w-32 truncate">{g.ssid}</span>
+                                  {guestLocked && <span className="text-muted-foreground">Guest</span>}
                                   {dupName && g.bands.length > 0 && (
                                     <span className="font-mono text-muted-foreground">({g.bands.join('/')})</span>
                                   )}
@@ -583,7 +613,7 @@ export function VlansPage(): ReactElement {
                       Any untagged ports ({deleteTarget?.untaggedPorts.length ?? 0}), tagged trunk ports (
                       {deleteTarget?.taggedPorts.length ?? 0}), and Wi-Fi networks ({deleteTarget?.ssids.length ?? 0}) bound to{' '}
                       {deleteTarget?.label} will be updated so you don’t lose connectivity — untagged ports and Wi-Fi return to
-                      Main Network (<code>lan</code>). Its DHCP pool, bridge, and firewall zone will be removed.
+                      Main Network (<code>{mainId}</code>). Its DHCP pool, bridge, and firewall zone will be removed.
                       {deleteVpnRule && (
                         <>
                           {' '}

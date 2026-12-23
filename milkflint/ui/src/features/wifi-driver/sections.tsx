@@ -268,11 +268,7 @@ export function TwtSection({ forms, options, set }: SectionProps): ReactElement 
                         }}
                       />
                     </Field>
-                    <Field
-                      id={id(f, 'twtFlows')}
-                      label="Schedules on this band"
-                      {...explain('More than this are turned down.', [driver('flows')])}
-                    >
+                    <Field id={id(f, 'twtFlows')} label="Schedules on this band">
                       <Choice
                         id={id(f, 'twtFlows')}
                         value={f.twt.flows}
@@ -283,11 +279,7 @@ export function TwtSection({ forms, options, set }: SectionProps): ReactElement 
                         }}
                       />
                     </Field>
-                    <Field
-                      id={id(f, 'twtStaFlows')}
-                      label="Schedules per device"
-                      {...explain('More than this are turned down.', [driver('sta_flows')])}
-                    >
+                    <Field id={id(f, 'twtStaFlows')} label="Schedules per device">
                       <Choice
                         id={id(f, 'twtStaFlows')}
                         value={f.twt.staFlows}
@@ -472,7 +464,7 @@ export function MuruSection({ forms, options, set }: SectionProps): ReactElement
                   label="Downlink MU-MIMO"
                   status={mimoDlStatus}
                   {...explain(
-                    'Sends to several devices at once on separate spatial streams (Wi-Fi 5 has no OFDMA or uplink multi-user). On by default; applies at once without restarting Wi-Fi.',
+                    'Sends to several devices at once on separate spatial streams (Wi-Fi 5 only). On by default; applies at once without restarting Wi-Fi.',
                     [opt('mimo_dl')],
                   )}
                 >

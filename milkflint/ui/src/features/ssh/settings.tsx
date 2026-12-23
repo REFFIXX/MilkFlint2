@@ -104,14 +104,7 @@ export function SshSettingsPanel(): ReactElement {
             }
           />
           <CardContent className="divide-y border-t">
-            <Field
-              id="ssh-port"
-              label="Port"
-              error={errors.port}
-              {...explain('TCP port Dropbear listens on. Change it only if you know why; keep 22 for the usual tools.', [
-                'dropbear.@dropbear[0].Port',
-              ])}
-            >
+            <Field id="ssh-port" label="Port" error={errors.port} hint="Default is 22.">
               <Input
                 id="ssh-port"
                 inputMode="numeric"
@@ -172,13 +165,7 @@ export function SshSettingsPanel(): ReactElement {
                 }}
               />
             </Field>
-            <Field
-              id="ssh-root-password"
-              label="Root password login"
-              {...explain('Allow the root account to authenticate with a password when password authentication is on.', [
-                'dropbear.@dropbear[0].RootPasswordAuth',
-              ])}
-            >
+            <Field id="ssh-root-password" label="Root password login">
               <Switch
                 id="ssh-root-password"
                 checked={form.rootPasswordAuth}

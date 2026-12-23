@@ -158,8 +158,9 @@ export function WifiRoamingPage(): ReactElement {
               id={`${id}-r`}
               label="Fast Transition (802.11r)"
               {...explain(
-                'Lets phones and laptops re-authenticate in a flash when they move between APs, instead of a full login each time. Recommended: turn this On for every AP that shares this SSID, and use the same mobility domain everywhere.',
+                'Lets devices re-authenticate quickly when moving between APs sharing an SSID.',
                 ['wireless.@wifi-iface.ieee80211r', 'wireless.@wifi-iface.mobility_domain'],
+                { recommended: 'On across APs with the same mobility domain' },
               )}
               status={current.ieee80211r ? <Badge variant="success">On</Badge> : <Badge variant="secondary">Off</Badge>}
             >
@@ -176,8 +177,9 @@ export function WifiRoamingPage(): ReactElement {
               id={`${id}-md`}
               label="Mobility domain"
               {...explain(
-                'A four-hex-digit club ID that ties your APs into one roaming set. Recommended: pick one value (for example a1b2), save it here, then copy the same four digits onto every other AP. Mismatched domains break Fast Transition.',
+                'Four-hex-digit ID tying APs into one roaming group; mismatched IDs break Fast Transition.',
                 ['wireless.@wifi-iface.mobility_domain'],
+                { recommended: 'Same 4 hex digits (e.g. a1b2) on every AP' },
               )}
               error={domainError}
             >
@@ -198,8 +200,9 @@ export function WifiRoamingPage(): ReactElement {
               id={`${id}-ft`}
               label="FT over distribution system"
               {...explain(
-                'Sends the Fast Transition handshake over your wired LAN between APs when that path is available. Recommended: On. Turn Off only if a particular AP fails to finish FT and devices stick to the old AP.',
+                'Routes the FT handshake over your wired LAN between APs when available.',
                 ['wireless.@wifi-iface.ft_over_ds'],
+                { recommended: 'On; turn Off if clients stick to the old AP' },
               )}
             >
               <Switch
@@ -216,8 +219,9 @@ export function WifiRoamingPage(): ReactElement {
               id={`${id}-k`}
               label="Neighbor reports (802.11k)"
               {...explain(
-                'Lets each AP tell clients about nearby APs so they scan less and switch sooner. Recommended: On. Needs full wpad and works best with usteer steering below.',
+                'Shares nearby AP details so clients scan less and roam sooner. Requires full wpad.',
                 ['wireless.@wifi-iface.ieee80211k'],
+                { recommended: 'On, paired with usteer' },
               )}
               status={current.ieee80211k ? <Badge variant="success">On</Badge> : <Badge variant="secondary">Off</Badge>}
             >
@@ -234,8 +238,9 @@ export function WifiRoamingPage(): ReactElement {
               id={`${id}-v`}
               label="BSS transition (802.11v)"
               {...explain(
-                'Lets the network suggest a better AP when signal or load is poor. Recommended: On when you also run usteer. Harmless if a phone ignores the hint.',
+                'Lets APs suggest a better neighbor when signal or load degrades.',
                 ['wireless.@wifi-iface.bss_transition'],
+                { recommended: 'On with usteer' },
               )}
               status={current.bssTransition ? <Badge variant="success">On</Badge> : <Badge variant="secondary">Off</Badge>}
             >
@@ -258,8 +263,9 @@ export function WifiRoamingPage(): ReactElement {
               label="All AP networks"
               error={selectionError}
               {...explain(
-                'Writes the same roaming settings to every AP interface on this router except the guest networks. Recommended: On for a single household SSID. Turn Off only when you want roaming on some SSIDs and not others.',
+                'Applies these roaming settings to every non-guest AP interface on this router.',
                 ['wireless.@wifi-iface'],
+                { recommended: 'On for a single household SSID' },
               )}
             >
               <Switch
@@ -313,8 +319,9 @@ export function WifiRoamingPage(): ReactElement {
               id={`${id}-usteer`}
               label="Enable usteer"
               {...explain(
-                'Runs OpenWrt’s usteer daemon so this router can steer clients using 802.11k/v neighbor data. Recommended: On for multi-AP homes. Do not also run dawn. Other APs should share the SSID and FT settings, and ideally run usteer too.',
+                'Steers clients using 802.11k/v neighbor data. Do not run alongside dawn.',
                 ['usteer.@usteer[-1].enabled'],
+                { recommended: 'On for multi-AP setups' },
               )}
               status={
                 status?.usteerRunning === true ? (

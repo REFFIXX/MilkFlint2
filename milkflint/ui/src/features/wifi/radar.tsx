@@ -143,6 +143,16 @@ function rowsOf(events: readonly RadarEvent[], dfs: ReadonlySet<number>): Row[] 
           rows.push({ ms: ev.ms, kind: 'stopped', text: 'The radar scan stopped unexpectedly; its watchdog brought 5 GHz back' });
         else if (f.result === 'clear')
           rows.push({ ms: ev.ms, kind: 'ok', text: `Radar scan of ${where(ev)}: no radar heard in ${f.listened ?? '?'} s` });
+        else if (f.result === 'radar')
+          rows.push({ ms: ev.ms, kind: 'radar', text: `Radar scan of ${where(ev)}: radar heard after ${f.listened ?? '?'} s` });
+        else if (f.result === 'lost')
+          rows.push({
+            ms: ev.ms,
+            kind: 'stopped',
+            text: `Radar scan of ${where(ev)} was interrupted after ${f.listened ?? '?'} s`,
+          });
+        else if (f.result === 'failed')
+          rows.push({ ms: ev.ms, kind: 'stopped', text: `Radar scan of ${where(ev)} failed to tune` });
         else if (f.result === 'stopped')
           rows.push({ ms: ev.ms, kind: 'stopped', text: `Radar scan of ${where(ev)} stopped after ${f.listened ?? '?'} s` });
         break;

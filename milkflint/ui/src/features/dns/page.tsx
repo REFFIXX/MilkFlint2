@@ -319,7 +319,7 @@ function ServerSlot({
         {custom
           ? mode === 'static'
             ? 'IPv4 or IPv6 addresses, separated by commas.'
-            : 'DoH (https://), DoT (tls://), DoQ (quic://), or a DNS stamp (sdns://) for DNSCrypt.'
+            : 'DoH (https://), DoT (tls://), DoQ (quic://), or DNS stamp (sdns://).'
           : server === undefined
             ? ''
             : serverHint(server)}
@@ -601,9 +601,7 @@ export function DnsPage(): ReactElement {
                               id="dns-proto"
                               label="Encryption"
                               {...explain(
-                                backup === undefined
-                                  ? 'All three keep lookups private; DNS over HTTPS is the hardest for a network to block.'
-                                  : 'Used for both servers. All three keep lookups private; DNS over HTTPS is the hardest for a network to block.',
+                                `${backup === undefined ? '' : 'Used for both servers. '}All three encrypt lookups: DoH blends with HTTPS traffic (hardest to block), DoT uses port 853, and DoQ uses UDP/QUIC for lower handshake latency.`,
                                 ['milkflint.dns.proto'],
                               )}
                             >
@@ -690,10 +688,7 @@ export function DnsPage(): ReactElement {
                           <Field
                             id="dns-own-ipv4"
                             label="IPv4 address"
-                            {...explain(
-                              'Give the server an address that doesn’t change (a reservation). Two addresses for two servers.',
-                              [`dhcp.${lan}.dhcp_option (6,…)`],
-                            )}
+                            hint="Use a reserved address. Comma-separate two for redundancy."
                             error={errors.form.ownIpv4}
                           >
                             <Input
@@ -802,7 +797,7 @@ export function DnsPage(): ReactElement {
                       <Field
                         id="dns-domain"
                         label="Local domain"
-                        {...explain(`Devices are reachable as name.${form.domain}.`, [`${DNSMASQ}.domain`, `${DNSMASQ}.local`])}
+                        hint={`Devices resolve as name.${form.domain}.`}
                         error={errors.form.domain}
                       >
                         <Input

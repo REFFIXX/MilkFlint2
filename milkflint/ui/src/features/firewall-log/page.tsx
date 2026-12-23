@@ -336,7 +336,7 @@ export function FirewallLogPage(): ReactElement {
                     id="fwlog-enabled"
                     label="Log dropped connections"
                     {...explain(
-                      'Leave this off until you want to see what the firewall drops from the internet. Turning it on adds log rules and starts a small collector. Turning it off removes those rules.',
+                      'Adds log rules and starts a small collector only while you need to inspect blocked WAN traffic.',
                       ['infra-port-watch.main.enabled'],
                     )}
                   >
@@ -378,11 +378,7 @@ export function FirewallLogPage(): ReactElement {
                     </Note>
                   )}
                   <MoreSettings summary={unusual}>
-                    <Field
-                      id="fwlog-ipv6"
-                      label="Include IPv6"
-                      {...explain('Leave this on. IPv6 is logged as well as IPv4.', ['infra-port-watch.main.ipv6'])}
-                    >
+                    <Field id="fwlog-ipv6" label="Include IPv6">
                       <Switch
                         id="fwlog-ipv6"
                         checked={form.ipv6}

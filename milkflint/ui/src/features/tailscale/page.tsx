@@ -84,7 +84,7 @@ export function TailscalePage(): ReactElement {
                   id="tailscale-on"
                   label="Tailscale"
                   {...explain(
-                    'Off on a new router, so Tailscale does not run or open a port until you turn it on. Turning it on starts the daemon and starts it again after a reboot. Turning it off stops it and leaves the login saved, so the next time it starts it reconnects. Log in joins your tailnet. This page tells Tailscale not to replace the router’s DNS and not to accept other nodes’ routes. Exit node and subnet routing stay on the command line, because each one changes who can see this network.',
+                    'Off on a new router; disabling stops the daemon while keeping your login saved. Leaves the router’s DNS unchanged and ignores other nodes’ routes; exit node and subnet routing stay CLI-only.',
                     [],
                   )}
                 >
