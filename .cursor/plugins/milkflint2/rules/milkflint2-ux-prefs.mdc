@@ -1,0 +1,12 @@
+---
+description: Durable MilkFlint2 UI/firmware UX preferences (Monokai, tips, config-safe upgrades)
+alwaysApply: true
+---
+
+# MilkFlint2 UX preferences
+
+- **Theme:** Always **Monokai milk** everywhere (React shell and LuCI Footstrap). Default stays `monokai-milk` / `DEFAULT_THEME_ID`; do not change the shipped default look.
+- **Polish:** Motion and interaction quality matter — keep UI smooth and delightful (“AMAZING”), not merely functional.
+- **Help tips:** Hardware UX pages must ship field/page help tips (`explain` with optional `recommended` cues / hints) so controls are self-explanatory.
+- **Config-safe upgrades:** Keep future MilkFlint2 sysupgrades config-safe with careful UCI/config migration; default **Keep settings** OFF when coming from GL.iNet stock, official OpenWrt, or older MilkFlint builds.
+- **This board:** Plan features for GL-MT6000 only (`mt7915e`, 2.4/5 GHz Wi-Fi 6, `eth1` + `lan1`–`lan5`). Do not import another board's packet steering, WED, CAKE, GRO, or IRQ maps, and never claim hardware validation without real GL-MT6000 testing.

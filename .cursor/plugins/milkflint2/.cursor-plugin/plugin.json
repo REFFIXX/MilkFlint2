@@ -1,0 +1,10 @@
+{
+  "name": "milkflint2",
+  "version": "1.0.0",
+  "description": "MilkFlint2 agent tooling: OpenWrt Flint 2 firmware releases, milkflint UI checks, and research helpers.",
+  "author": {
+    "name": "REFFIX"
+  },
+  "license": "MIT",
+  "keywords": ["openwrt", "gl-mt6000", "flint2", "milkflint", "firmware"]
+}

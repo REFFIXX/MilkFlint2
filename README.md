@@ -1,108 +1,172 @@
-![OpenWrt logo](include/logo.png)
+<p align="center">
+  <img src="milkflint/logo.svg" width="140" alt="MilkFlint2 — flint half full of milk with a Monokai pink 2">
+</p>
 
-OpenWrt Project is a Linux operating system targeting embedded devices. Instead
-of trying to create a single, static firmware, OpenWrt provides a fully
-writable filesystem with package management. This frees you from the
-application selection and configuration provided by the vendor and allows you
-to customize the device through the use of packages to suit any application.
-For developers, OpenWrt is the framework to build an application without having
-to build a complete firmware around it; for users this means the ability for
-full customization, to use the device in ways never envisioned.
+<h1 align="center">MilkFlint2</h1>
 
-Sunshine!
+<p align="center">
+  <strong>Stock upstream OpenWrt <code>main</code> for Flint 2 + Monokai milk UI &amp; curated addons</strong><br>
+  <code>GL-MT6000</code> · MT7986A · <strong>kernel 6.18</strong> · Wi‑Fi 6 (<code>mt7915e</code>) · Dual 2.5G · Monokai milk UI
+</p>
 
-## Download
+<p align="center">
+  <a href="https://github.com/REFFIXX/MilkFlint2/releases"><img src="https://img.shields.io/badge/device-GL--MT6000-fc9867?style=flat-square&labelColor=2d2a2e" alt="GL-MT6000"></a>
+  <a href="https://github.com/REFFIXX/MilkFlint2/releases"><img src="https://img.shields.io/badge/kernel-6.18-78dce8?style=flat-square&labelColor=2d2a2e" alt="kernel 6.18"></a>
+  <a href="https://github.com/REFFIXX/MilkFlint2/releases"><img src="https://img.shields.io/badge/Wi--Fi%206-mt7915e-a9dc76?style=flat-square&labelColor=2d2a2e" alt="Wi-Fi 6 mt7915e"></a>
+  <a href="https://github.com/REFFIXX/MilkFlint2/releases"><img src="https://img.shields.io/badge/roaming-802.11r%2Fk%2Fv-ff6188?style=flat-square&labelColor=2d2a2e" alt="Wi-Fi roaming"></a>
+  <a href="https://github.com/REFFIXX/MilkFlint2/releases"><img src="https://img.shields.io/badge/mesh-802.11s%20%2B%20usteer-ab9df2?style=flat-square&labelColor=2d2a2e" alt="802.11s mesh"></a>
+  <a href="https://github.com/REFFIXX/MilkFlint2/releases"><img src="https://img.shields.io/badge/theme-Monokai%20milk-fcfcfa?style=flat-square&labelColor=2d2a2e&color=ff6188" alt="Monokai milk"></a>
+  <a href="https://openwrt.org"><img src="https://img.shields.io/badge/base-OpenWrt%20main-fc9867?style=flat-square&labelColor=2d2a2e" alt="OpenWrt main"></a>
+</p>
 
-Built firmware images are available for many architectures and come with a
-package selection to be used as WiFi home router. To quickly find a factory
-image usable to migrate from a vendor stock firmware to OpenWrt, try the
-*Firmware Selector*.
+---
 
-* [OpenWrt Firmware Selector](https://firmware-selector.openwrt.org/)
+**MilkFlint2 1.0.0** is open-source, stock-based **OpenWrt `main`** firmware tuned specifically for the **GL.iNet Flint 2 (`GL-MT6000`)** — pairing kernel **6.18**, upstream **`mt7915e`** Wi‑Fi 6 (2.4 GHz + 5 GHz), dual 2.5G ports (`eth1` WAN, `lan1` LAN), and four 1G LAN ports (`lan2`–`lan5`) with a fast **Monokai milk** web UI.
 
-If your device is supported, please follow the **Info** link to see install
-instructions or consult the support resources listed below.
+- **Pure Flint 2 focus:** GL-MT6000 only, clean OpenWrt `main` drivers, no closed `mt_wifi` blobs, no ported sysctl hacks, and no BE14000-only hardware packages.
+- **Everyday power-user UI:** Dedicated **VLANs & ports**, live **2.5G WAN / PHY** health, native **Software & Packages (`apk`)**, **Performance tuning** with live readback, **USB 3.0 storage & sharing**, and an opt-in **LuCI App Launcher** when you need it.
+- **Built-in stack:** Persistent **AdGuard Home**, **Burrow VPN** (AirVPN, ProtonVPN, IVPN, Mullvad, NordVPN, WireGuard), **Tailscale**, **banIP**, **Live traffic** (3D globe & pipeline), **Wi‑Fi Radar & Mesh**, **Smart Queue (CAKE)**, and **TProxy / BBR** kernel modules ready to go.
 
-##
+> [!IMPORTANT]
+> **Coming from GL.iNet stock, official OpenWrt, or older MilkFlint builds?** Leave **Keep settings OFF** (or run `sysupgrade -n`).  
+> Real GL-MT6000 hardware verification is pending before tagging `v1.0.0`.
 
-An advanced user may require additional or specific package. (Toolchain, SDK, ...) For everything else than simple firmware download, try the wiki download page:
+<h2><img src="https://img.shields.io/badge/%E2%97%8F-ff6188?style=flat-square" alt=""> Features</h2>
 
-* [OpenWrt Wiki Download](https://openwrt.org/downloads)
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p><b>1. Firewall Previews &amp; Diagnostics</b><br>
+      Plain-English Firewall &amp; Port Forward <em>Change previews</em>, built-in Ping / Traceroute / DNS / Route lookup, live <b>2.5G WAN / PHY</b> health &amp; gentle bounce (<code>eth1</code> and <code>lan1</code>–<code>lan5</code>; <code>eth0</code> stays protected), redacted diagnostics bundle, UPnP IPv6 pinholes (<code>miniupnpd-nftables</code>), <code>nlbwmon</code>, Dynamic DNS, GRE, and Multi-WAN (<code>mwan3</code>).</p>
+    </td>
+    <td width="50%" valign="top">
+      <p><b>2. Wi‑Fi Radar, Health &amp; Mesh</b><br>
+      Dual-band Wi‑Fi 6 on <code>mt7915e</code> (2.4 GHz <code>phy0</code> + 5 GHz <code>phy1</code>), polar nearby-network radar, 5 GHz DFS radar scanner, weakest-client ranking, 802.11r/k/v + <code>usteer</code>, and <code>mesh11sd</code> (quiet until configured).</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p><b>3. Persistent AdGuard Home &amp; DNS</b><br>
+      Native AdGuard Home integration with work directory and query history persisted on <code>/srv/adguardhome</code>, plus <code>dnsproxy</code> 0.87.1 and <code>dnsmasq-full</code> (<code>nftset</code> domain bypass).</p>
+    </td>
+    <td width="50%" valign="top">
+      <p><b>4. Burrow VPN, AirVPN, IVPN &amp; Tailscale</b><br>
+      Native <b>AirVPN</b>, <b>IVPN</b>, <b>ProtonVPN</b>, <b>Mullvad</b>, <b>NordVPN</b>, and generic WireGuard — with kill switch, custom DNS, IPv6 policy, watchdog recovery, and in-image <b>Tailscale</b> (<code>kmod-tun</code> built in).</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p><b>5. banIP Firewall &amp; Live Traffic</b><br>
+      Kernel nftables IP blocking with live drop graphs, curated FireHOL / Threat / DoH / Bogon feeds, IP lookup, and auto-blocklist — plus <b>Live traffic</b> (3D spinning globe, device pipeline, top countries/ASNs, port treemaps, and live streams) using offline DB-IP Lite GeoIP/ASN data.</p>
+    </td>
+    <td width="50%" valign="top">
+      <p><b>Monokai milk Web UI (Default at First Boot)</b><br>
+      Served immediately at <code>/</code> after flash · zero-flash dark boot · QHD/4K scaling · <code>Ctrl+K</code> search · <b>VLANs &amp; ports</b> · <b>Software &amp; Packages (<code>apk</code>)</b> · opt-in <b>LuCI App Launcher</b> · Honey milk, Plain milk, Proof, and Minimamilk one click away.</p>
+    </td>
+  </tr>
+</table>
 
-## Development
+<h2><img src="https://img.shields.io/badge/%E2%97%8F-a9dc76?style=flat-square" alt=""> What’s in the image</h2>
 
-To build your own firmware you need a GNU/Linux, BSD or macOS system (case
-sensitive filesystem required). Cygwin is unsupported because of the lack of a
-case sensitive file system.
+<table>
+  <tr>
+    <td width="170" align="center" valign="middle"><b>Base</b></td>
+    <td>Stock upstream <b>OpenWrt <code>main</code></b> (<code>dad8b7a1014e</code>, kernel <b>6.18</b>, <code>glinet_gl-mt6000</code>) — MT7986A, <code>mt7915e</code> + <code>mt7986-wo-firmware</code>, <code>eth1</code> 2.5G WAN, <code>lan1</code> 2.5G LAN, <code>lan2</code>–<code>lan5</code> 1G LAN, no default SQM</td>
+  </tr>
+  <tr>
+    <td width="170" align="center" valign="middle"><b>UI &amp; Theme</b></td>
+    <td><code>milkflint-ui</code> (<b>Monokai milk</b> default at <code>/</code>, dedicated <b>VLANs &amp; ports</b>), <code>milkflint-bcrypt</code>, <code>luci</code>, <code>uhttpd-mod-ucode</code>, <code>luci-ssl</code>, <code>luci-theme-footstrap</code></td>
+  </tr>
+  <tr>
+    <td width="170" align="center" valign="middle"><b>Diagnostics &amp; Net</b></td>
+    <td><code>miniupnpd-nftables</code>, <code>nlbwmon</code>, <code>ddns-scripts</code>, <code>gre</code>, <code>mwan3</code>, <code>sqm-scripts</code> (off by default, CAKE), <code>kmod-inet-diag</code>, <code>kmod-netlink-diag</code>, <code>kmod-nft-tproxy</code>, <code>kmod-nft-socket</code>, <code>kmod-tcp-bbr</code> (opt-in)</td>
+  </tr>
+  <tr>
+    <td width="170" align="center" valign="middle"><b>Wi‑Fi &amp; Mesh</b></td>
+    <td><code>kmod-mt7915e</code>, <code>kmod-mt7986-firmware</code>, <code>mt7986-wo-firmware</code>, <code>wpad-mbedtls</code>, <code>usteer</code>, <code>mesh11sd</code>, <code>ip-full</code>, <code>vxlan</code>, <code>kmod-nft-bridge</code></td>
+  </tr>
+  <tr>
+    <td width="170" align="center" valign="middle"><b>DNS &amp; Filtering</b></td>
+    <td><code>adguardhome</code> (<code>/srv/adguardhome</code>), <code>dnsproxy</code> (<code>0.87.1</code>), <code>dnsmasq-full</code> (<code>nftset</code>), <code>banip</code>, <code>luci-app-log-viewer</code>, <code>libmaxminddb</code></td>
+  </tr>
+  <tr>
+    <td width="170" align="center" valign="middle"><b>Burrow VPN &amp; Remote</b></td>
+    <td><code>burrow</code> (upstream <code>v0.4.0</code>, pin <code>9a76828</code>), <code>burrow-airvpn</code>, <code>burrow-proton</code>, <code>burrow-ivpn</code>, <code>burrow-mullvad</code>, <code>burrow-nord</code>, <code>burrow-wireguard</code>, <code>kmod-wireguard</code>, <code>tailscale</code> (<code>kmod-tun</code>)</td>
+  </tr>
+  <tr>
+    <td width="170" align="center" valign="middle"><b>USB 3.0 &amp; Sharing</b></td>
+    <td><code>kmod-usb3</code>, <code>kmod-usb-storage</code>, <code>kmod-usb-storage-uas</code>, <code>block-mount</code>, ext4/exFAT/NTFS3/vfat, <code>samba4-server</code>, <code>minidlna</code>, <code>wsdd2</code>, <code>nfs-kernel-server</code> (services off until enabled)</td>
+  </tr>
+</table>
 
-### Requirements
+<h2><img src="https://img.shields.io/badge/%E2%97%8F-ffd866?style=flat-square" alt=""> Releases</h2>
 
-You need the following tools to compile OpenWrt, the package names vary between
-distributions. A complete list with distribution specific packages is found in
-the [Build System Setup](https://openwrt.org/docs/guide-developer/build-system/install-buildsystem)
-documentation.
+### 1.0.0
 
+Initial **MilkFlint2 1.0.0** port for the **GL.iNet GL-MT6000 (Flint 2)** on pinned OpenWrt `main` (`dad8b7a1014e362f79dc80c8f76438d6b224a28b`, kernel **6.18**, `mt7915e` Wi‑Fi 6). Carries the Monokai milk React shell, VLANs & ports, Live traffic, Burrow VPN (AirVPN/Proton/IVPN/Mullvad/Nord/WireGuard), Tailscale, persistent AdGuard Home, banIP, Wi‑Fi Radar/DFS/Mesh, Smart Queue (CAKE, off by default), native `apk` package manager, opt-in LuCI App Launcher, USB 3.0 sharing, 2.5G WAN / PHY diagnostics, redacted diagnostics bundle, and Flint 2-only CI guardrails. **Keep settings: OFF** (`sysupgrade -n`) from GL.iNet stock, official OpenWrt, and older MilkFlint builds. Real GL-MT6000 hardware verification is pending before tagging `v1.0.0`. See [`docs/RELEASE-1.0.0.md`](docs/RELEASE-1.0.0.md).
+
+<h2><img src="https://img.shields.io/badge/%E2%97%8F-fc9867?style=flat-square" alt=""> Install</h2>
+
+### 1. Grab the image
+
+From [Releases](https://github.com/REFFIXX/MilkFlint2/releases), download **only**:
+
+```text
+milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin
 ```
-binutils bzip2 diff find flex gawk gcc-6+ getopt grep install libc-dev libz-dev
-make4.1+ perl python3.8+ rsync subversion unzip which
+
+Do **not** flash a factory / preloader image through GL.iNet recovery — leave the stock bootloader alone.
+
+### 2. Flash (web UI — easiest)
+
+**Keep settings: OFF** when flashing **MilkFlint2 1.0.0** from GL.iNet stock, official OpenWrt, or older MilkFlint builds.
+
+| You’re on | Open | What to do |
+|---|---|---|
+| **GL.iNet stock** | LuCI → **System → Backup / Flash Firmware** | Upload the `.bin` · **uncheck** Keep settings · flash |
+| **Official OpenWrt** | **System → Backup / Flash Firmware** | Upload the `.bin` · **uncheck** Keep settings · flash |
+| **Older MilkFlint** | **System → Upgrade → Local Upgrade** | Upload the `.bin` · **uncheck** Keep settings · flash |
+
+Wait **3–5 minutes**. The router reboots directly into the **Monokai milk** web UI.
+
+### 3. Flash (SSH — optional)
+
+**From GL.iNet stock** (`192.168.8.1`):
+
+```sh
+scp -O milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin root@192.168.8.1:/tmp/
+ssh root@192.168.8.1
+cat /tmp/sysinfo/board_name    # must print: glinet,gl-mt6000
+sysupgrade -T /tmp/milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin
+sysupgrade -n /tmp/milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin
 ```
 
-### Quickstart
+**From Official OpenWrt or older MilkFlint (`192.168.1.1`):**
 
-1. Run `./scripts/feeds update -a` to obtain all the latest package definitions
-   defined in feeds.conf / feeds.conf.default
+```sh
+cat /tmp/sysinfo/board_name    # must print: glinet,gl-mt6000
+sysupgrade -n /tmp/milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin
+```
 
-2. Run `./scripts/feeds install -a` to install symlinks for all obtained
-   packages into package/feeds/
+SSH drops mid-flash — that’s normal. Wait **3–5 minutes**.
 
-3. Run `make menuconfig` to select your preferred configuration for the
-   toolchain, target system & firmware packages.
+### 4. First boot
 
-4. Run `make` to build your firmware. This will download all sources, build the
-   cross-compile toolchain and then cross-compile the GNU/Linux kernel & all chosen
-   applications for your target system.
+1. Connect WAN to `eth1` (2.5G) and cable your computer into any LAN port `lan1`–`lan5` (`lan1` is 2.5G; `lan2`–`lan5` are 1G).
+2. Open `http://192.168.1.1` — it loads straight into the **Monokai milk** UI with an empty root password; follow the 4-step setup checklist or set a password under **System → Router access**.
+3. Wi‑Fi starts off with a `GB` bootstrap country so 5 GHz can initialize; pick or confirm your country under **Networks & radios** before enabling 2.4 GHz or 5 GHz Wi‑Fi (GL-MT6000 is Wi‑Fi 6 dual-band; there is no 6 GHz radio).
 
-### Related Repositories
+### 5. Back to stock GL.iNet
 
-The main repository uses multiple sub-repositories to manage packages of
-different categories. All packages are installed via the OpenWrt package
-manager called `opkg`. If you're looking to develop the web interface or port
-packages to OpenWrt, please find the fitting repository below.
+Reset + power-on → recovery at `http://192.168.1.1` (PC at `192.168.1.2/24`) → vendor image from [dl.gl-inet.com](https://dl.gl-inet.com/).
 
-* [LuCI Web Interface](https://github.com/openwrt/luci): Modern and modular
-  interface to control the device via a web browser.
+<h2><img src="https://img.shields.io/badge/%E2%97%8F-78dce8?style=flat-square" alt=""> Support</h2>
 
-* [OpenWrt Packages](https://github.com/openwrt/packages): Community repository
-  of ported packages.
+* [Releases](https://github.com/REFFIXX/MilkFlint2/releases)  
+* [Issues](https://github.com/REFFIXX/MilkFlint2/issues)  
+* [OpenWrt Forum](https://forum.openwrt.org)  
+* Upstream: [OpenWrt](https://openwrt.org)
 
-* [OpenWrt Routing](https://github.com/openwrt/routing): Packages specifically
-  focused on (mesh) routing.
+<h2><img src="https://img.shields.io/badge/%E2%97%8F-ab9df2?style=flat-square" alt=""> License</h2>
 
-* [OpenWrt Video](https://github.com/openwrt/video): Packages specifically
-  focused on display servers and clients (Xorg and Wayland).
-
-## Support Information
-
-For a list of supported devices see the [OpenWrt Hardware Database](https://openwrt.org/supported_devices)
-
-### Documentation
-
-* [Quick Start Guide](https://openwrt.org/docs/guide-quick-start/start)
-* [User Guide](https://openwrt.org/docs/guide-user/start)
-* [Developer Documentation](https://openwrt.org/docs/guide-developer/start)
-* [Technical Reference](https://openwrt.org/docs/techref/start)
-
-### Support Community
-
-* [Forum](https://forum.openwrt.org): For usage, projects, discussions and hardware advise.
-* [Support Chat](https://webchat.oftc.net/#openwrt): Channel `#openwrt` on **oftc.net**.
-
-### Developer Community
-
-* [Bug Reports](https://bugs.openwrt.org): Report bugs in OpenWrt
-* [Dev Mailing List](https://lists.openwrt.org/mailman/listinfo/openwrt-devel): Send patches
-* [Dev Chat](https://webchat.oftc.net/#openwrt-devel): Channel `#openwrt-devel` on **oftc.net**.
-
-## License
-
-OpenWrt is licensed under GPL-2.0
+GPL-2.0 as OpenWrt / MilkFlint — see `COPYING` and `LICENSES/`.
