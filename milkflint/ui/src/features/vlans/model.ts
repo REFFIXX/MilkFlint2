@@ -320,6 +320,7 @@ function inferLabel(id: string, kind: VlanKind, meta: Section | undefined): stri
   const stored = str(meta, 'label');
   if (stored !== undefined && stored.trim() !== '') return stored.trim();
   if (kind === 'main') return 'Main Network';
+  if (str(meta, 'kind') === 'devices') return 'Smart home';
   if (id === 'guest') return 'Guest Network';
   const mGuest = /^guest(\d+)$/.exec(id);
   if (mGuest?.[1] !== undefined) return `Guest Network ${mGuest[1]}`;
@@ -457,7 +458,7 @@ export function parseVlanState(input: RawVlanInputs): VlanState {
       ipaddr: ipPart ?? '',
       netmask,
       prefix,
-      dhcpEnabled: dhcp !== undefined && !bool(dhcp, 'ignore'),
+      dhcpEnabled: dhcp !== undefined && !bool(dhcp, 'ignore') && str(dhcp, 'dhcpv4') !== 'disabled',
       start: str(dhcp, 'start') ?? '100',
       limit: str(dhcp, 'limit') ?? '150',
       leasetime: str(dhcp, 'leasetime') ?? '12h',
@@ -1053,6 +1054,7 @@ export function saveVlanChanges(d: VlanDraft, state: VlanState): Change[] {
       limit: d.limit.trim() === '' ? '150' : d.limit.trim(),
       leasetime: d.leasetime.trim() === '' ? '12h' : d.leasetime.trim(),
       ignore: d.dhcpEnabled ? '0' : '1',
+      dhcpv4: d.dhcpEnabled ? 'server' : 'disabled',
     };
     if (current?.dhcpSection !== undefined) {
       changes.push({ op: 'set', config: 'dhcp', section: current.dhcpSection, values: dhcpValues });

@@ -16,4 +16,20 @@ if [ -z "$(uci -q get milkflint.defaults.firewall_log)" ]; then
 		commit milkflint
 	UCI
 fi
+# github.com/raw redirects to raw.githubusercontent.com. uclient-fetch on this
+# image can time out on the first hop, so keep-settings installs move to the
+# direct raw URL once.
+if [ -z "$(uci -q get milkflint.defaults.geoip_raw_url)" ]; then
+	old='https://github.com/P3TERX/GeoLite.mmdb/raw/download'
+	now="$(uci -q get log-viewer.geoip.url)"
+	if [ -z "$now" ] || [ "$now" = "$old" ]; then
+		uci -q set log-viewer.geoip.url='https://raw.githubusercontent.com/P3TERX/GeoLite.mmdb/download'
+		uci -q commit log-viewer
+	fi
+	uci -q batch <<-UCI
+		set milkflint.defaults=defaults
+		set milkflint.defaults.geoip_raw_url='1'
+		commit milkflint
+	UCI
+fi
 exit 0

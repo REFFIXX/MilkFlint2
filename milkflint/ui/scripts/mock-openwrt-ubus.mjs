@@ -102,6 +102,7 @@ const configs = {
     steering: { '.type': 'steering', '.name': 'steering', '.index': 5, layout: 'auto', rss: '1' },
     wifi: { '.type': 'wifi', '.name': 'wifi', '.index': 6 },
     banip: { '.type': 'banip', '.name': 'banip', '.index': 7, wg_through: '0', country_mode: 'block', country_source: 'ipdeny' },
+    guest: { '.type': 'guest_network', '.name': 'guest', '.index': 8, label: 'Smart home', kind: 'devices' },
   },
   network: {
     loopback: {
@@ -169,6 +170,23 @@ const configs = {
       target: 'fd10::/48',
       gateway: 'fe80::1',
     },
+    br_guest: {
+      '.type': 'device',
+      '.name': 'br_guest',
+      '.index': 8,
+      name: 'br-guest',
+      type: 'bridge',
+      ports: [],
+    },
+    guest: {
+      '.type': 'interface',
+      '.name': 'guest',
+      '.index': 9,
+      device: 'br-guest',
+      proto: 'static',
+      ipaddr: '192.168.9.1',
+      netmask: '255.255.255.0',
+    },
   },
   dhcp: {
     lan: {
@@ -185,6 +203,16 @@ const configs = {
       '.name': 'dnsmasq',
       '.index': 1,
       rebind_protection: '1',
+    },
+    guest: {
+      '.type': 'dhcp',
+      '.name': 'guest',
+      '.index': 2,
+      interface: 'guest',
+      start: '100',
+      limit: '150',
+      leasetime: '12h',
+      dhcpv4: 'server',
     },
   },
   firewall: {
@@ -222,6 +250,17 @@ const configs = {
       masq: '1',
     },
     lan_wan: { '.type': 'forwarding', '.name': 'lan_wan', '.index': 3, src: 'lan', dest: 'wan' },
+    guest: {
+      '.type': 'zone',
+      '.name': 'guest',
+      '.index': 4,
+      name: 'guest',
+      network: 'guest',
+      input: 'REJECT',
+      output: 'ACCEPT',
+      forward: 'REJECT',
+    },
+    guest_wan: { '.type': 'forwarding', '.name': 'guest_wan', '.index': 5, src: 'guest', dest: 'wan' },
   },
   sqm: {
     wan: {
@@ -490,6 +529,15 @@ function interfaceDump() {
         'ipv6-address': [{ address: 'fd00:milk:flint::1', mask: 64 }],
         route: [],
         'dns-server': [],
+      },
+      {
+        interface: 'guest',
+        up: true,
+        proto: 'static',
+        device: 'br-guest',
+        l3_device: 'br-guest',
+        'ipv4-address': [{ address: '192.168.9.1', mask: 24 }],
+        route: [],
       },
       {
         interface: 'wan',
@@ -2148,6 +2196,7 @@ function handleCall(session, object, method, params = {}) {
       dhcp_leases: [
         { hostname: 'phone-sim', macaddr: 'aa:bb:cc:11:22:33', ipaddr: '192.168.1.120', expires: 3600 },
         { hostname: 'laptop-sim', macaddr: 'aa:bb:cc:44:55:66', ipaddr: '192.168.1.121', expires: 7200 },
+        { hostname: 'iot-plug', macaddr: 'aa:bb:cc:77:88:99', ipaddr: '192.168.9.120', expires: 7200 },
       ],
       dhcp6_leases: [],
     });
@@ -2156,6 +2205,7 @@ function handleCall(session, object, method, params = {}) {
     return ok({
       'aa:bb:cc:11:22:33': { name: 'phone-sim', ipaddrs: ['192.168.1.120'] },
       'aa:bb:cc:44:55:66': { name: 'laptop-sim', ipaddrs: ['192.168.1.121'] },
+      'aa:bb:cc:77:88:99': { name: 'iot-plug', ipaddrs: ['192.168.9.120'] },
     });
   }
   if (object === 'luci' && method === 'getBuiltinEthernetPorts') {
@@ -2337,8 +2387,71 @@ function handleCall(session, object, method, params = {}) {
           },
         ],
       });
-    if (method === 'accounts') return ok({ accounts: [] });
-    if (method === 'instances') return ok({ instances: [] });
+    if (method === 'accounts') {
+      return ok({
+        accounts: [
+          {
+            id: 'airvpn1',
+            label: 'AirVPN',
+            provider: 'airvpn',
+            provider_name: 'AirVPN',
+            available: true,
+            held: false,
+            instances: ['home'],
+            login: 'token',
+          },
+        ],
+      });
+    }
+    if (method === 'instances') {
+      return ok({
+        instances: [
+          {
+            instance: 'home',
+            provider: 'AirVPN',
+            account: 'airvpn1',
+            account_label: 'AirVPN',
+            state: 'disconnected',
+            enabled: true,
+            configured: true,
+            routing: { mode: 'split', source_networks: ['lan'], killswitch: false, ipv6_block: true },
+          },
+        ],
+      });
+    }
+    if (method === 'session_state') return ok({ logged_in: true });
+    if (method === 'instance_settings') {
+      return ok({
+        settings: {
+          instance: 'home',
+          account: 'airvpn1',
+          source_networks: ['lan'],
+          locations: ['se'],
+          entry_locations: [],
+          routing_table: null,
+          mtu: null,
+          hop_mode: null,
+          country_code: 'se',
+          city_code: '',
+          exit_mode: 'server',
+          fixed_server: 'SE#1',
+          entry_mode: 'auto',
+          entry_fixed_server: '',
+          rotation_enabled: false,
+          rotation_mode: 'interval',
+          rotation_interval: 360,
+          rotation_time: '04:30',
+          watchdog: true,
+          verify_timeout: 8,
+          max_retries: 10,
+          auto_routing: true,
+          killswitch: false,
+          ipv6_mode: 'auto',
+          require_ipv6: false,
+          vpn_dns: 'off',
+        },
+      });
+    }
     if (method === 'provider_rpc' && params.method === 'devices_detail') {
       return ok({
         ok: true,
@@ -2356,6 +2469,26 @@ function handleCall(session, object, method, params = {}) {
       });
     }
     if (method === 'provider_rpc_write' || method === 'remove_device') return ok({ ok: true });
+    if (method === 'locations') {
+      return ok({
+        available: true,
+        state: 'ready',
+        countries: [
+          { code: 'at', name: 'Austria', display_name: 'Austria', cities: [{ code: 'at-vienna', name: 'Vienna' }] },
+          { code: 'se', name: 'Sweden', display_name: 'Sweden', cities: [{ code: 'se-sto', name: 'Stockholm' }] },
+        ],
+      });
+    }
+    if (method === 'servers') {
+      return ok({
+        available: true,
+        relays: [
+          { id: 'AT#1', name: 'Austria 1', country: 'at', city: 'Vienna' },
+          { id: 'SE#1', name: 'Sweden 1', country: 'se', city: 'Stockholm' },
+        ],
+      });
+    }
+    if (method === 'refresh_locations') return ok({ ok: true });
     return ok({});
   }
 

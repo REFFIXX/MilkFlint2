@@ -119,6 +119,8 @@ test('saveVlanChanges creates bridge, tagged trunk entry, interface, DHCP, firew
   // Network interface, DHCP, metadata, SSID move, and Block WAN subnet rule created
   assert.ok(changes.some((c) => c.op === 'add' && c.config === 'network' && c.type === 'interface' && c.name === 'vlan44'));
   assert.ok(changes.some((c) => c.op === 'add' && c.config === 'dhcp' && c.name === 'vlan44'));
+  const vlanDhcp = changes.find((c) => c.op === 'add' && c.config === 'dhcp' && c.name === 'vlan44');
+  assert.equal(vlanDhcp?.op === 'add' ? vlanDhcp.values['dhcpv4'] : undefined, 'server');
   assert.ok(changes.some((c) => c.op === 'add' && c.config === 'milkflint' && c.name === 'vlan44'));
   assert.ok(
     changes.some((c) => c.op === 'set' && c.config === 'wireless' && c.section === 'iot_2g' && c.values['network'] === 'vlan44'),
@@ -220,6 +222,7 @@ test('parseVlanState reads list-form ipaddr and guards Guest Wi-Fi from direct d
   assert.equal(guest.ipaddr, '192.168.9.1');
   assert.equal(guest.prefix, 24);
   assert.equal(guest.kind, 'guest');
+  assert.equal(guest.label, 'Guest Network');
 
   // Guest deletion is refused so Guest Wi-Fi cannot be orphaned.
   assert.deepEqual(deleteVlanChanges(guest, state), []);
@@ -238,6 +241,28 @@ test('parseVlanState reads list-form ipaddr and guards Guest Wi-Fi from direct d
     false,
   );
   assert.ok(changes.some((c) => c.op === 'add' && c.config === 'milkflint' && c.type === 'guest_network' && c.name === 'guest'));
+  const guestDhcp = changes.find((c) => c.op === 'set' && c.config === 'dhcp' && c.section === 'guest');
+  assert.equal(guestDhcp?.op === 'set' ? guestDhcp.values['dhcpv4'] : undefined, 'server');
+});
+
+test('IoT guest networks keep Smart home, and dhcpv4 disabled turns the pool off', () => {
+  const inputs = baseInputs();
+  inputs.network.push(
+    section('device', 'br_guest', { type: 'bridge', name: 'br-guest', ports: ['lan5'] }),
+    section('interface', 'guest', { proto: 'static', device: 'br-guest', ipaddr: '192.168.9.1', netmask: '255.255.255.0' }),
+  );
+  inputs.dhcp.push(
+    section('dhcp', 'guest', { interface: 'guest', start: '100', limit: '150', leasetime: '12h', dhcpv4: 'disabled' }),
+  );
+  inputs.firewall.push(
+    section('zone', 'zone_guest', { name: 'guest', network: ['guest'], input: 'REJECT', output: 'ACCEPT', forward: 'REJECT' }),
+  );
+  inputs.milkflint.push(section('guest_network', 'guest', { kind: 'devices' }));
+  const state = parseVlanState(inputs);
+  const guest = state.networks.find((n) => n.id === 'guest');
+  assert.ok(guest !== undefined);
+  assert.equal(guest.label, 'Smart home');
+  assert.equal(guest.dhcpEnabled, false);
 });
 
 test('validateVlanDraft rejects non-contiguous masks, public IPs, DHCP overflow, leading zeros, and WAN subnet overlap', () => {

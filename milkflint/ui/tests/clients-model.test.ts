@@ -103,6 +103,7 @@ test('how a device is connected, in words, including its LAN and mesh node', () 
   assert.equal(connectionText(device({})), 'Offline');
   assert.equal(connectionText(device({ online: true, network: 'lan' })), 'Wired · LAN');
   assert.equal(connectionText(device({ online: true, network: 'guest' })), 'Wired · Guest');
+  assert.equal(connectionText(device({ online: true, network: 'guest' }), { guest: 'Smart home' }), 'Wired · Smart home');
   assert.equal(connectionText(device({ online: true, network: 'guest2' })), 'Wired · Guest 2');
   assert.equal(connectionText(device({ online: false, network: 'iot' })), 'Offline · iot');
   assert.equal(connectionText(device({ online: true, network: 'vlan44' })), 'Wired · VLAN 44');

@@ -17,16 +17,23 @@ export function MaxMindKey({ source }: { source: 'ipdeny' | 'maxmind' }): ReactE
   const [licenseKey, setLicenseKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const updateMessage = status?.update_message ?? '';
+
+  const updating =
+    status?.update_state === 'running' ||
+    status?.update_state === 'downloading' ||
+    status?.update_state === 'validating' ||
+    status?.update_state === 'applying';
 
   useEffect(() => {
-    if (status?.update_state !== 'running') return;
+    if (!updating) return;
     const timer = window.setInterval(() => {
       reload();
-    }, 3000);
+    }, 2000);
     return () => {
       window.clearInterval(timer);
     };
-  }, [reload, status?.update_state]);
+  }, [reload, updating]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -82,7 +89,7 @@ export function MaxMindKey({ source }: { source: 'ipdeny' | 'maxmind' }): ReactE
         <Button
           variant="outline"
           size="sm"
-          disabled={busy || status?.update_state === 'running'}
+          disabled={busy || updating}
           onClick={() => {
             setBusy(true);
             setNote('');
@@ -103,8 +110,10 @@ export function MaxMindKey({ source }: { source: 'ipdeny' | 'maxmind' }): ReactE
         </Button>
       </div>
       {status?.zones === true && <p className="text-xs text-muted-foreground">Database ready.</p>}
-      {(note !== '' || (status?.update_message ?? '') !== '') && (
-        <p className="text-xs text-muted-foreground">{note !== '' ? note : status?.update_message}</p>
+      {(updating || note !== '' || updateMessage !== '') && (
+        <p className="text-xs text-muted-foreground">
+          {updating && updateMessage !== '' ? updateMessage : note !== '' ? note : updateMessage}
+        </p>
       )}
     </div>
   );

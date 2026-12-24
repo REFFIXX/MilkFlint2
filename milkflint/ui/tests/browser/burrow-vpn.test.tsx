@@ -46,6 +46,21 @@ vi.mock('@/features/burrow-vpn/api', async (importOriginal) => {
     getBurrowProviders: () =>
       Promise.resolve([{ id: 'mullvad', name: 'Mullvad', unavailable: false, capabilities: { login: 'none' } }]),
     getBurrowSession: () => Promise.resolve({ logged_in: true }),
+    getBurrowLocations: () =>
+      Promise.resolve({
+        available: true,
+        state: 'ready',
+        countries: [
+          {
+            code: 'se',
+            name: 'Sweden',
+            display_name: 'Sweden',
+            cities: [{ code: 'se-sto', name: 'Stockholm' }],
+          },
+        ],
+      }),
+    getBurrowServers: () => Promise.resolve([{ id: 'SE#1', name: 'Sweden 1', country: 'se', city: 'Stockholm' }]),
+    refreshBurrowLocations: () => Promise.resolve(),
     getBurrowInstanceSettings: () =>
       Promise.resolve({
         instance: 'home',

@@ -251,4 +251,25 @@ if [ -z "$(uci -q get milkflint.defaults.ipv6_ra_default)" ]; then
 		UCI
 	fi
 fi
+# OpenWrt dnsmasq treats a missing dhcpv4 option as disabled. Guest, IoT and
+# custom VLAN pools created by MilkFlint 1.0.0/1.0.1 never wrote it, so those
+# networks kept a range and still handed out no leases. Fill server once on
+# pools that already exist and were not explicitly turned off.
+if [ -z "$(uci -q get milkflint.defaults.dhcpv4_server)" ]; then
+	changed=
+	for section in $(uci -q show dhcp | sed -n "s/^dhcp\\.\\([^=]*\\)=dhcp$/\\1/p"); do
+		[ "$section" = "wan" ] && continue
+		[ "$(uci -q get "dhcp.$section.ignore")" = "1" ] && continue
+		if [ -z "$(uci -q get "dhcp.$section.dhcpv4")" ]; then
+			uci set "dhcp.$section.dhcpv4=server"
+			changed=1
+		fi
+	done
+	[ -n "$changed" ] && uci -q commit dhcp
+	uci -q batch <<-UCI
+		set milkflint.defaults=defaults
+		set milkflint.defaults.dhcpv4_server='1'
+		commit milkflint
+	UCI
+fi
 exit 0

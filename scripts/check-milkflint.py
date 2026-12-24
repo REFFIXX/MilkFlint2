@@ -746,6 +746,19 @@ def check_apk_feeds_and_footstrap() -> None:
     proton_patch = ROOT / "package/milkflint/patches/feeds-burrow/110-proton-error-details.patch"
     if not proton_patch.is_file() or "LoginFailedReason" not in proton_patch.read_text():
         fail("Burrow Proton patch must surface Details.LoginFailedReason on login failures")
+    geoip_patch = ROOT / "package/milkflint/patches/feeds-logviewer/100-geoip-raw-url-and-size.patch"
+    geoip_text = geoip_patch.read_text(errors="replace") if geoip_patch.is_file() else ""
+    if (
+        "https://raw.githubusercontent.com/P3TERX/GeoLite.mmdb/download" not in geoip_text
+        or "wc -c" not in geoip_text
+        or "--timeout=180" not in geoip_text
+    ):
+        fail("logviewer GeoIP patch must use the raw GitHub URL, wc -c sizes, and a fetch timeout")
+    workflow = (ROOT / ".github/workflows/build-firmware.yml").read_text(errors="replace")
+    apply_at = workflow.find("package/milkflint/patches/feeds-logviewer/*.patch")
+    move_at = workflow.find("pkg=feeds/logviewer/luci-app-log-viewer")
+    if apply_at < 0 or move_at < 0 or apply_at > move_at:
+        fail("build-firmware.yml must apply feeds-logviewer patches before moving the logviewer feed root")
 
 
 def check_ap_bssid_phy() -> None:
@@ -796,6 +809,20 @@ def check_contracts() -> None:
         ],
         "milkflint/ui/src/features/upnp/page.tsx": ["milkflint.upnp", "sync"],
         "milkflint/ui/src/features/usb-share/page.tsx": ["milkflint.usb", "set_enabled"],
+        "package/milkflint/milkflint-ui/files/features/firewall-log/rpcd.uc": [
+            "args: { verdict: '', protocol: '', limit: 0, search: '' }",
+            "args: { key: '' }",
+        ],
+        "package/milkflint/milkflint-ui/files/features/burrow-vpn/acl.json": [
+            '"locations"',
+            '"servers"',
+            '"refresh_locations"',
+        ],
+        "package/milkflint/milkflint-ui/files/uci-defaults.sh": ["milkflint.defaults.dhcpv4_server", "dhcpv4=server"],
+        "milkflint/ui/src/features/wifi-guest/model.ts": ["dhcpv4: 'server'"],
+        "milkflint/ui/src/features/vlans/model.ts": ["dhcpv4: d.dhcpEnabled ? 'server' : 'disabled'"],
+        "milkflint/ui/src/features/clients/model.ts": ["const custom = vlanLabels?.[name];"],
+        "milkflint/ui/src/features/banip/maxmind-key.tsx": ["update_state === 'downloading'"],
     }
     for rel, needles in contracts.items():
         text = (ROOT / rel).read_text(errors="replace")

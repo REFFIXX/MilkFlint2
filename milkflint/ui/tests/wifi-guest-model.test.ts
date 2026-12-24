@@ -548,6 +548,8 @@ test('the lease time: a new pool starts with the kind’s, a changed one is set,
   const f = form();
   const pool = toChanges(f, blankNet(f, data()), data()).find((c) => c.op === 'add' && c.config === 'dhcp');
   assert.equal(pool?.op === 'add' ? pool.values['leasetime'] : undefined, '1h');
+  assert.equal(pool?.op === 'add' ? pool.values['dhcpv4'] : undefined, 'server');
+  assert.equal(pool?.op === 'add' ? pool.values['ignore'] : undefined, '0');
   const net = existing(f);
   assert.deepEqual(
     toChanges(form({ leasetime: '12h' }), net, data()).filter((c) => c.config === 'dhcp'),
@@ -556,6 +558,13 @@ test('the lease time: a new pool starts with the kind’s, a changed one is set,
   assert.deepEqual(
     toChanges(f, net, data()).filter((c) => c.config === 'dhcp'),
     [],
+  );
+  const missingDhcp =
+    net.dhcp === undefined ? undefined : Object.fromEntries(Object.entries(net.dhcp).filter(([key]) => key !== 'dhcpv4'));
+  const missing = { ...net, dhcp: missingDhcp as typeof net.dhcp };
+  assert.deepEqual(
+    toChanges(f, missing, data()).filter((c) => c.config === 'dhcp'),
+    [{ op: 'set', config: 'dhcp', section: 'guest', values: { dhcpv4: 'server' } }],
   );
 });
 
