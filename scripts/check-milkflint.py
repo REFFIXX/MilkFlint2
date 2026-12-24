@@ -958,7 +958,7 @@ def check_flash_wear() -> None:
             fail(f"{rel}: SAVE_EVERY must be defined and >= 300 seconds to protect flash wear")
 
 
-OPENWRT_MANUAL_WORKFLOWS = (
+OPENWRT_REMOVED_WORKFLOWS = (
     "kernel.yml",
     "packages.yml",
     "toolchain.yml",
@@ -974,26 +974,17 @@ OPENWRT_MANUAL_WORKFLOWS = (
 
 
 def check_openwrt_ci_manual(root: Path = ROOT) -> None:
-    """OpenWrt multi-target CI must not start on a MilkFlint2 main push."""
-    for name in OPENWRT_MANUAL_WORKFLOWS:
-        path = root / ".github" / "workflows" / name
-        if not path.is_file():
+    """MilkFlint2 keeps only its own check and firmware workflows."""
+    workflows = root / ".github" / "workflows"
+    for name in OPENWRT_REMOVED_WORKFLOWS:
+        if (workflows / name).is_file():
+            fail(
+                f".github/workflows/{name} is OpenWrt multi-target CI; "
+                "MilkFlint2 keeps Check MilkFlint and Build GL-MT6000 firmware only"
+            )
+    for name in ("check.yml", "build-firmware.yml"):
+        if not (workflows / name).is_file():
             fail(f".github/workflows/{name} is missing")
-            continue
-        text = path.read_text(errors="replace")
-        trigger = re.search(r"^on:\n((?:[ \t].*\n)*)", text, re.M)
-        if trigger is None:
-            fail(f".github/workflows/{name} has no on: block")
-            continue
-        body = trigger.group(1)
-        if "workflow_dispatch:" not in body:
-            fail(f".github/workflows/{name} must stay workflow_dispatch only")
-        for needle in ("push:", "pull_request:", "schedule:"):
-            if needle in body:
-                fail(
-                    f".github/workflows/{name} still starts on {needle[:-1]}; "
-                    "MilkFlint2 keeps OpenWrt multi-target CI manual"
-                )
 
 
 def check_flint2_only(root: Path = ROOT) -> None:
