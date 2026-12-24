@@ -1,18 +1,8 @@
 name: Build host tools
 
+# MilkFlint2 keeps OpenWrt host-tools CI manual.
 on:
-  pull_request:
-    paths:
-      - 'include/**'
-      - 'tools/**'
-      - '.github/workflows/tools.yml'
-  push:
-    paths:
-      - 'include/**'
-      - 'tools/**'
-      - '.github/workflows/tools.yml'
-    branches-ignore:
-      - master
+  workflow_dispatch:
 
 permissions:
   contents: read

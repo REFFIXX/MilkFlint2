@@ -3,10 +3,9 @@ name: Create GitHub release
 permissions:
   contents: write
 
+# Firmware releases come from build-firmware.yml. This OpenWrt draft-release
+# job stays manual so a v* tag does not also open a second draft release.
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
 
 jobs:

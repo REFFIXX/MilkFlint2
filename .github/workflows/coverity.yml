@@ -1,8 +1,8 @@
 name: Coverity scan build
 
+# MilkFlint2 keeps OpenWrt Coverity CI manual.
 on:
-  schedule:
-    - cron: '30 2 * * 6'
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

@@ -1,24 +1,8 @@
 name: Build all core packages
 
+# MilkFlint2 builds only GL-MT6000. OpenWrt's multi-target package CI stays
+# manual so a main push that changes package/ does not start every board.
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/packages.yml'
-      - 'config/**'
-      - 'include/**'
-      - 'package/**'
-      - 'target/linux/generic/**'
-      - 'toolchain/**'
-  push:
-    paths:
-      - '.github/workflows/packages.yml'
-      - 'config/**'
-      - 'include/**'
-      - 'package/**'
-      - 'target/linux/generic/**'
-      - 'toolchain/**'
-    branches-ignore:
-      - master
   workflow_dispatch:
 
 permissions:

@@ -1,24 +1,8 @@
 name: Build Kernel
 
+# MilkFlint2 builds only GL-MT6000. OpenWrt's multi-target kernel CI stays
+# manual so a main push that adds Flint 2 patches does not start every board.
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/check-kernel-patches.yml'
-      - '.github/workflows/build.yml'
-      - '.github/workflows/kernel.yml'
-      - 'include/kernel*'
-      - 'package/kernel/**'
-      - 'target/linux/**'
-  push:
-    paths:
-      - '.github/workflows/check-kernel-patches.yml'
-      - '.github/workflows/build.yml'
-      - '.github/workflows/kernel.yml'
-      - 'include/kernel*'
-      - 'package/kernel/**'
-      - 'target/linux/**'
-    branches-ignore:
-      - master
   workflow_dispatch:
 
 permissions:

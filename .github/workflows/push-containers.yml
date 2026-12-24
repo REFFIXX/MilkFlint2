@@ -1,15 +1,8 @@
 name: Build and Push prebuilt tools container
 
+# MilkFlint2 keeps OpenWrt container CI manual.
 on:
-  push:
-    paths:
-      - 'include/version.mk'
-      - 'include/cmake.mk'
-      - 'tools/**'
-      - '.github/workflows/push-containers.yml'
-      - 'toolchain/**'
-    branches-ignore:
-      - master
+  workflow_dispatch:
 
 permissions:
   contents: read
