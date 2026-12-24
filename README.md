@@ -21,7 +21,7 @@
 
 ---
 
-**MilkFlint2 1.0.1** is open-source, stock-based **OpenWrt `main`** firmware tuned specifically for the **GL.iNet Flint 2 (`GL-MT6000`)** — pairing kernel **6.18**, upstream **`mt7915e`** Wi‑Fi 6 (2.4 GHz + 5 GHz), dual 2.5G ports (`eth1` WAN, `lan1` LAN), and four 1G LAN ports (`lan2`–`lan5`) with a fast **Monokai milk** web UI.
+**MilkFlint2 1.0.2** is open-source, stock-based **OpenWrt `main`** firmware tuned specifically for the **GL.iNet Flint 2 (`GL-MT6000`)** — pairing kernel **6.18**, upstream **`mt7915e`** Wi‑Fi 6 (2.4 GHz + 5 GHz), dual 2.5G ports (`eth1` WAN, `lan1` LAN), and four 1G LAN ports (`lan2`–`lan5`) with a fast **Monokai milk** web UI.
 
 - **Pure Flint 2 focus:** GL-MT6000 only, clean OpenWrt `main` drivers, no closed `mt_wifi` blobs, no ported sysctl hacks, and no BE14000-only hardware packages.
 - **Everyday power-user UI:** Dedicated **VLANs & ports**, live **2.5G WAN / PHY** health, native **Software & Packages (`apk`)**, **Performance tuning** with live readback, **USB 3.0 storage & sharing**, and an opt-in **LuCI App Launcher** when you need it.
@@ -102,6 +102,10 @@
 
 <h2><img src="https://img.shields.io/badge/%E2%97%8F-ffd866?style=flat-square" alt=""> Releases</h2>
 
+### 1.0.2
+
+Performance, roaming, and USB sharing release for **MilkFlint2 1.0.2**. Software flow offload can keep Smart Queue download shaping, CAKE/`cake_mq` gets the fairness and GSO fixes, usteer-next-r5 keeps the pinned security checks, `bridger` plus the MT7531 FDB fix help multi-AP LAN roaming, and USB sharing can format a disk, pick a folder, add share accounts, and offer Time Machine. **Keep settings: ON** from `1.0.0` or `1.0.1`; **OFF** (`sysupgrade -n`) from GL.iNet stock, official OpenWrt, and older MilkFlint builds. See [`docs/RELEASE-1.0.2.md`](docs/RELEASE-1.0.2.md).
+
 ### 1.0.1
 
 Stability, security, and polish release for **MilkFlint2 1.0.1**. Fixes the P0 **Live traffic** `rpcd` deadlock (with a new `check_rpcd_no_self_call()` CI guardrail), adds a dedicated **IoT Wi-Fi** page (`#/wifi-iot`, 2.4 / 5 GHz), ports all applicable **MilkFlint4 v3.2.2** UI/backend fixes, hardens security & edge cases across `device-control`, `ssh`, `usb-share`, `notifications`, `content-filtering`, `backup-reset`, `packages`, `upgrade`, `tailscale`, `vpn`, `adguardhome`, and `banip`, persists `/usr/share/GeoIP/` across upgrades, and fixes all 54-route crawl issues (custom VLAN DNS intercepts, `ecosia` SafeSearch, Home health-conflict links/AP gating/`mwan3` status, dynamic light `theme-color`). **Keep settings: ON** from `1.0.0`; **OFF** (`sysupgrade -n`) from GL.iNet stock, official OpenWrt, and older MilkFlint builds. See [`docs/RELEASE-1.0.1.md`](docs/RELEASE-1.0.1.md).
@@ -124,7 +128,7 @@ Do **not** flash a factory / preloader image through GL.iNet recovery — leave 
 
 ### 2. Flash (web UI — easiest)
 
-**Keep settings: ON** from MilkFlint2 `1.0.0`. **Keep settings: OFF** when flashing **MilkFlint2 1.0.1** from GL.iNet stock, official OpenWrt, or older MilkFlint builds.
+**Keep settings: ON** from MilkFlint2 `1.0.0` or `1.0.1`. **Keep settings: OFF** when flashing **MilkFlint2 1.0.2** from GL.iNet stock, official OpenWrt, or older MilkFlint builds.
 
 | You’re on | Open | What to do |
 |---|---|---|

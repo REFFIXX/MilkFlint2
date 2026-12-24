@@ -1,0 +1,29 @@
+Subject: [PATCH] net/sched: sch_cake: sift the overflow heap all the way down
+
+cake_heapify compared later children with the backlog of the child that
+went up. Compare them with the entry being sifted.
+
+Based on pesa1234/OddBlueDog 735.
+---
+--- a/net/sched/sch_cake.c
++++ b/net/sched/sch_cake.c
+@@ -1480,7 +1480,7 @@
+ {
+ 	static const u32 a = CAKE_MAX_TINS * CAKE_QUEUES;
+ 	u32 mb = cake_heap_get_backlog(q, i);
+-	u32 m = i;
++	u32 ib = mb, m = i;
+ 
+ 	while (m < a) {
+ 		u32 l = m + m + 1;
+@@ -1507,6 +1507,10 @@
+ 		if (m != i) {
+ 			cake_heap_swap(q, i, m);
+ 			i = m;
++			/* the next children are compared with the entry going
++			 * down, not with the child that went up in its place
++			 */
++			mb = ib;
+ 		} else {
+ 			break;
+ 		}

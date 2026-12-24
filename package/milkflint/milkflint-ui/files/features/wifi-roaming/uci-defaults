@@ -28,4 +28,22 @@ if [ -z "$(uci -q get milkflint.roaming.seeded)" ]; then
 	uci set milkflint.roaming.seeded='1'
 	uci commit milkflint
 fi
+
+# next-r5 defaults, once: drop a leftover station after it moves, and stop
+# nagging a client that keeps refusing BSS transition. Leave drop/band
+# return at the daemon defaults (off). A later user override stays.
+if [ -z "$(uci -q get milkflint.roaming.next_r5)" ]; then
+	if uci -q show usteer.@usteer[-1] >/dev/null 2>&1; then
+		if [ -z "$(uci -q get usteer.@usteer[-1].moved_sta_timeout)" ]; then
+			uci set usteer.@usteer[-1].moved_sta_timeout='3000'
+		fi
+		if [ -z "$(uci -q get usteer.@usteer[-1].roam_reject_limit)" ]; then
+			uci set usteer.@usteer[-1].roam_reject_limit='3'
+		fi
+		uci commit usteer
+	fi
+	uci -q show milkflint.roaming >/dev/null 2>&1 || uci set milkflint.roaming=roaming
+	uci set milkflint.roaming.next_r5='1'
+	uci commit milkflint
+fi
 exit 0

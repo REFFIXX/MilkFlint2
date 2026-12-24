@@ -319,7 +319,7 @@ export function WifiRoamingPage(): ReactElement {
               id={`${id}-usteer`}
               label="Enable usteer"
               {...explain(
-                'Steers clients using 802.11k/v neighbor data. Do not run alongside dawn.',
+                'Steers clients using 802.11k/v neighbor data. After a roam it also drops the leftover station entry on the old AP. Do not run alongside dawn.',
                 ['usteer.@usteer[-1].enabled'],
                 { recommended: 'On for multi-AP setups' },
               )}

@@ -1,0 +1,132 @@
+Subject: [PATCH] netfilter: flowtable: keep SQM download shaping with software offloading
+
+Software flow offloading can take a download in below the PPPoE or VLAN
+device that SQM shapes, so CAKE never sees those packets. With
+sqm_compat, the fast path stops at that device when it has tc ingress.
+MilkFlint defaults sqm_compat on: this image ships software offload with
+Smart Queue.
+
+Based on pesa1234 999-714, itself based on MilkFlint/OddBlueDog 716.
+---
+--- a/include/net/netfilter/nf_flow_table.h
++++ b/include/net/netfilter/nf_flow_table.h
+@@ -91,6 +91,23 @@
+ 	return flowtable->flags & NF_FLOWTABLE_HW_OFFLOAD;
+ }
+ 
++/* nf_flow_table's sqm_compat parameter: software flow offloading that keeps
++ * traffic shaping (SQM) working
++ */
++extern bool nf_flow_sqm_compat;
++
++/* Whether tc runs on what @dev receives: an ingress or clsact qdisc, or a
++ * tcx program. SQM's download shaping is one, redirecting to its IFB.
++ */
++static inline bool nf_flow_dev_has_tc_ingress(const struct net_device *dev)
++{
++#ifdef CONFIG_NET_XGRESS
++	return rcu_access_pointer(dev->tcx_ingress) != NULL;
++#else
++	return false;
++#endif
++}
++
+ enum flow_offload_tuple_dir {
+ 	FLOW_OFFLOAD_DIR_ORIGINAL = IP_CT_DIR_ORIGINAL,
+ 	FLOW_OFFLOAD_DIR_REPLY = IP_CT_DIR_REPLY,
+--- a/net/netfilter/nf_flow_table_core.c
++++ b/net/netfilter/nf_flow_table_core.c
+@@ -883,6 +883,10 @@
+ 	.notifier_call	= nf_flow_table_netdev_event,
+ };
+ 
++bool nf_flow_sqm_compat __read_mostly = true;
++module_param_named(sqm_compat, nf_flow_sqm_compat, bool, 0644);
++MODULE_PARM_DESC(sqm_compat, "Keep traffic shaping (SQM) working with software flow offloading");
++
+ static int __init nf_flow_table_module_init(void)
+ {
+ 	int ret;
+--- a/net/netfilter/nf_flow_table_path.c
++++ b/net/netfilter/nf_flow_table_path.c
+@@ -109,6 +109,25 @@
+ 
+ 	for (i = 0; i < stack->num_paths; i++) {
+ 		path = &stack->path[i];
++		/* With sqm_compat, a PPPoE or VLAN device with tc ingress
++		 * (pppoe-wan, or a VLAN that SQM shapes) takes the packets in
++		 * itself: from the device below it, the fast path would
++		 * forward them before its tc saw them. If the flowtable
++		 * doesn't have that device, the flow stays on the slow path.
++		 * Not a bridge, nor a VLAN that is a bridge's port: the
++		 * flowtable only ever has the ports below them, and their tc
++		 * ingress is mostly not shaping (bridger's programs), so
++		 * stopping there would keep every flow through them off the
++		 * fast path. Not in hardware, which forwards past tc whatever
++		 * the device.
++		 */
++		if (READ_ONCE(nf_flow_sqm_compat) && i + 1 < stack->num_paths &&
++		    (path->type == DEV_PATH_VLAN || path->type == DEV_PATH_PPPOE) &&
++		    !info->bridge_path && !nf_flowtable_hw_offload(flowtable) &&
++		    nf_flow_dev_has_tc_ingress(path->dev)) {
++			info->indev = path->dev;
++			break;
++		}
+ 		switch (path->type) {
+ 		case DEV_PATH_ETHERNET:
+ 		case DEV_PATH_IEEE80211:
+--- a/net/netfilter/nf_flow_table_ip.c
++++ b/net/netfilter/nf_flow_table_ip.c
+@@ -267,6 +267,32 @@
+ 	return dst_check(tuple->dst_cache, tuple->dst_cookie);
+ }
+ 
++/* With sqm_compat: whether the fast path takes this direction's packets in
++ * below the device the slow path would (the one the other direction goes out
++ * of), and that device has tc ingress now. A PPPoE download offloaded at the
++ * Ethernet port while SQM was stopped would never meet its shaping again:
++ * the flow goes back to the slow path, to be offloaded again from that
++ * device.
++ */
++static bool nf_flow_skips_tc_ingress(struct nf_flowtable *flow_table,
++				     const struct flow_offload *flow,
++				     enum flow_offload_tuple_dir dir)
++{
++	const struct flow_offload_tuple *other = &flow->tuplehash[!dir].tuple;
++	const struct net_device *dev;
++
++	if (!READ_ONCE(nf_flow_sqm_compat) || nf_flowtable_hw_offload(flow_table))
++		return false;
++
++	if (other->xmit_type != FLOW_OFFLOAD_XMIT_NEIGH &&
++	    other->xmit_type != FLOW_OFFLOAD_XMIT_XFRM)
++		return false;
++
++	dev = other->dst_cache->dev;
++	return dev->ifindex != flow->tuplehash[dir].tuple.iifidx &&
++	       nf_flow_dev_has_tc_ingress(dev);
++}
++
+ static unsigned int nf_flow_xmit_xfrm(struct sk_buff *skb,
+ 				      const struct nf_hook_state *state,
+ 				      struct dst_entry *dst)
+@@ -398,7 +424,8 @@
+ 	if (nf_flow_state_check(flow, iph->protocol, skb, thoff))
+ 		return 0;
+ 
+-	if (!nf_flow_dst_check(&tuplehash->tuple)) {
++	if (!nf_flow_dst_check(&tuplehash->tuple) ||
++	    unlikely(nf_flow_skips_tc_ingress(flow_table, flow, dir))) {
+ 		flow_offload_teardown(flow);
+ 		return 0;
+ 	}
+@@ -694,7 +721,8 @@
+ 	if (nf_flow_state_check(flow, ip6h->nexthdr, skb, thoff))
+ 		return 0;
+ 
+-	if (!nf_flow_dst_check(&tuplehash->tuple)) {
++	if (!nf_flow_dst_check(&tuplehash->tuple) ||
++	    unlikely(nf_flow_skips_tc_ingress(flow_table, flow, dir))) {
+ 		flow_offload_teardown(flow);
+ 		return 0;
+ 	}

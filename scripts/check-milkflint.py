@@ -808,7 +808,12 @@ def check_contracts() -> None:
             "mkdir -p /srv",
         ],
         "milkflint/ui/src/features/upnp/page.tsx": ["milkflint.upnp", "sync"],
-        "milkflint/ui/src/features/usb-share/page.tsx": ["milkflint.usb", "set_enabled"],
+        "milkflint/ui/src/features/usb-share/page.tsx": ["milkflint.usb", "set_enabled", "format", "save_account"],
+        "package/milkflint/milkflint-ui/files/features/usb-share/rpcd.uc": [
+            "format_status",
+            "save_account",
+            "timemachine",
+        ],
         "package/milkflint/milkflint-ui/files/features/firewall-log/rpcd.uc": [
             "args: { verdict: '', protocol: '', limit: 0, search: '' }",
             "args: { key: '' }",
@@ -823,6 +828,45 @@ def check_contracts() -> None:
         "milkflint/ui/src/features/vlans/model.ts": ["dhcpv4: d.dhcpEnabled ? 'server' : 'disabled'"],
         "milkflint/ui/src/features/clients/model.ts": ["const custom = vlanLabels?.[name];"],
         "milkflint/ui/src/features/banip/maxmind-key.tsx": ["update_state === 'downloading'"],
+        "target/linux/generic/hack-6.18/980-netfilter-flowtable-keep-SQM-download-shaping-with-software-offloading.patch": [
+            "nf_flow_sqm_compat __read_mostly = true",
+        ],
+        "target/linux/generic/hack-6.18/981-netfilter-flowtable-give-offloaded-IPv4-packets-their-conntrack-entry.patch": [
+            "nf_flow_skb_set_ct",
+        ],
+        "target/linux/generic/hack-6.18/982-net-ifb-run-the-netfilter-ingress-hook-on-what-it-hands-back.patch": [
+            "nf_ingress __read_mostly = true",
+        ],
+        "target/linux/generic/pending-6.18/735-net-sched-sch_cake-sift-the-overflow-heap-all-the-way-down.patch": [
+            "u32 ib = mb, m = i;",
+        ],
+        "target/linux/generic/hack-6.18/984-net-sched-sch_cake-cake_mq-share-the-rate-by-demand-and-host.patch": [
+            "cake_mq_sync",
+        ],
+        "target/linux/generic/hack-6.18/987-net-ifb-hand-ingress-redirected-packets-back-from-the-qdisc-s-dequeue.patch": [
+            "direct_xmit __read_mostly = true",
+        ],
+        "package/milkflint/patches/feeds-packages/usteer/100-usteer-next-r5.patch": [
+            "e6549816",
+            "moved_sta_timeout",
+        ],
+        "package/milkflint/milkflint-ui/files/features/wifi-roaming/uci-defaults": [
+            "moved_sta_timeout",
+            "roam_reject_limit",
+            "milkflint.roaming.next_r5",
+        ],
+        ".github/workflows/build-firmware.yml": [
+            "feeds/packages/net/usteer/patches",
+        ],
+        "target/linux/generic/pending-6.18/646-net-bridge-treat-NTF_USE-as-a-learned-frame.patch": [
+            "br_fdb_update(br, p, addr, vid, 0);",
+        ],
+        "milkflint/diffconfig": [
+            "CONFIG_PACKAGE_bridger=y",
+        ],
+        "milkflint/boot-policy.txt": [
+            "bridger on",
+        ],
     }
     for rel, needles in contracts.items():
         text = (ROOT / rel).read_text(errors="replace")

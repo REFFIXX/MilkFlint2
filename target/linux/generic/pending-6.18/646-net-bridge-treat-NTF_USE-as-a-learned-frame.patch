@@ -1,0 +1,48 @@
+Subject: [PATCH] net: bridge: treat NTF_USE as a learned frame
+
+bridger refreshes FDB entries with NTF_USE. Marking those as user-added
+hides later port moves from switchdev, so an MT7531 can keep a client on
+the old LAN port after it roams back.
+
+Taken from pesa1234 / OpenWrt PR 27552.
+
+---
+--- a/net/bridge/br_fdb.c
++++ b/net/bridge/br_fdb.c
+@@ -1287,9 +1287,13 @@
+ 		if (!nbp_state_should_learn(p))
+ 			return 0;
+ 
++		/* Same as a frame from this address on the port. The entry is
++		 * not marked as added by the user: switchdev is not notified of
++		 * such dynamic entries, and would miss the next roaming.
++		 */
+ 		local_bh_disable();
+ 		rcu_read_lock();
+-		br_fdb_update(br, p, addr, vid, BIT(BR_FDB_ADDED_BY_USER));
++		br_fdb_update(br, p, addr, vid, 0);
+ 		rcu_read_unlock();
+ 		local_bh_enable();
+ 	} else if (ndm->ndm_flags & NTF_EXT_LEARNED) {
+@@ -1383,6 +1387,21 @@
+ 		/* VID was specified, so use it. */
+ 		err = __br_fdb_add(ndm, br, p, addr, nlh_flags, vid, nfea_tb,
+ 				   notified, extack);
++	} else if (ndm->ndm_flags & NTF_USE) {
++		/* Same as a frame without a VLAN tag: it refreshes one entry,
++		 * the one of VID 0 or, with VLAN filtering, of the PVID.
++		 */
++		if (p && br_opt_get(br, BROPT_VLAN_ENABLED)) {
++			vid = br_get_pvid(vg);
++			if (!vid) {
++				NL_SET_ERR_MSG_MOD(extack,
++						   "FDB refresh without a VLAN needs a PVID");
++				return -EINVAL;
++			}
++		}
++
++		err = __br_fdb_add(ndm, br, p, addr, nlh_flags, vid, nfea_tb,
++				   notified, extack);
+ 	} else {
+ 		err = __br_fdb_add(ndm, br, p, addr, nlh_flags, 0, nfea_tb,
+ 				   notified, extack);

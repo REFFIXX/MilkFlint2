@@ -1993,10 +1993,24 @@ function milkflintStub(object, method, params = {}) {
         folders: true,
         disks: [],
         shares: [],
+        accounts: [],
+        dlna_path: '',
+        format: { state: 'idle', message: '', mount: '' },
       };
     case 'milkflint.usb set_enabled':
       usbOn = params.enabled === true;
       return { enabled: usbOn };
+    case 'milkflint.usb folders':
+      return { folders: [] };
+    case 'milkflint.usb format_status':
+      return { state: 'idle', message: '', mount: '' };
+    case 'milkflint.usb format':
+    case 'milkflint.usb save_account':
+    case 'milkflint.usb delete_account':
+    case 'milkflint.usb save_share':
+    case 'milkflint.usb set_dlna':
+    case 'milkflint.usb mount':
+      return { ok: true, started: true, dlna: false, ready: false, mount: '' };
     case 'milkflint.firewalllog status':
       return {
         installed: true,

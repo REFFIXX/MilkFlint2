@@ -220,7 +220,7 @@ export function SqmPage(): ReactElement {
                 <AlertTitle>Hardware flow offloading bypasses Smart Queue</AlertTitle>
                 <AlertDescription>
                   Once a connection is offloaded, the Ethernet forwards its packets itself and CAKE never sees them, so shaping
-                  won&apos;t work. Software offloading is fine with Smart Queue.
+                  won&apos;t work. Software offloading still lets CAKE shape downloads and uploads.
                   <Button
                     size="sm"
                     variant="outline"

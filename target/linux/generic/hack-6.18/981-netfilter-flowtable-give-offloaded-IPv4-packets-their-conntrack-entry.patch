@@ -1,0 +1,66 @@
+Subject: [PATCH] netfilter: flowtable: give offloaded IPv4 packets their conntrack entry
+
+sch_cake NAT fairness needs the conntrack entry on offloaded uploads.
+With sqm_compat, attach it the way the slow path does.
+
+Based on pesa1234 999-715, itself based on MilkFlint/OddBlueDog 707/709.
+---
+--- a/net/netfilter/nf_flow_table_ip.c
++++ b/net/netfilter/nf_flow_table_ip.c
+@@ -14,6 +14,7 @@
+ #include <net/ip6_route.h>
+ #include <net/neighbour.h>
+ #include <net/netfilter/nf_flow_table.h>
++#include <net/netfilter/nf_conntrack.h>
+ #include <net/netfilter/nf_conntrack_acct.h>
+ /* For layer 4 checksum field offset. */
+ #include <linux/tcp.h>
+@@ -402,6 +403,39 @@
+ 	return flow_offload_lookup(flow_table, &tuple);
+ }
+ 
++/* With sqm_compat, an IPv4 packet the fast path forwards leaves with its
++ * conntrack entry, as one from the slow path does and as act_ct's flow table
++ * gives it. sch_cake's nat mode reads it to tell the hosts behind masquerade
++ * apart, and otherwise looks it up from the packet's own tuple, which after
++ * source NAT is in neither direction of the entry: every offloaded upload
++ * looked like the router's own address, and dual-srchost, srchost and
++ * triple-isolate lost their per-host fairness.
++ *
++ * Each entry costs an atomic reference here, one for every segment and one
++ * dropped wherever each is freed. sch_cake reads IPv4 only, and needs it
++ * where NAT rewrote the source: a masqueraded upload, a port forward's reply.
++ * Flows without NAT get it too, as sch_cake's own lookup costs more. A packet
++ * whose destination NAT rewrote is on its way in to the host behind NAT, and
++ * goes without.
++ */
++static void nf_flow_skb_set_ct(struct sk_buff *skb,
++			       const struct flow_offload *flow,
++			       enum flow_offload_tuple_dir dir)
++{
++	bool orig = dir == FLOW_OFFLOAD_DIR_ORIGINAL;
++	bool snat = test_bit(NF_FLOW_SNAT, &flow->flags);
++	bool dnat = test_bit(NF_FLOW_DNAT, &flow->flags);
++
++	if (!READ_ONCE(nf_flow_sqm_compat) || skb->_nfct)
++		return;
++
++	if (orig ? (dnat && !snat) : (snat && !dnat))
++		return;
++
++	nf_conntrack_get(&flow->ct->ct_general);
++	nf_ct_set(skb, flow->ct, orig ? IP_CT_ESTABLISHED : IP_CT_ESTABLISHED_REPLY);
++}
++
+ static int nf_flow_offload_forward(struct nf_flowtable_ctx *ctx,
+ 				   struct nf_flowtable *flow_table,
+ 				   struct flow_offload_tuple_rhash *tuplehash,
+@@ -454,6 +488,8 @@
+ 	if (flow_table->flags & NF_FLOWTABLE_COUNTER)
+ 		nf_ct_acct_update(flow->ct, tuplehash->tuple.dir, skb->len);
+ 
++	nf_flow_skb_set_ct(skb, flow, dir);
++
+ 	return 1;
+ }
+ 

@@ -1,0 +1,2487 @@
+Subject: [PATCH] usteer: take usteer-next-r5 on top of e6549816
+
+Keep the GHSA-3367-p84m-h68p remote-message checks from e6549816, and add
+the next-r5 roaming work: beacon reports on the nodes' channels, silent
+removal of a station that moved, roam reject limit, and host_list.
+
+Taken from https://github.com/pesa1234/usteer/tree/usteer-next-r5
+(27a712a).
+
+--- a/local_node.c	2026-12-24 03:53:40.465222972 +0100
++++ b/local_node.c	2026-12-24 03:53:39.783158736 +0100
+@@ -102,6 +102,23 @@
+ 	usteer_free_node(ctx, ln);
+ }
+ 
++/* hostapd sends the integers of its BSS transition notifications as u32
++ * since OpenWrt commit 5aea8e8916 ("hostapd: fix type mismatch in BSS
++ * transition responses"), and as u8 before it. */
++static bool
++usteer_blobmsg_is_int(struct blob_attr *attr)
++{
++	switch (blobmsg_type(attr)) {
++	case BLOBMSG_TYPE_INT8:
++	case BLOBMSG_TYPE_INT16:
++	case BLOBMSG_TYPE_INT32:
++	case BLOBMSG_TYPE_INT64:
++		return true;
++	default:
++		return false;
++	}
++}
++
+ static int
+ usteer_handle_bss_tm_query(struct usteer_local_node *ln, struct blob_attr *msg)
+ {
+@@ -113,7 +130,7 @@
+ 	};
+ 	struct blobmsg_policy policy[__BSS_TM_QUERY_MAX] = {
+ 		[BSS_TM_QUERY_ADDRESS] = { .name = "address", .type = BLOBMSG_TYPE_STRING },
+-		[BSS_TM_QUERY_DIALOG_TOKEN] = { .name = "dialog-token", .type = BLOBMSG_TYPE_INT8 },
++		[BSS_TM_QUERY_DIALOG_TOKEN] = { .name = "dialog-token", .type = BLOBMSG_TYPE_UNSPEC },
+ 		[BSS_TM_QUERY_CANDIDATE_LIST] = { .name = "candidate-list", .type = BLOBMSG_TYPE_STRING },
+ 	};
+ 	struct blob_attr *tb[__BSS_TM_QUERY_MAX];
+@@ -122,14 +139,15 @@
+ 
+ 	blobmsg_parse(policy, __BSS_TM_QUERY_MAX, tb, blob_data(msg), blob_len(msg));
+ 
+-	if (!tb[BSS_TM_QUERY_ADDRESS] || !tb[BSS_TM_QUERY_DIALOG_TOKEN])
++	if (!tb[BSS_TM_QUERY_ADDRESS] || !tb[BSS_TM_QUERY_DIALOG_TOKEN] ||
++	    !usteer_blobmsg_is_int(tb[BSS_TM_QUERY_DIALOG_TOKEN]))
+ 		return 0;
+ 
+ 	query = calloc(1, sizeof(*query));
+ 	if (!query)
+ 		return 0;
+ 
+-	query->dialog_token = blobmsg_get_u8(tb[BSS_TM_QUERY_DIALOG_TOKEN]);
++	query->dialog_token = blobmsg_cast_u64(tb[BSS_TM_QUERY_DIALOG_TOKEN]);
+ 
+ 	sta_addr = (uint8_t *) ether_aton(blobmsg_get_string(tb[BSS_TM_QUERY_ADDRESS]));
+ 	if (!sta_addr) {
+@@ -155,7 +173,7 @@
+ 	};
+ 	struct blobmsg_policy policy[__BSS_TM_RESPONSE_MAX] = {
+ 		[BSS_TM_RESPONSE_ADDRESS] = { .name = "address", .type = BLOBMSG_TYPE_STRING },
+-		[BSS_TM_RESPONSE_STATUS_CODE] = { .name = "status-code", .type = BLOBMSG_TYPE_INT8 },
++		[BSS_TM_RESPONSE_STATUS_CODE] = { .name = "status-code", .type = BLOBMSG_TYPE_UNSPEC },
+ 	};
+ 	struct blob_attr *tb[__BSS_TM_RESPONSE_MAX];
+ 	struct sta_info *si;
+@@ -164,7 +182,8 @@
+ 
+ 	blobmsg_parse(policy, __BSS_TM_RESPONSE_MAX, tb, blob_data(msg), blob_len(msg));
+ 
+-	if (!tb[BSS_TM_RESPONSE_ADDRESS] || !tb[BSS_TM_RESPONSE_STATUS_CODE])
++	if (!tb[BSS_TM_RESPONSE_ADDRESS] || !tb[BSS_TM_RESPONSE_STATUS_CODE] ||
++	    !usteer_blobmsg_is_int(tb[BSS_TM_RESPONSE_STATUS_CODE]))
+ 		return 0;
+ 
+ 	sta_addr = (uint8_t *) ether_aton(blobmsg_get_string(tb[BSS_TM_RESPONSE_ADDRESS]));
+@@ -179,7 +198,7 @@
+ 	if (!si)
+ 		return 0;
+ 
+-	si->bss_transition_response.status_code = blobmsg_get_u8(tb[BSS_TM_RESPONSE_STATUS_CODE]);
++	si->bss_transition_response.status_code = blobmsg_cast_u64(tb[BSS_TM_RESPONSE_STATUS_CODE]);
+ 	si->bss_transition_response.timestamp = current_time;
+ 
+ 	if (si->bss_transition_response.status_code && si->kick_time && si->sta->aggressiveness) {
+@@ -235,7 +254,7 @@
+ 	usteer_measurement_report_add(sta, node,
+ 				      (uint8_t)blobmsg_get_u16(tb[BR_RCPI]),
+ 				      (uint8_t)blobmsg_get_u16(tb[BR_RSNI]),
+-				      current_time);
++				      current_time, true);
+ 	return 0;
+ }
+ 
+@@ -272,10 +291,47 @@
+ 	usteer_measurement_report_add(sta, &ln->node,
+ 				      (uint8_t)blobmsg_get_u16(tb[LMR_RCPI]),
+ 				      (uint8_t)blobmsg_get_u16(tb[LMR_RSNI]),
+-				      current_time);
++				      current_time, false);
+ 	return 0;
+ }
+ 
++/* Every notification of hostapd about a station of log_mac_list, but the
++ * requests, logged with their answer, and those of a connection refused to
++ * any station: an FT authentication refused shows there. */
++static void
++usteer_local_node_log_event(struct usteer_local_node *ln, const char *method,
++			    struct blob_attr *msg)
++{
++	static const struct blobmsg_policy policy = {
++		.name = "address",
++		.type = BLOBMSG_TYPE_STRING,
++	};
++	struct ether_addr *ea;
++	struct blob_attr *attr;
++	char what[64];
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(event_types); i++)
++		if (!strcmp(method, event_types[i]))
++			return;
++
++	blobmsg_parse(&policy, 1, &attr, blob_data(msg), blob_len(msg));
++	if (!attr)
++		return;
++
++	ea = ether_aton(blobmsg_get_string(attr));
++	if (!ea)
++		return;
++
++	if (!usteer_mac_logged(ea->ether_addr_octet) &&
++	    strcmp(method, "connect-refused") != 0 &&
++	    strcmp(method, "key-mismatch") != 0)
++		return;
++
++	snprintf(what, sizeof(what), "<- %s", method);
++	usteer_log_blob(ea->ether_addr_octet, &ln->node, what, msg);
++}
++
+ static int
+ usteer_handle_event(struct ubus_context *ctx, struct ubus_object *obj,
+ 		   struct ubus_request_data *req, const char *method,
+@@ -302,12 +358,14 @@
+ 	int freq = 0;
+ 	const char *addr_str;
+ 	const uint8_t *addr;
++	bool logged;
+ 	int i;
+ 	bool ret;
+ 
+ 	usteer_update_time();
+ 
+ 	ln = container_of(obj, struct usteer_local_node, ev.obj);
++	usteer_local_node_log_event(ln, method, msg);
+ 
+ 	if(!strcmp(method, "bss-transition-query")) {
+ 		return usteer_handle_bss_tm_query(ln, msg);
+@@ -344,7 +402,13 @@
+ 	if (!addr)
+ 		return UBUS_STATUS_INVALID_ARGUMENT;
+ 
++	logged = usteer_mac_logged(addr);
+ 	ret = usteer_handle_sta_event(node, addr, ev_type, freq, signal);
++	if (logged)
++		usteer_log(addr, node, "<- %s signal=%d freq=%d target=%s, %s",
++			   method, signal, freq,
++			   tb[EVENT_TARGET] ? blobmsg_get_string(tb[EVENT_TARGET]) : "-",
++			   ret ? "accepted" : "refused");
+ 
+ 	MSG(DEBUG, "received %s event from %s, signal=%d, freq=%d, handled:%s\n",
+ 	    method, addr_str, signal, freq, ret ? "true" : "false");
+@@ -357,16 +421,21 @@
+ {
+ 	enum {
+ 		MSG_ASSOC,
++		MSG_AUTHORIZED,
+ 		__MSG_MAX,
+ 	};
+ 	static struct blobmsg_policy policy[__MSG_MAX] = {
+ 		[MSG_ASSOC] = { "assoc", BLOBMSG_TYPE_BOOL },
++		[MSG_AUTHORIZED] = { "authorized", BLOBMSG_TYPE_BOOL },
+ 	};
+ 	struct blob_attr *tb[__MSG_MAX];
+ 	struct usteer_remote_node *rn;
+-	struct sta_info *remote_si;
++	struct usteer_node *node;
++	struct sta_info *remote_si, *local_si;
++	bool roamed = false;
+ 
+ 	blobmsg_parse(policy, __MSG_MAX, tb, blobmsg_data(data), blobmsg_data_len(data));
++	si->authorized = tb[MSG_AUTHORIZED] && blobmsg_get_u8(tb[MSG_AUTHORIZED]);
+ 	if (tb[MSG_ASSOC] && blobmsg_get_u8(tb[MSG_ASSOC])) {
+ 		if (si->connected == STA_NOT_CONNECTED) {
+ 			/* New connection. Check if STA roamed. */
+@@ -377,12 +446,32 @@
+ 
+ 				if (current_time - remote_si->last_connected < config.roam_process_timeout) {
+ 					rn->node.roam_events.source++;
++					roamed = true;
+ 					/* Don't abort looking for roam sources here.
+ 					 * The client might have roamed via another node
+ 					 * within the roam-timeout.
+ 					 */
+ 				}
+ 			}
++
++			/* From another node of this host, as when it changes band */
++			for_each_local_node(node) {
++				if (node == si->node)
++					continue;
++
++				local_si = usteer_sta_info_get(si->sta, node, NULL);
++				if (!local_si)
++					continue;
++
++				if (current_time - local_si->last_connected < config.roam_process_timeout) {
++					node->roam_events.source++;
++					roamed = true;
++				}
++			}
++
++			/* This node is where it roamed to */
++			if (roamed)
++				si->node->roam_events.target++;
+ 		}
+ 		si->connected = STA_CONNECTED;
+ 	}
+@@ -449,6 +538,7 @@
+ 	struct sta_info *si;
+ 	struct sta *sta;
+ 	int n_assoc = 0;
++	int prev;
+ 	int rem;
+ 
+ 	usteer_update_time();
+@@ -467,6 +557,7 @@
+ 
+ 		sta = usteer_sta_get(addr, true);
+ 		si = usteer_sta_info_get(sta, node, &create);
++		prev = si->connected;
+ 		list_for_each_entry(h, &node_handlers, list) {
+ 			if (!h->update_sta)
+ 				continue;
+@@ -481,6 +572,10 @@
+ 
+ 		/* Read RRM information */
+ 		usteer_local_node_update_sta_rrm_wnm(si, cur);
++
++		if (prev == STA_NOT_CONNECTED && si->connected == STA_CONNECTED)
++			STA_LOG(si, "connected, signal %d dBm, rrm 0x%02x, bss transition %d, mbo %d",
++				si->signal, si->rrm, si->bss_transition, si->mbo);
+ 	}
+ 
+ 	node->n_assoc = n_assoc;
+@@ -694,13 +789,49 @@
+ 		return;
+ 
+ 	list_for_each_entry(si, &node->sta_info, node_list) {
+-		if (si->connected != STA_CONNECTED)
++		if (si->connected != STA_CONNECTED || usteer_sta_info_moved(si))
+ 			continue;
+ 
+ 		usteer_ubus_trigger_link_measurement(si);
+ 	}
+ }
+ 
++/* A station that connects to another host leaves its entry in hostapd and in
++ * the kernel here. As long as it is there, mac80211 sends the frames that the
++ * other stations of the BSS have for it to the entry, over the air, instead of
++ * handing them to the bridge, and they are lost. */
++static void
++usteer_local_node_remove_left(struct usteer_local_node *ln)
++{
++	struct usteer_node *node = &ln->node;
++	struct usteer_node_handler *h;
++	struct sta_info *si, *tmp;
++
++	if (!config.moved_sta_timeout)
++		return;
++
++	usteer_update_time();
++
++	list_for_each_entry_safe(si, tmp, &node->sta_info, node_list) {
++		if (!usteer_sta_info_left(si))
++			continue;
++
++		/* What is known of the station is up to local_sta_update old:
++		 * look again, it may have come back */
++		list_for_each_entry(h, &node_handlers, list) {
++			if (h->update_sta)
++				h->update_sta(node, si);
++		}
++
++		if (!usteer_sta_info_left(si))
++			continue;
++
++		MSG(VERBOSE, "station " MAC_ADDR_FMT " has connected to another host, removing it from node %s\n",
++		    MAC_ADDR_DATA(si->sta->addr), usteer_node_name(node));
++		usteer_ubus_remove_client(si);
++	}
++}
++
+ static void
+ usteer_local_node_update(struct uloop_timeout *timeout)
+ {
+@@ -720,6 +851,7 @@
+ 
+ 	usteer_local_node_state_reset(ln);
+ 	uloop_timeout_set(&ln->req_timer, 1);
++	usteer_local_node_remove_left(ln);
+ 	usteer_local_node_kick(ln);
+ 	usteer_band_steering_perform_steer(ln);
+ 	usteer_local_node_request_link_measurement(ln);
+@@ -996,6 +1128,24 @@
+ 		blobmsg_add_blob(buf, config.aggressiveness_mac_list);
+ }
+ 
++void config_set_log_mac_list(struct blob_attr *data)
++{
++	free(config.log_mac_list);
++
++	if (data && blobmsg_len(data))
++		config.log_mac_list = blob_memdup(data);
++	else
++		config.log_mac_list = NULL;
++
++	usteer_sta_update_logged();
++}
++
++void config_get_log_mac_list(struct blob_buf *buf)
++{
++	if (config.log_mac_list)
++		blobmsg_add_blob(buf, config.log_mac_list);
++}
++
+ void usteer_local_nodes_init(struct ubus_context *ctx)
+ {
+ 	usteer_register_events(ctx);
+--- a/main.c	2026-12-24 03:53:40.465222972 +0100
++++ b/main.c	2026-12-24 03:53:39.783158736 +0100
+@@ -115,6 +115,12 @@
+ 	config.roam_scan_timeout = 0;
+ 	config.roam_scan_interval = 10 * 1000;
+ 	config.roam_trigger_interval = 60 * 1000;
++	config.roam_drop_threshold = 0;
++	config.roam_drop_interval = 5 * 1000;
++	config.band_return_snr = 0;
++	config.band_return_interval = 60 * 1000;
++	config.roam_reject_limit = 0;
++	config.moved_sta_timeout = 3 * 1000;
+ 
+ 	config.min_snr_kick_delay = 5 * 1000;
+ 
+--- a/measurement.c	2026-12-24 03:53:40.465222972 +0100
++++ b/measurement.c	2026-12-24 03:53:39.783158736 +0100
+@@ -89,7 +89,8 @@
+ 
+ struct usteer_measurement_report *
+ usteer_measurement_report_add(struct sta *sta, struct usteer_node *node,
+-			      uint8_t rcpi, uint8_t rsni, uint64_t timestamp)
++			      uint8_t rcpi, uint8_t rsni, uint64_t timestamp,
++			      bool beacon)
+ {
+ 	struct usteer_measurement_report *mr = usteer_measurement_report_get(sta, node, true);
+ 
+@@ -99,6 +100,7 @@
+ 	mr->timestamp = timestamp;
+ 	mr->rsni = rsni;
+ 	mr->rcpi = rcpi;
++	mr->beacon = beacon;
+ 
+ 	/* Reset timeout */
+ 	usteer_timeout_set(&tq, &mr->timeout, config.measurement_report_timeout);
+--- a/nl80211.c	2026-12-24 03:53:40.465222972 +0100
++++ b/nl80211.c	2026-12-24 03:53:39.783158736 +0100
+@@ -23,6 +23,7 @@
+ 
+ 
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <unistd.h>
+ #include <stdbool.h>
+ #include <stdint.h>
+@@ -238,6 +239,105 @@
+ 	uloop_timeout_cancel(&ln->nl80211.update);
+ }
+ 
++/* Bitrate of a NL80211_STA_INFO_*_BITRATE, in 100 kbit/s */
++/* A rate of a station as "34.4 Mbit/s HE-MCS 3 NSS 1 20 MHz GI 0.8" */
++static void nl80211_rate_text(struct nlattr *attr, char *buf, size_t len)
++{
++	static const char * const he_gi[] = { "0.8", "1.6", "3.2" };
++	struct nlattr *tb[NL80211_RATE_INFO_MAX + 1];
++	uint32_t rate = 0;
++	unsigned int gi;
++	int width = 20;
++	int n;
++
++	if (!attr || nla_parse_nested(tb, NL80211_RATE_INFO_MAX, attr, NULL)) {
++		snprintf(buf, len, "?");
++		return;
++	}
++
++	if (tb[NL80211_RATE_INFO_BITRATE32])
++		rate = nla_get_u32(tb[NL80211_RATE_INFO_BITRATE32]);
++	else if (tb[NL80211_RATE_INFO_BITRATE])
++		rate = nla_get_u16(tb[NL80211_RATE_INFO_BITRATE]);
++
++	if (tb[NL80211_RATE_INFO_40_MHZ_WIDTH])
++		width = 40;
++	else if (tb[NL80211_RATE_INFO_80_MHZ_WIDTH])
++		width = 80;
++	else if (tb[NL80211_RATE_INFO_80P80_MHZ_WIDTH] ||
++		 tb[NL80211_RATE_INFO_160_MHZ_WIDTH])
++		width = 160;
++
++	n = snprintf(buf, len, "%u.%u Mbit/s", rate / 10, rate % 10);
++	if (n < 0 || (size_t) n >= len)
++		return;
++
++	if (tb[NL80211_RATE_INFO_HE_MCS]) {
++		gi = tb[NL80211_RATE_INFO_HE_GI] ?
++		     nla_get_u8(tb[NL80211_RATE_INFO_HE_GI]) : 0;
++		snprintf(buf + n, len - n, " HE-MCS %u NSS %u %d MHz GI %s",
++			 nla_get_u8(tb[NL80211_RATE_INFO_HE_MCS]),
++			 tb[NL80211_RATE_INFO_HE_NSS] ?
++			 nla_get_u8(tb[NL80211_RATE_INFO_HE_NSS]) : 0,
++			 width, gi < ARRAY_SIZE(he_gi) ? he_gi[gi] : "?");
++	} else if (tb[NL80211_RATE_INFO_VHT_MCS]) {
++		snprintf(buf + n, len - n, " VHT-MCS %u NSS %u %d MHz%s",
++			 nla_get_u8(tb[NL80211_RATE_INFO_VHT_MCS]),
++			 tb[NL80211_RATE_INFO_VHT_NSS] ?
++			 nla_get_u8(tb[NL80211_RATE_INFO_VHT_NSS]) : 0,
++			 width, tb[NL80211_RATE_INFO_SHORT_GI] ? " SGI" : "");
++	} else if (tb[NL80211_RATE_INFO_MCS]) {
++		snprintf(buf + n, len - n, " HT-MCS %u %d MHz%s",
++			 nla_get_u8(tb[NL80211_RATE_INFO_MCS]), width,
++			 tb[NL80211_RATE_INFO_SHORT_GI] ? " SGI" : "");
++	}
++}
++
++#define NL80211_STA_U32(_tb, _attr) \
++	((_tb)[_attr] ? nla_get_u32((_tb)[_attr]) : 0)
++#define NL80211_STA_S8(_tb, _attr) \
++	((_tb)[_attr] ? (int8_t) nla_get_u8((_tb)[_attr]) : 0)
++
++/* How the link of a station of log_mac_list goes: every 10 s, and at once
++ * when its signal moves 3 dB, a frame to it fails, or it falls silent for
++ * 3 s, longer than a station in power save sleeps between frames, or comes
++ * back */
++static void nl80211_log_sta(struct sta_info *si, struct nlattr **tb_sta, int signal)
++{
++	uint32_t inactive = NL80211_STA_U32(tb_sta, NL80211_STA_INFO_INACTIVE_TIME);
++	uint32_t retries = NL80211_STA_U32(tb_sta, NL80211_STA_INFO_TX_RETRIES);
++	uint32_t failed = NL80211_STA_U32(tb_sta, NL80211_STA_INFO_TX_FAILED);
++	char tx[64], rx[64];
++	bool silent = inactive >= 3000;
++	bool fresh = !si->dbg.link_time;
++
++	if (!fresh &&
++	    current_time - si->dbg.link_time < 10000 &&
++	    abs(signal - si->dbg.link_signal) < 3 &&
++	    failed == si->dbg.tx_failed &&
++	    silent == si->dbg.link_inactive)
++		return;
++
++	nl80211_rate_text(tb_sta[NL80211_STA_INFO_TX_BITRATE], tx, sizeof(tx));
++	nl80211_rate_text(tb_sta[NL80211_STA_INFO_RX_BITRATE], rx, sizeof(rx));
++	STA_LOG(si, "link signal %d dBm (last %d, ack %d), inactive %u ms, "
++		"tx %s, rx %s, expected %u kbit/s, "
++		"retries +%d failed +%d, connected %u s",
++		signal, NL80211_STA_S8(tb_sta, NL80211_STA_INFO_SIGNAL),
++		NL80211_STA_S8(tb_sta, NL80211_STA_INFO_ACK_SIGNAL_AVG),
++		inactive, tx, rx,
++		NL80211_STA_U32(tb_sta, NL80211_STA_INFO_EXPECTED_THROUGHPUT),
++		fresh ? 0 : (int32_t) (retries - si->dbg.tx_retries),
++		fresh ? 0 : (int32_t) (failed - si->dbg.tx_failed),
++		NL80211_STA_U32(tb_sta, NL80211_STA_INFO_CONNECTED_TIME));
++
++	si->dbg.link_time = current_time;
++	si->dbg.link_signal = signal;
++	si->dbg.tx_retries = retries;
++	si->dbg.tx_failed = failed;
++	si->dbg.link_inactive = silent;
++}
++
+ static void nl80211_update_sta(struct usteer_node *node, struct sta_info *si)
+ {
+ 	struct nlattr *tb_sta[NL80211_STA_INFO_MAX + 1];
+@@ -246,6 +346,8 @@
+ 	struct nl_msg *msg;
+ 	int signal = NO_SIGNAL;
+ 
++	si->heard = 0;
++
+ 	if (!ln->nl80211.present)
+ 		return;
+ 
+@@ -273,8 +375,14 @@
+ 	if (tb_sta[NL80211_STA_INFO_CONNECTED_TIME])
+ 		si->connected_since = current_time - (nla_get_u32(tb_sta[NL80211_STA_INFO_CONNECTED_TIME]) * 1000);
+ 
++	if (tb_sta[NL80211_STA_INFO_INACTIVE_TIME])
++		si->heard = current_time - nla_get_u32(tb_sta[NL80211_STA_INFO_INACTIVE_TIME]);
++
+ 	usteer_sta_info_update(si, signal, true);
+ 
++	if (si->sta->logged)
++		nl80211_log_sta(si, tb_sta, signal);
++
+ nla_put_failure:
+ 	nlmsg_free(msg);
+ 	return;
+--- a/openwrt/usteer/files/etc/config/usteer	2026-12-24 03:53:40.466952136 +0100
++++ b/openwrt/usteer/files/etc/config/usteer	2026-12-24 03:53:39.785137671 +0100
+@@ -86,6 +86,12 @@
+ 	# List of MACs (lower case) to set aggressiveness per station (ff:ff:ff:ff:ff,2)
+ 	#list aggressiveness_mac_list ''
+ 
++	# List of MACs of stations to follow in the log, with debug_level 2 or
++	# more: what hostapd notifies of them and the replies to the requests
++	# usteer sends them, how their link goes and what roaming goes by, as
++	# lines "dbg <station> <node>: ..."
++	#list log_mac_list ''
++
+ 	# Timeout (in ms) after which a association following a disassociation is not seen
+ 	# as a roam
+ 	#option roam_process_timeout 5000
+@@ -111,6 +117,37 @@
+ 	# Minimum time (ms) between client roaming trigger attempts
+ 	#option roam_trigger_interval 60000
+ 
++	# When the signal of a client falls below roam_trigger_snr by at least this
++	# many dB within roam_drop_interval, send it at once a BSS transition request
++	# naming every node, without disassociation imminent (0 disables)
++	#option roam_drop_threshold 0
++
++	# Time (ms) over which roam_drop_threshold is measured, at most the last 16
++	# signal updates (local_sta_update); also the time a client must have been
++	# connected, and the time between two such requests
++	#option roam_drop_interval 5000
++
++	# A client on 2.4 GHz whose beacon report shows a 5 GHz node of its SSID at
++	# this SNR or signal or more gets a BSS transition request naming that node
++	# (0 disables)
++	#option band_return_snr 0
++
++	# Time (ms) between two beacon requests to a client on 2.4 GHz for
++	# band_return_snr, and so between two such transition requests
++	#option band_return_interval 60000
++
++	# A client that turns down, or leaves unanswered, this many BSS transition
++	# requests of the roaming state machine in a row gets no more of them, nor
++	# its beacon requests, until it connects anew; requests for a fall and for
++	# 5 GHz go on (0 disables)
++	#option roam_reject_limit 0
++
++	# When a client has been connected to another host for this long (ms) and has
++	# not been heard here since, have hostapd remove the entry it left here,
++	# without a frame to the client. Until then the other clients of this BSS
++	# cannot reach it (0 disables)
++	#option moved_sta_timeout 3000
++
+ 	# Timeout (ms) for client roam requests. usteer will kick the client after this times out.
+ 	#option roam_kick_delay 10000
+ 
+@@ -173,3 +210,8 @@
+ 
+ 	# List of SSIDs to enable steering on
+ 	#list ssid_list ''
++
++	# List of the IP addresses of the other usteer hosts. When set, messages
++	# from any other address are dropped: the remote protocol carries no
++	# authentication.
++	#list host_list ''
+--- a/openwrt/usteer/files/etc/init.d/usteer	2026-12-24 03:53:40.466952136 +0100
++++ b/openwrt/usteer/files/etc/init.d/usteer	2026-12-24 03:53:39.785158737 +0100
+@@ -71,7 +71,9 @@
+ 	uci_option_to_json_bool "$cfg" assoc_steering
+ 	uci_option_to_json_string "$cfg" node_up_script
+ 	uci_option_to_json_string_array "$cfg" ssid_list
++	uci_option_to_json_string_array "$cfg" host_list
+ 	uci_option_to_json_string_array "$cfg" aggressiveness_mac_list
++	uci_option_to_json_string_array "$cfg" log_mac_list
+ 	uci_option_to_json_string_array "$cfg" event_log_types
+ 
+ 	for opt in \
+@@ -85,6 +87,10 @@
+ 		initial_connect_delay steer_reject_timeout roam_process_timeout\
+ 		roam_kick_delay roam_scan_tries roam_scan_timeout \
+ 		roam_scan_snr roam_scan_interval roam_trigger_snr roam_trigger_interval \
++		roam_drop_threshold roam_drop_interval \
++		band_return_snr band_return_interval \
++		roam_reject_limit \
++		moved_sta_timeout \
+ 		link_measurement_interval \
+ 		band_steering_interval band_steering_min_snr band_steering_signal_threshold \
+ 		load_kick_threshold load_kick_delay load_kick_min_clients \
+--- a/parse.c	2026-12-24 03:53:40.466952136 +0100
++++ b/parse.c	2026-12-24 03:53:39.785158737 +0100
+@@ -171,6 +171,8 @@
+ 		[APMSG_STA_TIMEOUT] = { .type = BLOB_ATTR_INT32 },
+ 		[APMSG_STA_CONNECTED] = { .type = BLOB_ATTR_INT8 },
+ 		[APMSG_STA_LAST_CONNECTED] = { .type = BLOB_ATTR_INT32 },
++		[APMSG_STA_CONNECTED_TIME] = { .type = BLOB_ATTR_INT32 },
++		[APMSG_STA_BSS_TRANSITION] = { .type = BLOB_ATTR_INT8 },
+ 	};
+ 	struct blob_attr *tb[__APMSG_STA_MAX];
+ 
+@@ -194,6 +196,13 @@
+ 	msg->timeout = blob_get_int32(tb[APMSG_STA_TIMEOUT]);
+ 	msg->connected = blob_get_int8(tb[APMSG_STA_CONNECTED]);
+ 	msg->last_connected = blob_get_int32(tb[APMSG_STA_LAST_CONNECTED]);
++	msg->connected_time = -1;
++	if (tb[APMSG_STA_CONNECTED_TIME])
++		msg->connected_time = blob_get_int32(tb[APMSG_STA_CONNECTED_TIME]);
++	if (msg->connected_time < 0)
++		msg->connected_time = -1;
++	msg->bss_transition = tb[APMSG_STA_BSS_TRANSITION] ?
++			      !!blob_get_int8(tb[APMSG_STA_BSS_TRANSITION]) : -1;
+ 
+ 	return true;
+ }
+--- a/policy.c	2026-12-24 03:53:40.466952136 +0100
++++ b/policy.c	2026-12-24 03:53:39.785158737 +0100
+@@ -17,6 +17,8 @@
+  *   Copyright (C) 2020 John Crispin <john@phrozen.org> 
+  */
+ 
++#include <stdlib.h>
++
+ #include "usteer.h"
+ #include "node.h"
+ #include "event.h"
+@@ -260,6 +262,21 @@
+ 	return si_cur->signal > si_new->signal;
+ }
+ 
++static const char *
++usteer_roam_state_name(enum roam_trigger_state state)
++{
++	switch (state) {
++	case ROAM_TRIGGER_IDLE:
++		return "idle";
++	case ROAM_TRIGGER_SCAN:
++		return "scan";
++	case ROAM_TRIGGER_SCAN_DONE:
++		return "scan done";
++	}
++
++	return "?";
++}
++
+ static void
+ usteer_roam_set_state(struct sta_info *si, enum roam_trigger_state state,
+ 		      struct uevent *ev)
+@@ -270,6 +287,11 @@
+ 		return;
+ 	}
+ 
++	if (si->roam_state != state)
++		STA_LOG(si, "roam state %s -> %s, signal %d dBm",
++			usteer_roam_state_name(si->roam_state),
++			usteer_roam_state_name(state), si->signal);
++
+ 	si->roam_event = current_time;
+ 
+ 	if (si->roam_state == state) {
+@@ -302,26 +324,159 @@
+ 	usteer_roam_set_state(si, ROAM_TRIGGER_IDLE, ev);
+ }
+ 
+-static struct sta_info *
++/* Whether a Beacon report of the station is newer than since. RCPI 255
++ * means the station did not measure the node (802.11-2024 9.4.2.37). */
++static bool
++usteer_roam_measurement_valid(struct usteer_measurement_report *mr,
++			      uint64_t since)
++{
++	return mr->beacon && mr->timestamp >= since && mr->rcpi != 255;
++}
++
++static struct usteer_measurement_report *
++usteer_roam_measurement(struct sta_info *si, struct usteer_node *node,
++			uint64_t since)
++{
++	struct usteer_measurement_report *mr;
++
++	list_for_each_entry(mr, &si->sta->measurements, sta_list) {
++		if (mr->node != node)
++			continue;
++
++		if (!usteer_roam_measurement_valid(mr, since))
++			return NULL;
++
++		return mr;
++	}
++
++	return NULL;
++}
++
++/* RCPI is 2 * (dBm + 110) (802.11-2024 9.4.2.37), but stations send
++ * 255 + dBm in Beacon reports as well, with an RSNI of 0, as Apple ones do,
++ * but also with one of 255: the RSNI does not tell them apart. The two
++ * readings of an RCPI lie at least 18 dB apart. Read a station's Beacon
++ * report the way that puts its measurement of its own node nearer the signal
++ * that node hears from it. */
++static bool
++usteer_roam_rcpi_offset(struct sta_info *si, struct usteer_measurement_report *cur)
++{
++	int std = cur->rcpi / 2 - 110;
++	int offset = cur->rcpi - 255;
++
++	return abs(offset - si->signal) < abs(std - si->signal);
++}
++
++static int
++usteer_roam_rcpi_signal(struct usteer_measurement_report *mr, bool offset)
++{
++	if (offset)
++		return mr->rcpi - 255;
++
++	return mr->rcpi / 2 - 110;
++}
++
++/* A node is heard from the station only where the station transmits: on a
++ * channel it scans passively, such as a DFS channel, the node never hears it.
++ * What the station measures of the Beacons covers every channel it was asked
++ * for, its current one included, so compare those measurements with each
++ * other and not with the signal a node hears from the station. *reported
++ * tells whether the station measured another node of the SSID since then. */
++static struct usteer_node *
++find_better_measured_node(struct sta_info *si_ref, struct uevent *ev,
++			  struct usteer_measurement_report *cur, uint64_t since,
++			  bool *reported)
++{
++	bool offset = usteer_roam_rcpi_offset(si_ref, cur);
++	int cur_signal = usteer_roam_rcpi_signal(cur, offset);
++	struct usteer_measurement_report *mr;
++	struct usteer_node *node, *candidate = NULL;
++	int signal, best = 0;
++
++	*reported = false;
++
++	list_for_each_entry(mr, &si_ref->sta->measurements, sta_list) {
++		node = mr->node;
++		if (node == si_ref->node)
++			continue;
++
++		if (!usteer_roam_measurement_valid(mr, since))
++			continue;
++
++		if (strcmp(node->ssid, si_ref->node->ssid) != 0)
++			continue;
++
++		*reported = true;
++
++		if (!usteer_policy_node_below_max_assoc(node))
++			continue;
++
++		signal = usteer_roam_rcpi_signal(mr, offset);
++		if (!over_min_signal(node, signal))
++			continue;
++
++		if (!better_signal_strength(cur_signal, signal))
++			continue;
++
++		if (candidate && signal <= best)
++			continue;
++
++		candidate = node;
++		best = signal;
++	}
++
++	if (!candidate)
++		return NULL;
++
++	MSG(VERBOSE, "station " MAC_ADDR_FMT " measures %s at %d dBm, %s at %d dBm\n",
++	    MAC_ADDR_DATA(si_ref->sta->addr), usteer_node_name(candidate), best,
++	    usteer_node_name(si_ref->node), cur_signal);
++
++	if (ev) {
++		ev->node_other = candidate;
++		ev->select_reasons = (1 << UEV_SELECT_REASON_SIGNAL);
++		ev->threshold.cur = cur_signal;
++		ev->threshold.ref = best;
++	}
++
++	return candidate;
++}
++
++static struct usteer_node *
+ usteer_roam_sm_found_better_node(struct sta_info *si, struct uevent *ev, enum roam_trigger_state next_state)
+ {
+ 	uint64_t max_age = 2 * config.roam_scan_interval;
++	struct usteer_measurement_report *mr;
+ 	struct sta_info *candidate;
++	struct usteer_node *node = NULL;
++	bool reported = false;
+ 
+ 	if (max_age > current_time - si->roam_scan_start)
+ 		max_age = current_time - si->roam_scan_start;
+ 
+-	candidate = find_better_candidate(si, ev, (1 << UEV_SELECT_REASON_SIGNAL), max_age);
+-	if (candidate)
++	/* Where the station's Beacon report names its node and another one,
++	 * the report decides. */
++	mr = usteer_roam_measurement(si, si->node, current_time - max_age);
++	if (mr)
++		node = find_better_measured_node(si, ev, mr, current_time - max_age,
++						 &reported);
++
++	if (!reported) {
++		candidate = find_better_candidate(si, ev, (1 << UEV_SELECT_REASON_SIGNAL), max_age);
++		if (candidate)
++			node = candidate->node;
++	}
++
++	if (node)
+ 		usteer_roam_set_state(si, next_state, ev);
+ 
+-	return candidate;
++	return node;
+ }
+ 
+ static bool
+ usteer_roam_trigger_sm(struct usteer_local_node *ln, struct sta_info *si)
+ {
+-	struct sta_info *candidate;
++	struct usteer_node *candidate;
+ 	uint32_t disassoc_timer;
+ 	uint32_t validity_period;
+ 	struct uevent ev = {
+@@ -378,12 +533,14 @@
+ 			break;
+ 		}
+ 
+-		if (!candidate->node->rrm_nr)
++		if (!candidate->rrm_nr)
+ 			MSG(VERBOSE, "Candidates node rrm nr not returned from hostapd. Neighbor list empty!");
+ 
+ 		if (!si->roam_transition_start)
+ 			si->roam_transition_start = current_time;
+ 		si->roam_transition_request_validity_end = current_time + 10000;
++		si->roam_request_time = current_time;
++		si->roam_request_counted = false;
+ 		validity_period = 10000 / usteer_local_node_get_beacon_interval(ln); /* ~ 10 seconds */
+ 		if (si->sta->aggressiveness >= 2) {
+ 			if (!si->kick_time)
+@@ -392,14 +549,14 @@
+ 				disassoc_timer = (si->kick_time - current_time) / usteer_local_node_get_beacon_interval(ln);
+ 			else
+ 				disassoc_timer = 0;
+-			usteer_ubus_bss_transition_request(si, 1, true, disassoc_timer, true, validity_period, candidate->node);
++			usteer_ubus_bss_transition_request(si, 1, true, disassoc_timer, true, validity_period, candidate);
+ 			/* Countdown end */
+ 			if (disassoc_timer < validity_period) {
+ 				si->roam_transition_start = 0;
+ 				usteer_roam_set_state(si, ROAM_TRIGGER_IDLE, &ev);
+ 			}
+ 		} else {
+-			usteer_ubus_bss_transition_request(si, 1, false, 0, true, validity_period, candidate->node);
++			usteer_ubus_bss_transition_request(si, 1, false, 0, true, validity_period, candidate);
+ 			usteer_roam_set_state(si, ROAM_TRIGGER_IDLE, &ev);
+ 		}
+ 		break;
+@@ -408,41 +565,75 @@
+ 	return false;
+ }
+ 
+-bool usteer_policy_can_perform_roam(struct sta_info *si)
++/* Whether the last answer of the station was to a request for its fall: it
++ * came within the validity of that request, 10 seconds */
++static bool
++usteer_roam_fall_answered(struct sta_info *si)
++{
++	uint64_t answer = si->bss_transition_response.timestamp;
++
++	return si->roam_drop_time && answer >= si->roam_drop_time &&
++	       answer - si->roam_drop_time < 10000;
++}
++
++/* Why a station may not be asked to roam now, or NULL; fall for the request
++ * for a fall */
++static const char *
++usteer_policy_roam_block(struct sta_info *si, uint32_t min_connected, bool fall)
+ {
+ 	/* Only trigger for connected STAs */
+ 	if (si->connected != STA_CONNECTED)
+-		return false;
++		return "not connected";
++
++	/* Skip a station that has since connected to another node */
++	if (usteer_sta_info_moved(si))
++		return "connected to another node since";
+ 
+ 	/* Only trigger for STA with active roaming */
+ 	if (!si->sta->aggressiveness)
+-		return false;
++		return "aggressiveness 0";
+ 
+ 	/* Skip on pending kick */
+ 	if (si->kick_time && si->kick_time <= current_time)
+-		return false;
++		return "kick pending";
+ 
+ 	/* Skip if in validity period */
+ 	if (current_time < si->roam_transition_request_validity_end)
+-		return false;
++		return "request still valid";
+ 
+-	/* Skip on rejected transition */
+-	if (si->bss_transition_response.status_code && current_time - si->bss_transition_response.timestamp < config.steer_reject_timeout)
+-		return false;
++	/* Skip on rejected transition. A request for a fall waits only after
++	 * another one of its kind was turned down: a station that had turned
++	 * down a request to go back to 5 GHz was not asked when its signal
++	 * fell from -63 to -86 dBm 40 seconds later, and associated anew. */
++	if (si->bss_transition_response.status_code &&
++	    current_time - si->bss_transition_response.timestamp < config.steer_reject_timeout &&
++	    (!fall || usteer_roam_fall_answered(si)))
++		return "rejected within steer_reject_timeout";
+ 
+ 	/* Skip if transition accepted */
+ 	if (!si->bss_transition_response.status_code && current_time - si->bss_transition_response.timestamp < config.roam_kick_delay)
+-		return false;
++		return "accepted within roam_kick_delay";
+ 
+ 	/* Skip on previous kick attempt */
+ 	if (current_time - si->roam_kick < config.roam_trigger_interval)
+-		return false;
++		return "kicked within roam_trigger_interval";
+ 
+-	/* Skip if connection is established shorter than the trigger-interval */
+-	if (current_time - si->connected_since < config.roam_trigger_interval)
+-		return false;
++	/* Skip if connection is established shorter than min_connected */
++	if (current_time - si->connected_since < min_connected)
++		return "connected too shortly";
+ 
+-	return true;
++	return NULL;
++}
++
++static bool
++usteer_policy_can_roam(struct sta_info *si, uint32_t min_connected)
++{
++	return !usteer_policy_roam_block(si, min_connected, false);
++}
++
++bool usteer_policy_can_perform_roam(struct sta_info *si)
++{
++	return usteer_policy_can_roam(si, config.roam_trigger_interval);
+ }
+ 
+ static bool
+@@ -458,11 +649,348 @@
+ 	return true;
+ }
+ 
++/* The strongest signal of a connected station within the last interval */
++static int
++usteer_sta_info_signal_peak(struct sta_info *si, uint32_t interval)
++{
++	int peak = NO_SIGNAL;
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(si->signal_history); i++) {
++		if (!si->signal_history[i].time ||
++		    current_time - si->signal_history[i].time > interval)
++			continue;
++
++		if (peak == NO_SIGNAL || si->signal_history[i].signal > peak)
++			peak = si->signal_history[i].signal;
++	}
++
++	return peak;
++}
++
++/* A station whose signal falls fast below roam_trigger_snr is moving away
++ * from its node, and may lose the link before the scans are over. */
++static bool
++usteer_roam_signal_dropped(struct sta_info *si, int *peak)
++{
++	if (!config.roam_drop_threshold || !config.roam_trigger_snr ||
++	    !si->bss_transition)
++		return false;
++
++	/* One request per fall */
++	if (current_time - si->roam_drop_time < config.roam_drop_interval)
++		return false;
++
++	if (si->signal >= usteer_snr_to_signal(si->node, config.roam_trigger_snr))
++		return false;
++
++	*peak = usteer_sta_info_signal_peak(si, config.roam_drop_interval);
++	if (*peak == NO_SIGNAL ||
++	    *peak - si->signal < (int) config.roam_drop_threshold)
++		return false;
++
++	/* A station that just arrived may be passing through: wait one
++	 * roam_drop_interval, not roam_trigger_interval */
++	return !usteer_policy_roam_block(si, config.roam_drop_interval, true);
++}
++
++/* Name at once, without disassociation imminent, every node, each with its
++ * preference, and let the station choose from its own scan while it still
++ * hears them */
++static void
++usteer_roam_name_every_node(struct usteer_local_node *ln, struct sta_info *si,
++			    int peak)
++{
++	uint32_t validity_period;
++
++	MSG(VERBOSE, "station " MAC_ADDR_FMT " signal fell from %d to %d dBm within %u ms\n",
++	    MAC_ADDR_DATA(si->sta->addr), peak, si->signal, config.roam_drop_interval);
++
++	si->roam_drop_time = current_time;
++	si->roam_transition_request_validity_end = current_time + 10000;
++	validity_period = 10000 / usteer_local_node_get_beacon_interval(ln);
++	usteer_ubus_bss_transition_request_fall(si, 1, true, validity_period);
++}
++
++/* RCPI from which a Beacon report reads differently the standard way and
++ * as 255 + dBm: the standard reading of 145 is -37.5 dBm, the other -110 */
++#define USTEER_RCPI_AMBIGUOUS 145
++
++/* A station on 2.4 GHz is asked for a Beacon report every
++ * band_return_interval. If it measures a 5 GHz node of its SSID at
++ * band_return_snr or more, it gets a request naming that node, the
++ * strongest one if several, once per report. A request for a fall may have
++ * sent it to the 2.4 GHz of its own host, and nothing else brings it back to
++ * 5 GHz while its signal stays above roam_scan_snr: one stayed four minutes
++ * at -66 to -75 dBm with the 5 GHz of the other host at -49 dBm.
++ * A station that leaves USTEER_BAND_RETURN_MAX_MISSES of these requests in
++ * a row unanswered gets neither them nor the Beacon requests any more until
++ * it connects anew: one answered every Beacon request and never a BSS
++ * transition request, and got both every minute. */
++static void
++usteer_local_node_band_return(struct usteer_local_node *ln, struct sta_info *si)
++{
++	struct usteer_measurement_report *cur = NULL, *mr;
++	struct usteer_node *node, *best = NULL;
++	int signal, best_signal = 0;
++	uint32_t validity_period;
++	bool offset = false, scanned;
++
++	if (!config.band_return_snr || !config.band_return_interval)
++		return;
++
++	if (si->node->freq > 4000 || !si->bss_transition ||
++	    !usteer_sta_supports_beacon_measurement_mode(si, BEACON_MEASUREMENT_ACTIVE))
++		return;
++
++	if (!usteer_policy_can_roam(si, config.roam_drop_interval))
++		return;
++
++	/* The last request of this connection, once its validity is over:
++	 * answered or not */
++	if (si->band_return_time && si->band_return_time >= si->connected_since &&
++	    !si->band_return_counted) {
++		si->band_return_counted = true;
++		if (si->bss_transition_response.timestamp >= si->band_return_time) {
++			si->band_return_misses = 0;
++		} else if (++si->band_return_misses >= USTEER_BAND_RETURN_MAX_MISSES) {
++			MSG(VERBOSE, "station " MAC_ADDR_FMT " left %u requests for 5 GHz unanswered, no more until it connects anew\n",
++			    MAC_ADDR_DATA(si->sta->addr), si->band_return_misses);
++		}
++	}
++
++	if (si->band_return_misses >= USTEER_BAND_RETURN_MAX_MISSES)
++		return;
++
++	/* What it measured in an earlier connection does not count */
++	scanned = si->band_return_scan && si->band_return_scan >= si->connected_since;
++
++	if (scanned && si->band_return_time < si->band_return_scan) {
++		/* Its measurement of its own node in the same report tells how
++		 * it reads RCPI; a Link Measurement Report may have replaced it,
++		 * then only an RCPI with one reading counts */
++		cur = usteer_roam_measurement(si, si->node, si->band_return_scan);
++		if (cur)
++			offset = usteer_roam_rcpi_offset(si, cur);
++
++		list_for_each_entry(mr, &si->sta->measurements, sta_list) {
++			node = mr->node;
++			if (node == si->node || node->freq < 4000)
++				continue;
++
++			if (!usteer_roam_measurement_valid(mr, si->band_return_scan))
++				continue;
++
++			if (!cur && mr->rcpi >= USTEER_RCPI_AMBIGUOUS)
++				continue;
++
++			if (strcmp(node->ssid, si->node->ssid) != 0)
++				continue;
++
++			if (!usteer_policy_node_below_max_assoc(node))
++				continue;
++
++			signal = usteer_roam_rcpi_signal(mr, offset);
++			if (signal < usteer_snr_to_signal(node, config.band_return_snr))
++				continue;
++
++			if (best && signal <= best_signal)
++				continue;
++
++			best = node;
++			best_signal = signal;
++		}
++	}
++
++	if (best) {
++		MSG(VERBOSE, "station " MAC_ADDR_FMT " on 2.4 GHz at %d dBm measures %s at %d dBm\n",
++		    MAC_ADDR_DATA(si->sta->addr), si->signal, usteer_node_name(best),
++		    best_signal);
++		si->band_return_time = current_time;
++		si->band_return_counted = false;
++		validity_period = 10000 / usteer_local_node_get_beacon_interval(ln);
++		usteer_ubus_bss_transition_request(si, 1, false, 0, true,
++						   validity_period, best);
++		si->roam_transition_request_validity_end = current_time + 10000;
++		return;
++	}
++
++	if (scanned &&
++	    current_time - si->band_return_scan < config.band_return_interval)
++		return;
++
++	si->band_return_scan = current_time;
++	usteer_ubus_trigger_client_scan(si);
++}
++
++/* Whether a station turned down, or left unanswered, roam_reject_limit BSS
++ * transition requests of the roaming state machine in a row within its
++ * connection. Each request counts once its answer is in or its validity is
++ * over; one it accepts starts the count anew. steer_reject_timeout only
++ * spaces the requests out: one station on 5 GHz at -80 dBm, heard at -70 on
++ * 2.4 GHz, turned down 31 requests for the 2.4 GHz within nine hours and
++ * stayed. */
++static bool
++usteer_roam_rejected_enough(struct sta_info *si)
++{
++	bool answered;
++
++	if (!config.roam_reject_limit)
++		return false;
++
++	if (si->roam_request_time && si->roam_request_time >= si->connected_since &&
++	    !si->roam_request_counted) {
++		answered = si->bss_transition_response.timestamp >= si->roam_request_time;
++		if (!answered && current_time < si->roam_transition_request_validity_end)
++			return si->roam_rejects >= config.roam_reject_limit;
++
++		si->roam_request_counted = true;
++		if (answered && !si->bss_transition_response.status_code) {
++			si->roam_rejects = 0;
++		} else if (++si->roam_rejects == config.roam_reject_limit) {
++			MSG(VERBOSE, "station " MAC_ADDR_FMT " turned down %u requests in a row, no more until it connects anew\n",
++			    MAC_ADDR_DATA(si->sta->addr), si->roam_rejects);
++		}
++	}
++
++	return si->roam_rejects >= config.roam_reject_limit;
++}
++
++static uint32_t
++usteer_roam_hash(uint32_t hash, uint64_t val)
++{
++	int i;
++
++	for (i = 0; i < 8; i++) {
++		hash ^= (val >> (8 * i)) & 0xff;
++		hash *= 16777619;
++	}
++
++	return hash;
++}
++
++#define USTEER_ROAM_LOG_LEN	1400
++
++/* What roam_check goes by for a connected station of log_mac_list: its
++ * signal and the thresholds, why it may not be asked to roam, the requests
++ * and answers so far, what the other nodes hear of it and what it measured
++ * of them. Logged when any but a signal changes, or its signal by 3 dB. */
++static void
++usteer_roam_log(struct sta_info *si, int min_signal)
++{
++	struct usteer_measurement_report *mr;
++	struct sta_info *other;
++	const char *block;
++	uint32_t hash = 2166136261u;
++	char buf[USTEER_ROAM_LOG_LEN];
++	int len, peak;
++
++	if (!si->sta->logged || si->connected != STA_CONNECTED)
++		return;
++
++	block = usteer_policy_roam_block(si, config.roam_trigger_interval, false);
++	hash = usteer_roam_hash(hash, si->roam_state);
++	hash = usteer_roam_hash(hash, (uintptr_t) block);
++	hash = usteer_roam_hash(hash, si->roam_drop_time);
++	hash = usteer_roam_hash(hash, si->bss_transition_response.timestamp);
++	hash = usteer_roam_hash(hash, si->band_return_scan);
++	hash = usteer_roam_hash(hash, si->band_return_time);
++	hash = usteer_roam_hash(hash, si->roam_rejects);
++
++	list_for_each_entry(other, &si->sta->nodes, list) {
++		if (other == si)
++			continue;
++		hash = usteer_roam_hash(hash, (uintptr_t) other->node);
++		hash = usteer_roam_hash(hash, other->signal);
++		hash = usteer_roam_hash(hash, other->connected);
++	}
++
++	list_for_each_entry(mr, &si->sta->measurements, sta_list) {
++		hash = usteer_roam_hash(hash, (uintptr_t) mr->node);
++		hash = usteer_roam_hash(hash, mr->timestamp);
++	}
++
++	if (hash == si->dbg.roam_hash &&
++	    abs(si->signal - si->dbg.roam_signal) < 3)
++		return;
++
++	si->dbg.roam_hash = hash;
++	si->dbg.roam_signal = si->signal;
++
++	peak = usteer_sta_info_signal_peak(si, config.roam_drop_interval);
++	len = snprintf(buf, sizeof(buf),
++		       "roam signal %d dBm, peak %d in %u ms, scan below %d, "
++		       "trigger %d, state %s try %u, %s",
++		       si->signal, peak, config.roam_drop_interval, min_signal,
++		       config.roam_trigger_snr ?
++		       usteer_snr_to_signal(si->node, config.roam_trigger_snr) : 0,
++		       usteer_roam_state_name(si->roam_state), si->roam_tries,
++		       block ? block : "may roam");
++
++	if (si->roam_drop_time && si->roam_drop_time >= si->connected_since)
++		len += snprintf(buf + len, sizeof(buf) - len,
++				"; fall request %llu ms ago",
++				(unsigned long long) (current_time - si->roam_drop_time));
++
++	if (si->bss_transition_response.timestamp)
++		len += snprintf(buf + len, sizeof(buf) - len,
++				"; answer %u %llu ms ago",
++				si->bss_transition_response.status_code,
++				(unsigned long long) (current_time - si->bss_transition_response.timestamp));
++
++	if (si->roam_rejects)
++		len += snprintf(buf + len, sizeof(buf) - len,
++				"; turned down %u in a row", si->roam_rejects);
++
++	if (si->band_return_scan && si->band_return_scan >= si->connected_since)
++		len += snprintf(buf + len, sizeof(buf) - len,
++				"; band scan %llu ms ago",
++				(unsigned long long) (current_time - si->band_return_scan));
++
++	len += snprintf(buf + len, sizeof(buf) - len, "; heard:");
++	list_for_each_entry(other, &si->sta->nodes, list) {
++		if (other == si || len >= (int) sizeof(buf))
++			continue;
++
++		len += snprintf(buf + len, sizeof(buf) - len,
++				" %s %d dBm %llu ms",
++				usteer_node_name(other->node), other->signal,
++				(unsigned long long) (current_time - other->seen));
++		if (other->connected != STA_CONNECTED || len >= (int) sizeof(buf))
++			continue;
++
++		/* Since when, if its host tells: this decides whether the
++		 * station has moved there */
++		if (other->connected_since)
++			len += snprintf(buf + len, sizeof(buf) - len,
++					" connected for %llu ms",
++					(unsigned long long) (current_time - other->connected_since));
++		else
++			len += snprintf(buf + len, sizeof(buf) - len, " connected");
++	}
++
++	if (len < (int) sizeof(buf))
++		len += snprintf(buf + len, sizeof(buf) - len, "; measured:");
++	list_for_each_entry(mr, &si->sta->measurements, sta_list) {
++		if (len >= (int) sizeof(buf))
++			break;
++
++		len += snprintf(buf + len, sizeof(buf) - len,
++				" %s rcpi %u rsni %u %s %llu ms",
++				usteer_node_name(mr->node), mr->rcpi, mr->rsni,
++				mr->beacon ? "beacon" : "link",
++				(unsigned long long) (current_time - mr->timestamp));
++	}
++
++	usteer_log_text(si->sta->addr, si->node, buf);
++}
++
+ static void
+ usteer_local_node_roam_check(struct usteer_local_node *ln, struct uevent *ev)
+ {
+ 	struct sta_info *si;
+ 	int min_signal;
++	int peak;
+ 
+ 	if (config.roam_scan_snr)
+ 		min_signal = config.roam_scan_snr;
+@@ -475,8 +1003,21 @@
+ 	min_signal = usteer_snr_to_signal(&ln->node, min_signal);
+ 
+ 	list_for_each_entry(si, &ln->node.sta_info, node_list) {
++		usteer_roam_log(si, min_signal);
++
++		if (usteer_roam_signal_dropped(si, &peak)) {
++			usteer_roam_name_every_node(ln, si, peak);
++			continue;
++		}
++
+ 		if (!usteer_local_node_roam_sm_active(si, min_signal)) {
+ 			usteer_roam_set_state(si, ROAM_TRIGGER_IDLE, ev);
++			usteer_local_node_band_return(ln, si);
++			continue;
++		}
++
++		if (usteer_roam_rejected_enough(si)) {
++			usteer_roam_set_state(si, ROAM_TRIGGER_IDLE, ev);
+ 			continue;
+ 		}
+ 
+--- a/remote.c	2026-12-24 03:53:40.466952136 +0100
++++ b/remote.c	2026-12-24 03:53:39.785158737 +0100
+@@ -25,6 +25,7 @@
+ #include <net/if.h>
+ #include <arpa/inet.h>
+ #include <errno.h>
++#include <stdlib.h>
+ #include <unistd.h>
+ 
+ #include <libubox/vlist.h>
+@@ -185,6 +186,34 @@
+ 	si->seen = current_time - msg.seen;
+ 	si->last_connected = current_time - msg.last_connected;
+ 
++	/* When the station connected there, on the clock of this host: 0 if
++	 * the other host does not tell, the lowest time for a connection
++	 * older than this clock. */
++	si->connected_since = 0;
++	if (si->connected == STA_CONNECTED && msg.connected_time >= 0)
++		si->connected_since = current_time > (uint64_t) msg.connected_time ?
++				      current_time - msg.connected_time : 1;
++
++	si->bss_transition_known = si->connected == STA_CONNECTED &&
++				   msg.bss_transition >= 0;
++	si->bss_transition = si->bss_transition_known && msg.bss_transition;
++
++	/* What the other host makes of a station of log_mac_list: a new
++	 * connection or its end, a signal 3 dB off, or one heard anew */
++	if (sta->logged &&
++	    (create || connect_change ||
++	     abs(si->signal - si->dbg.remote_signal) >= 3 ||
++	     (si->connected != STA_CONNECTED &&
++	      si->seen > si->dbg.remote_seen + 1000))) {
++		STA_LOG(si, "remote %s, signal %d dBm, seen %d ms ago, last connected %d ms ago, connected for %d ms",
++			si->connected == STA_CONNECTED ? "connected" :
++			si->connected == STA_DISCONNECTED ? "disconnected" :
++			"not connected", si->signal, msg.seen,
++			msg.last_connected, msg.connected_time);
++		si->dbg.remote_signal = si->signal;
++		si->dbg.remote_seen = si->seen;
++	}
++
+ 	/* Check if client roamed to this foreign node */
+ 	if ((connect_change || create) && si->connected == STA_CONNECTED) {
+ 		for_each_local_node(local_node) {
+@@ -194,6 +223,8 @@
+ 
+ 			if (current_time - local_si->last_connected < config.roam_process_timeout) {
+ 				node->node.roam_events.target++;
++				/* The local node is where it roamed from */
++				local_node->roam_events.source++;
+ 				break;
+ 			}
+ 		}
+@@ -341,6 +372,66 @@
+ 		interface_add_node(host, cur);
+ }
+ 
++void config_set_host_list(struct blob_attr *data)
++{
++	struct blob_attr *cur;
++	struct in6_addr addr;
++	const char *str;
++	int rem;
++
++	free(config.host_list);
++	config.host_list = NULL;
++
++	if (!data || !blobmsg_len(data))
++		return;
++
++	config.host_list = blob_memdup(data);
++
++	blobmsg_for_each_attr(cur, config.host_list, rem) {
++		str = blobmsg_type(cur) == BLOBMSG_TYPE_STRING ?
++		      blobmsg_get_string(cur) : NULL;
++		if (!str || (inet_pton(AF_INET, str, &addr) != 1 &&
++			     inet_pton(AF_INET6, str, &addr) != 1))
++			MSG(INFO, "host_list: ignoring %s, not an IP address\n",
++			    str ? str : "an entry that is no string");
++	}
++}
++
++void config_get_host_list(struct blob_buf *buf)
++{
++	if (config.host_list)
++		blobmsg_add_blob(buf, config.host_list);
++}
++
++/* The remote protocol carries no authentication: with a host_list, accept
++ * messages only from the addresses on it. An entry that is not an address
++ * of this family matches nothing. */
++static bool
++interface_host_allowed(int af, const void *addr)
++{
++	struct in6_addr entry;
++	struct blob_attr *cur;
++	size_t len;
++	int rem;
++
++	if (!config.host_list)
++		return true;
++
++	len = af == AF_INET ? sizeof(struct in_addr) : sizeof(struct in6_addr);
++	blobmsg_for_each_attr(cur, config.host_list, rem) {
++		if (blobmsg_type(cur) != BLOBMSG_TYPE_STRING)
++			continue;
++
++		if (inet_pton(af, blobmsg_get_string(cur), &entry) != 1)
++			continue;
++
++		if (!memcmp(&entry, addr, len))
++			return true;
++	}
++
++	return false;
++}
++
+ static struct interface *
+ interface_find_by_ifindex(int index)
+ {
+@@ -413,6 +504,10 @@
+ 		}
+ 
+ 		inet_ntop(AF_INET, &sin.sin_addr, addr_str, sizeof(addr_str));
++		if (!interface_host_allowed(AF_INET, &sin.sin_addr)) {
++			MSG(DEBUG, "Received packet from %s, not in host_list\n", addr_str);
++			continue;
++		}
+ 
+ 		interface_recv_msg(iface, addr_str, buf, len);
+ 	} while (1);
+@@ -481,6 +576,11 @@
+ 			continue;
+ 		}
+ 
++		if (!interface_host_allowed(AF_INET6, &sin.sin6_addr)) {
++			MSG(DEBUG, "Received packet from %s, not in host_list\n", addr_str);
++			continue;
++		}
++
+ 		interface_recv_msg(iface, addr_str, buf, len);
+ 	} while (1);
+ }
+@@ -556,6 +656,17 @@
+ 	blob_put_int32(&buf, APMSG_STA_SEEN, seen);
+ 	blob_put_int32(&buf, APMSG_STA_LAST_CONNECTED, last_connected);
+ 	blob_put_int32(&buf, APMSG_STA_TIMEOUT, config.local_sta_timeout - seen);
++	/* Anyone can associate with the address of a station, so leave the time out
++	 * until the key handshake is through: another host may remove the station
++	 * on it (moved_sta_timeout) */
++	if (sta->connected == STA_CONNECTED && sta->authorized && sta->connected_since) {
++		uint64_t connected_time = current_time - sta->connected_since;
++
++		blob_put_int32(&buf, APMSG_STA_CONNECTED_TIME,
++			       connected_time < INT32_MAX ? connected_time : INT32_MAX);
++	}
++	if (sta->connected == STA_CONNECTED)
++		blob_put_int8(&buf, APMSG_STA_BSS_TRANSITION, sta->bss_transition);
+ 	blob_nest_end(&buf, c);
+ }
+ 
+--- a/remote.h	2026-12-24 03:53:40.467158882 +0100
++++ b/remote.h	2026-12-24 03:53:39.785158737 +0100
+@@ -77,6 +77,12 @@
+ 	APMSG_STA_SEEN,
+ 	APMSG_STA_CONNECTED,
+ 	APMSG_STA_LAST_CONNECTED,
++	/* How long the station has been connected, in ms. Optional: a host
++	 * that does not know it skips it. */
++	APMSG_STA_CONNECTED_TIME,
++	/* Whether a connected station supports BSS transition management.
++	 * Optional as well. */
++	APMSG_STA_BSS_TRANSITION,
+ 	__APMSG_STA_MAX
+ };
+ 
+@@ -88,6 +94,8 @@
+ 	int timeout;
+ 	int seen;
+ 	int last_connected;
++	int connected_time; /* -1 if not sent */
++	int bss_transition; /* -1 if not sent */
+ };
+ 
+ bool parse_apmsg(struct apmsg *msg, struct blob_attr *data);
+--- a/sta.c	2026-12-24 03:53:40.467158882 +0100
++++ b/sta.c	2026-12-24 03:53:39.785158737 +0100
+@@ -17,6 +17,10 @@
+  *   Copyright (C) 2020 John Crispin <john@phrozen.org> 
+  */
+ 
++#include <stdarg.h>
++#include <strings.h>
++#include <libubox/blobmsg_json.h>
++
+ #include "usteer.h"
+ 
+ static int
+@@ -168,15 +172,163 @@
+ 	avl_insert(&stations, &sta->avl);
+ 	INIT_LIST_HEAD(&sta->nodes);
+ 	INIT_LIST_HEAD(&sta->measurements);
++	sta->logged = usteer_mac_logged(addr);
+ 
+ 	return sta;
+ }
+ 
++/* Whether a station connected to this node has since connected to another
++ * one. A station that roams to another host leaves its entry in hostapd on
++ * the host it left, until ap_max_inactivity runs out: there it stays a
++ * connected station, with the signal of its last frame. */
++bool usteer_sta_info_moved(struct sta_info *si)
++{
++	struct sta_info *other;
++
++	if (si->connected != STA_CONNECTED || !si->connected_since)
++		return false;
++
++	list_for_each_entry(other, &si->sta->nodes, list) {
++		if (other != si && other->connected == STA_CONNECTED &&
++		    other->connected_since > si->connected_since)
++			return true;
++	}
++
++	return false;
++}
++
++/* The times a station connected are good to the second nl80211 counts in, and
++ * to the delay of the message for a remote node */
++#define STA_CONNECTED_SLACK	2000
++
++/* Whether a station connected to this node left it for another host for good:
++ * it connected there clearly later, at least moved_sta_timeout ago, and this
++ * node has not heard it since. Stricter than usteer_sta_info_moved, since a
++ * station taken for gone loses its connection here. */
++bool usteer_sta_info_left(struct sta_info *si)
++{
++	struct sta_info *other;
++
++	if (!config.moved_sta_timeout || si->connected != STA_CONNECTED ||
++	    !si->connected_since || !si->heard)
++		return false;
++
++	list_for_each_entry(other, &si->sta->nodes, list) {
++		/* hostapd itself sees to the other BSSs of this host */
++		if (other->node->type != NODE_TYPE_REMOTE ||
++		    other->connected != STA_CONNECTED)
++			continue;
++
++		if (other->connected_since <= si->connected_since + STA_CONNECTED_SLACK ||
++		    other->connected_since + config.moved_sta_timeout > current_time ||
++		    si->heard > other->connected_since + STA_CONNECTED_SLACK)
++			continue;
++
++		return true;
++	}
++
++	return false;
++}
++
++bool
++usteer_mac_logged(const uint8_t *addr)
++{
++	struct blob_attr *cur;
++	char mac[18];
++	int rem;
++
++	if (!config.log_mac_list)
++		return false;
++
++	snprintf(mac, sizeof(mac), MAC_ADDR_FMT, MAC_ADDR_DATA(addr));
++	blobmsg_for_each_attr(cur, config.log_mac_list, rem) {
++		if (blobmsg_type(cur) != BLOBMSG_TYPE_STRING)
++			continue;
++
++		if (!strcasecmp(blobmsg_get_string(cur), mac))
++			return true;
++	}
++
++	return false;
++}
++
++void
++usteer_sta_update_logged(void)
++{
++	struct sta *sta;
++
++	avl_for_each_element(&stations, sta, avl)
++		sta->logged = usteer_mac_logged(sta->addr);
++}
++
++/* syslog() cuts a message at 1 KiB: a longer text goes in parts. The lines
++ * go at the level of MSG_VERBOSE: a debug_level of 2 or more shows them. */
++#define USTEER_LOG_PART	768
++
++void
++usteer_log_text(const uint8_t *addr, struct usteer_node *node, const char *text)
++{
++	const char *name = node ? usteer_node_name(node) : "-";
++	size_t len = strlen(text);
++	int parts = (len + USTEER_LOG_PART - 1) / USTEER_LOG_PART;
++	int i;
++
++	if (parts <= 1) {
++		MSG(VERBOSE, "dbg " MAC_ADDR_FMT " %s: %s\n", MAC_ADDR_DATA(addr),
++		    name, text);
++		return;
++	}
++
++	for (i = 0; i < parts; i++)
++		MSG(VERBOSE, "dbg " MAC_ADDR_FMT " %s: [%d/%d] %.*s\n",
++		    MAC_ADDR_DATA(addr), name, i + 1, parts, USTEER_LOG_PART,
++		    text + i * USTEER_LOG_PART);
++}
++
++void
++usteer_log(const uint8_t *addr, struct usteer_node *node, const char *format, ...)
++{
++	char buf[1536];
++	va_list ap;
++
++	va_start(ap, format);
++	vsnprintf(buf, sizeof(buf), format, ap);
++	va_end(ap);
++
++	usteer_log_text(addr, node, buf);
++}
++
++void
++usteer_log_blob(const uint8_t *addr, struct usteer_node *node,
++		const char *what, struct blob_attr *msg)
++{
++	char *json, *text;
++
++	json = blobmsg_format_json(msg, true);
++	if (!json)
++		return;
++
++	text = malloc(strlen(what) + strlen(json) + 2);
++	if (text) {
++		sprintf(text, "%s %s", what, json);
++		usteer_log_text(addr, node, text);
++		free(text);
++	}
++	free(json);
++}
++
+ void usteer_sta_disconnected(struct sta_info *si)
+ {
+ 	si->connected = STA_NOT_CONNECTED;
++	memset(si->signal_history, 0, sizeof(si->signal_history));
++	si->signal_history_pos = 0;
+ 	si->kick_time = 0;
+ 	si->connected_since = 0;
++	si->heard = 0;
++	si->authorized = false;
++	si->band_return_misses = 0;
++	si->roam_rejects = 0;
++	si->dbg.link_time = 0;
+ 	usteer_sta_info_update_timeout(si, config.local_sta_timeout);
+ }
+ 
+@@ -189,6 +341,14 @@
+ 
+ 	if (signal != NO_SIGNAL) {
+ 		si->signal = signal;
++		/* The averaged signal of an associated station. Its node marks
++		 * it connected only after this update. */
++		if (avg) {
++			si->signal_history[si->signal_history_pos].time = current_time;
++			si->signal_history[si->signal_history_pos].signal = signal;
++			si->signal_history_pos = (si->signal_history_pos + 1) %
++						 ARRAY_SIZE(si->signal_history);
++		}
+ 		usteer_band_steering_sta_update(si);
+ 	}
+ 
+--- a/ubus.c	2026-12-24 03:53:40.467158882 +0100
++++ b/ubus.c	2026-12-24 03:53:39.785158737 +0100
+@@ -55,6 +55,11 @@
+ 			_cur_n = blobmsg_open_table(&b, usteer_node_name(si->node));
+ 			blobmsg_add_u8(&b, "connected", si->connected);
+ 			blobmsg_add_u32(&b, "signal", si->signal);
++			if (si->connected == STA_CONNECTED &&
++			    (si->node->type == NODE_TYPE_LOCAL ||
++			     si->bss_transition_known))
++				blobmsg_add_u8(&b, "bss-transition-management",
++					       si->bss_transition);
+ 			blobmsg_close_table(&b, _cur_n);
+ 		}
+ 		blobmsg_close_table(&b, _s);
+@@ -164,6 +169,7 @@
+ 	_cfg(BOOL, assoc_steering), \
+ 	_cfg(U32, aggressiveness), \
+ 	_cfg(ARRAY_CB, aggressiveness_mac_list), \
++	_cfg(ARRAY_CB, log_mac_list), \
+ 	_cfg(U32, aggressive_disassoc_timer), \
+ 	_cfg(I32, min_connect_snr), \
+ 	_cfg(I32, min_snr), \
+@@ -176,6 +182,12 @@
+ 	_cfg(U32, roam_scan_interval), \
+ 	_cfg(I32, roam_trigger_snr), \
+ 	_cfg(U32, roam_trigger_interval), \
++	_cfg(U32, roam_drop_threshold), \
++	_cfg(U32, roam_drop_interval), \
++	_cfg(I32, band_return_snr), \
++	_cfg(U32, band_return_interval), \
++	_cfg(U32, roam_reject_limit), \
++	_cfg(U32, moved_sta_timeout), \
+ 	_cfg(U32, roam_kick_delay), \
+ 	_cfg(U32, signal_diff_threshold), \
+ 	_cfg(U32, initial_connect_delay), \
+@@ -190,7 +202,8 @@
+ 	_cfg(ARRAY_CB, interfaces), \
+ 	_cfg(STRING_CB, node_up_script), \
+ 	_cfg(ARRAY_CB, event_log_types), \
+-	_cfg(ARRAY_CB, ssid_list)
++	_cfg(ARRAY_CB, ssid_list), \
++	_cfg(ARRAY_CB, host_list)
+ 
+ enum cfg_items {
+ #define _cfg(_type, _name) CFG_##_name
+@@ -280,6 +293,11 @@
+ 			break;
+ 		case CFG_ARRAY_CB:
+ 		case CFG_STRING_CB:
++			/* set_config starts from the defaults, update_config
++			 * from the current configuration */
++			if (!tb[i] && strcmp(method, "set_config") != 0)
++				continue;
++
+ 			config_data[i].ptr.CB.set(tb[i]);
+ 			break;
+ 		}
+@@ -468,6 +486,8 @@
+ 				blobmsg_add_u32(&b, "rsni", mr->rsni);
+ 				blobmsg_add_u32(&b, "rssi", usteer_measurement_get_rssi(mr));
+ 				blobmsg_add_u64(&b, "age", current_time - mr->timestamp);
++				blobmsg_add_string(&b, "source", mr->beacon ?
++						   "beacon-report" : "link-measurement");
+ 				blobmsg_close_table(&b, t);
+ 			}
+ 			blobmsg_close_array(&b, a);
+@@ -597,8 +617,62 @@
+ 	.n_methods = ARRAY_SIZE(usteer_methods),
+ };
+ 
+-static bool
+-usteer_add_nr_entry(struct usteer_node *ln, struct usteer_node *node)
++struct usteer_ubus_sta_req {
++	struct sta_info *si;
++	const char *method;
++};
++
++static void
++usteer_ubus_sta_reply_cb(struct ubus_request *req, int type, struct blob_attr *msg)
++{
++	struct usteer_ubus_sta_req *r = req->priv;
++	char what[64];
++
++	snprintf(what, sizeof(what), "<- %s reply", r->method);
++	usteer_log_blob(r->si->sta->addr, r->si->node, what, msg);
++}
++
++#define STA_INVOKE_TIMEOUT	100
++
++/* del_client is answered once the driver has removed the station, and hostapd
++ * gets to it only after it has waited, up to 100 ms, for the answer of usteer
++ * to a probe, authentication or association request that came meanwhile */
++#define STA_DEL_TIMEOUT		1000
++
++/* Call method of the hostapd of the station si with b, and wait timeout ms for
++ * the reply. For a station of log_mac_list, log the call and the reply; for any
++ * station, a call that fails, but for the periodic Link Measurement requests. */
++static int
++usteer_ubus_sta_invoke(struct sta_info *si, const char *method, int timeout)
++{
++	struct usteer_local_node *ln = container_of(si->node, struct usteer_local_node, node);
++	struct usteer_ubus_sta_req r = {
++		.si = si,
++		.method = method,
++	};
++	bool logged = si->sta->logged;
++	char what[64];
++	int ret;
++
++	if (logged) {
++		snprintf(what, sizeof(what), "-> %s", method);
++		usteer_log_blob(si->sta->addr, si->node, what, b.head);
++	}
++
++	ret = ubus_invoke(ubus_ctx, ln->obj_id, method, b.head,
++			  logged ? usteer_ubus_sta_reply_cb : NULL, &r, timeout);
++	if (ret && (logged || strcmp(method, "link_measurement_req") != 0))
++		MSG(INFO, "%s for station " MAC_ADDR_FMT " on %s failed: %s\n",
++		    method, MAC_ADDR_DATA(si->sta->addr),
++		    usteer_node_name(si->node), ubus_strerror(ret));
++
++	return ret;
++}
++
++/* The Neighbor Report of a node a station of ln may go to, in hex as hostapd
++ * gives it, or NULL */
++static const char *
++usteer_nr_hex(struct usteer_node *ln, struct usteer_node *node)
+ {
+ 	struct blobmsg_policy policy[3] = {
+ 		{ .type = BLOBMSG_TYPE_STRING },
+@@ -608,27 +682,90 @@
+ 	struct blob_attr *tb[3];
+ 
+ 	if (!node->rrm_nr)
+-		return false;
++		return NULL;
+ 
+ 	if (strcmp(ln->ssid, node->ssid) != 0)
+-		return false;
++		return NULL;
+ 
+ 	if (!usteer_policy_node_below_max_assoc(node))
+-		return false;
++		return NULL;
+ 
+ 	blobmsg_parse_array(policy, ARRAY_SIZE(tb), tb,
+ 			    blobmsg_data(node->rrm_nr),
+ 			    blobmsg_data_len(node->rrm_nr));
+ 	if (!tb[2])
++		return NULL;
++
++	return blobmsg_get_string(tb[2]);
++}
++
++static bool
++usteer_add_nr_entry(struct usteer_node *ln, struct usteer_node *node)
++{
++	const char *nr = usteer_nr_hex(ln, node);
++
++	if (!nr)
+ 		return false;
+ 
+-	blobmsg_add_field(&b, BLOBMSG_TYPE_STRING, "",
+-			  blobmsg_data(tb[2]),
+-			  blobmsg_data_len(tb[2]));
+-	
++	blobmsg_add_string(&b, "", nr);
+ 	return true;
+ }
+ 
++/* BSSID, BSSID Information, Operating Class, Channel Number, PHY Type */
++#define USTEER_NR_FIXED_LEN 13
++#define USTEER_NR_CANDIDATE_PREFERENCE 3
++
++/* Add a Neighbor Report with a BSS Transition Candidate Preference
++ * subelement, before the first subelement of a higher ID: they go in
++ * increasing order of their ID (802.11-2024 9.4.2.35). One that has a
++ * preference already, or does not parse, goes as it is. */
++static void
++usteer_add_nr_entry_pref(const char *nr, uint8_t pref)
++{
++	char buf[2 * 255 + 1];
++	size_t len = strlen(nr);
++	size_t pos = 2 * USTEER_NR_FIXED_LEN;
++	unsigned int id, sublen;
++
++	if (len < pos || len + 6 > sizeof(buf) - 1)
++		goto unchanged;
++
++	while (pos + 4 <= len && sscanf(nr + pos, "%2x%2x", &id, &sublen) == 2) {
++		if (id == USTEER_NR_CANDIDATE_PREFERENCE)
++			goto unchanged;
++		if (id > USTEER_NR_CANDIDATE_PREFERENCE)
++			break;
++		pos += 4 + 2 * sublen;
++	}
++
++	if (pos > len)
++		goto unchanged;
++
++	snprintf(buf, sizeof(buf), "%.*s%02x01%02x%s", (int) pos, nr,
++		 USTEER_NR_CANDIDATE_PREFERENCE, pref, nr + pos);
++	blobmsg_add_string(&b, "", buf);
++	return;
++
++unchanged:
++	blobmsg_add_string(&b, "", nr);
++}
++
++/* For a station whose signal falls fast: the upper band of another host
++ * first, where it is best off if it hears it well enough already; else the
++ * 2.4 GHz of its own host, which reaches further and keeps it on the same
++ * host; then the 2.4 GHz of another host; the upper band of its own host
++ * last, as a station leaving its host on 2.4 GHz leaves that behind too. */
++static uint8_t
++usteer_fall_preference(struct usteer_node *node)
++{
++	bool upper = node->freq > 4000;
++
++	if (node->type == NODE_TYPE_REMOTE)
++		return upper ? 255 : 150;
++
++	return upper ? 100 : 200;
++}
++
+ static void
+ usteer_ubus_disassoc_add_neighbor(struct sta_info *si, struct usteer_node *node)
+ {
+@@ -639,24 +776,31 @@
+ 	blobmsg_close_array(&b, c);
+ }
+ 
++/* Name every node but the station's own. With prefer, each goes with the
++ * BSS Transition Candidate Preference of usteer_fall_preference(), the most
++ * preferred first. */
+ static void
+-usteer_ubus_disassoc_add_neighbors(struct sta_info *si)
++usteer_ubus_disassoc_add_neighbors(struct sta_info *si, bool prefer)
+ {
+ 	struct usteer_node *node, *last_remote_neighbor = NULL;
+-	int i = 0;
++	struct usteer_node *list[32];
++	unsigned int max = config.max_neighbor_reports;
++	unsigned int i = 0, j;
+ 	void *c;
+ 
+-	c = blobmsg_open_array(&b, "neighbors");
++	if (max > ARRAY_SIZE(list))
++		max = ARRAY_SIZE(list);
++
+ 	for_each_local_node(node) {
+-		if (i >= config.max_neighbor_reports)
++		if (i >= max)
+ 			break;
+ 		if (si->node == node)
+ 			continue;
+-		if (usteer_add_nr_entry(si->node, node))
+-			i++;
++		if (usteer_nr_hex(si->node, node))
++			list[i++] = node;
+ 	}
+ 
+-	while (i < config.max_neighbor_reports) {
++	while (i < max) {
+ 		node = usteer_node_get_next_neighbor(si->node, last_remote_neighbor);
+ 		if (!node) {
+ 			/* No more nodes available */
+@@ -664,21 +808,47 @@
+ 		}
+ 
+ 		last_remote_neighbor = node;
+-		if (usteer_add_nr_entry(si->node, node))
+-			i++;
++		if (usteer_nr_hex(si->node, node))
++			list[i++] = node;
++	}
++
++	if (prefer) {
++		/* Most preferred first, the order otherwise kept */
++		for (j = 1; j < i; j++) {
++			struct usteer_node *cur = list[j];
++			int k = j - 1;
++
++			while (k >= 0 && usteer_fall_preference(list[k]) <
++					 usteer_fall_preference(cur)) {
++				list[k + 1] = list[k];
++				k--;
++			}
++			list[k + 1] = cur;
++		}
++	}
++
++	c = blobmsg_open_array(&b, "neighbors");
++	for (j = 0; j < i; j++) {
++		const char *nr = usteer_nr_hex(si->node, list[j]);
++
++		if (prefer)
++			usteer_add_nr_entry_pref(nr, usteer_fall_preference(list[j]));
++		else
++			blobmsg_add_string(&b, "", nr);
+ 	}
+ 	blobmsg_close_array(&b, c);
+ }
+ 
+-int usteer_ubus_bss_transition_request(struct sta_info *si,
+-                                       uint8_t dialog_token,
+-                                       bool disassoc_imminent,
+-                                       uint32_t disassoc_timer,
+-                                       bool abridged,
+-                                       uint8_t validity_period,
+-                                       struct usteer_node *target_node)
++static int
++usteer_ubus_send_bss_transition_request(struct sta_info *si,
++					uint8_t dialog_token,
++					bool disassoc_imminent,
++					uint32_t disassoc_timer,
++					bool abridged,
++					uint8_t validity_period,
++					struct usteer_node *target_node,
++					bool prefer)
+ {
+-	struct usteer_local_node *ln = container_of(si->node, struct usteer_local_node, node);
+ 
+ 	blob_buf_init(&b, 0);
+ 	blobmsg_printf(&b, "addr", MAC_ADDR_FMT, MAC_ADDR_DATA(si->sta->addr));
+@@ -695,12 +865,40 @@
+ 	if (!target_node) {
+ 		/* Add all known neighbors if no specific target set */
+ 		MSG(VERBOSE, "roaming station " MAC_ADDR_FMT " without target\n", MAC_ADDR_DATA(si->sta->addr));
+-		usteer_ubus_disassoc_add_neighbors(si);
++		usteer_ubus_disassoc_add_neighbors(si, prefer);
+ 	} else {
+ 		MSG(VERBOSE, "roaming station " MAC_ADDR_FMT " to " MAC_ADDR_FMT " (%s) disassociation timer %u, signal %d\n", MAC_ADDR_DATA(si->sta->addr), MAC_ADDR_DATA(target_node->bssid), usteer_node_name(target_node), disassoc_timer, si->signal);
+ 		usteer_ubus_disassoc_add_neighbor(si, target_node);
+ 	}
+-	return ubus_invoke(ubus_ctx, ln->obj_id, "bss_transition_request", b.head, NULL, 0, 100);
++	return usteer_ubus_sta_invoke(si, "bss_transition_request", STA_INVOKE_TIMEOUT);
++}
++
++int usteer_ubus_bss_transition_request(struct sta_info *si,
++                                       uint8_t dialog_token,
++                                       bool disassoc_imminent,
++                                       uint32_t disassoc_timer,
++                                       bool abridged,
++                                       uint8_t validity_period,
++                                       struct usteer_node *target_node)
++{
++	return usteer_ubus_send_bss_transition_request(si, dialog_token,
++						       disassoc_imminent,
++						       disassoc_timer, abridged,
++						       validity_period,
++						       target_node, false);
++}
++
++/* Name every node, without disassociation imminent, to a station whose
++ * signal falls fast, each with its preference */
++int usteer_ubus_bss_transition_request_fall(struct sta_info *si,
++					    uint8_t dialog_token,
++					    bool abridged,
++					    uint8_t validity_period)
++{
++	return usteer_ubus_send_bss_transition_request(si, dialog_token, false,
++						       0, abridged,
++						       validity_period, NULL,
++						       true);
+ }
+ 
+ int usteer_ubus_band_steering_request(struct sta_info *si,
+@@ -737,14 +935,13 @@
+ 	blobmsg_close_array(&b, c);
+ 	if (sizeof(si->node) > 0) {
+ 		MSG(VERBOSE, "band steering station " MAC_ADDR_FMT " disassociation timer %u, signal %d\n", MAC_ADDR_DATA(si->sta->addr), disassoc_timer, si->signal);
+-		return ubus_invoke(ubus_ctx, ln->obj_id, "bss_transition_request", b.head, NULL, 0, 100);
++		return usteer_ubus_sta_invoke(si, "bss_transition_request", STA_INVOKE_TIMEOUT);
+ 	} else
+ 		MSG(VERBOSE, "band steering no targets found for station " MAC_ADDR_FMT "\n", MAC_ADDR_DATA(si->sta->addr));
+ }
+ 
+ int usteer_ubus_trigger_link_measurement(struct sta_info *si)
+ {
+-	struct usteer_local_node *ln = container_of(si->node, struct usteer_local_node, node);
+ 
+ 	if (!usteer_sta_supports_link_measurement(si))
+ 		return 0;
+@@ -753,44 +950,162 @@
+ 	blobmsg_printf(&b, "addr", MAC_ADDR_FMT, MAC_ADDR_DATA(si->sta->addr));
+ 	blobmsg_add_u32(&b, "tx-power-used", 5);
+ 	blobmsg_add_u32(&b, "tx-power-max", 10);
+-	return ubus_invoke(ubus_ctx, ln->obj_id, "link_measurement_req", b.head, NULL, 0, 100);
++	return usteer_ubus_sta_invoke(si, "link_measurement_req", STA_INVOKE_TIMEOUT);
++}
++
++#define USTEER_SCAN_MAX_CHANNELS	32
++
++struct usteer_scan_channel {
++	uint8_t op_class;
++	uint8_t channel;
++};
++
++/* Global operating class and channel number of a 20 MHz channel
++ * (802.11-2024 Annex E, Table E-4). The classes of wider channels name
++ * every 20 MHz channel of the block, which a station would all measure. */
++static bool
++usteer_freq_to_op_class(int freq, uint8_t *op_class, uint8_t *channel)
++{
++	if (freq >= 2412 && freq <= 2472) {
++		*op_class = 81;
++		*channel = (freq - 2407) / 5;
++	} else if (freq == 2484) {
++		*op_class = 82;
++		*channel = 14;
++	} else if (freq >= 5180 && freq <= 5240) {
++		*op_class = 115;
++		*channel = (freq - 5000) / 5;
++	} else if (freq >= 5260 && freq <= 5320) {
++		*op_class = 118;
++		*channel = (freq - 5000) / 5;
++	} else if (freq >= 5500 && freq <= 5720) {
++		*op_class = 121;
++		*channel = (freq - 5000) / 5;
++	} else if (freq >= 5745 && freq <= 5885) {
++		*op_class = 125;
++		*channel = (freq - 5000) / 5;
++	} else if (freq >= 5955 && freq <= 7115) {
++		*op_class = 131;
++		*channel = (freq - 5950) / 5;
++	} else {
++		return false;
++	}
++
++	return true;
++}
++
++static int
++usteer_scan_channel_add(struct usteer_scan_channel *list, int n,
++			struct usteer_node *node, const char *ssid)
++{
++	uint8_t op_class, channel;
++	int i;
++
++	if (node->disabled || strcmp(node->ssid, ssid) != 0)
++		return n;
++
++	if (!usteer_freq_to_op_class(node->freq, &op_class, &channel))
++		return n;
++
++	for (i = 0; i < n; i++)
++		if (list[i].op_class == op_class && list[i].channel == channel)
++			return n;
++
++	if (n == USTEER_SCAN_MAX_CHANNELS)
++		return n;
++
++	list[n].op_class = op_class;
++	list[n].channel = channel;
++
++	return n + 1;
+ }
+ 
+ int usteer_ubus_trigger_client_scan(struct sta_info *si)
+ {
+-	struct usteer_local_node *ln = container_of(si->node, struct usteer_local_node, node);
++	struct usteer_scan_channel list[USTEER_SCAN_MAX_CHANNELS];
++	struct usteer_remote_node *rn;
++	struct usteer_node *node;
++	void *reports, *report, *channels;
++	int i, j, n;
+ 
+ 	if (!usteer_sta_supports_beacon_measurement_mode(si, BEACON_MEASUREMENT_ACTIVE)) {
+ 		MSG(DEBUG, "STA does not support beacon measurement sta=" MAC_ADDR_FMT "\n", MAC_ADDR_DATA(si->sta->addr));
+ 		return 0;
+ 	}
+ 
+-	si->scan_band = !si->scan_band;
++	/* The channels the nodes of this SSID use, the current one first:
++	 * its class goes in the request, so the station knows it. */
++	n = usteer_scan_channel_add(list, 0, si->node, si->node->ssid);
++	if (!n)
++		return 0;
++
++	for_each_local_node(node)
++		n = usteer_scan_channel_add(list, n, node, si->node->ssid);
++
++	for_each_remote_node(rn)
++		n = usteer_scan_channel_add(list, n, &rn->node, si->node->ssid);
+ 
+ 	blob_buf_init(&b, 0);
+ 	blobmsg_printf(&b, "addr", MAC_ADDR_FMT, MAC_ADDR_DATA(si->sta->addr));
+ 	blobmsg_add_string(&b, "ssid", si->node->ssid);
+ 	blobmsg_add_u32(&b, "mode", BEACON_MEASUREMENT_ACTIVE);
+ 	blobmsg_add_u32(&b, "duration", config.roam_scan_interval / 100);
+-	blobmsg_add_u32(&b, "channel", 0);
+-	blobmsg_add_u32(&b, "op_class", si->scan_band ? 1 : 12);
+-	return ubus_invoke(ubus_ctx, ln->obj_id, "rrm_beacon_req", b.head, NULL, 0, 100);
++
++	/* Channel 255 asks for the channels of the AP Channel Reports,
++	 * one per operating class (802.11-2024 9.4.2.19.7). */
++	blobmsg_add_u32(&b, "op_class", list[0].op_class);
++	blobmsg_add_u32(&b, "channel", 255);
++
++	reports = blobmsg_open_array(&b, "channel_reports");
++	for (i = 0; i < n; i++) {
++		for (j = 0; j < i; j++)
++			if (list[j].op_class == list[i].op_class)
++				break;
++		if (j < i)
++			continue;
++
++		report = blobmsg_open_table(&b, "");
++		blobmsg_add_u32(&b, "op_class", list[i].op_class);
++		channels = blobmsg_open_array(&b, "channels");
++		for (j = i; j < n; j++)
++			if (list[j].op_class == list[i].op_class)
++				blobmsg_add_u32(&b, "", list[j].channel);
++		blobmsg_close_array(&b, channels);
++		blobmsg_close_table(&b, report);
++	}
++	blobmsg_close_array(&b, reports);
++
++	return usteer_ubus_sta_invoke(si, "rrm_beacon_req", STA_INVOKE_TIMEOUT);
+ }
+ 
+ void usteer_ubus_kick_client(struct sta_info *si, uint32_t kick_reason_code)
+ {
+-	struct usteer_local_node *ln = container_of(si->node, struct usteer_local_node, node);
+ 
+ 	blob_buf_init(&b, 0);
+ 	blobmsg_printf(&b, "addr", MAC_ADDR_FMT, MAC_ADDR_DATA(si->sta->addr));
+ 	blobmsg_add_u32(&b, "reason", kick_reason_code);
+ 	blobmsg_add_u8(&b, "deauth", 1);
+-	ubus_invoke(ubus_ctx, ln->obj_id, "del_client", b.head, NULL, 0, 100);
++	usteer_ubus_sta_invoke(si, "del_client", STA_DEL_TIMEOUT);
+ 	usteer_sta_disconnected(si);
+ 	si->kick_count++;
+ 	si->roam_kick = current_time;
+ }
+ 
++/* Have hostapd forget a station that is gone. With silent no frame goes to
++ * it; a hostapd without silent sends a Disassociation frame, which the
++ * station ignores, being associated to another BSS. */
++void usteer_ubus_remove_client(struct sta_info *si)
++{
++	blob_buf_init(&b, 0);
++	blobmsg_printf(&b, "addr", MAC_ADDR_FMT, MAC_ADDR_DATA(si->sta->addr));
++	blobmsg_add_u32(&b, "reason", 8); /* WLAN_REASON_DISASSOC_STA_HAS_LEFT */
++	blobmsg_add_u8(&b, "silent", 1);
++	if (usteer_ubus_sta_invoke(si, "del_client", STA_DEL_TIMEOUT))
++		return;
++
++	usteer_sta_disconnected(si);
++}
++
+ void usteer_ubus_init(struct ubus_context *ctx)
+ {
+ 	ubus_add_object(ctx, &usteer_obj);
+--- a/usteer.h	2026-12-24 03:53:40.467158882 +0100
++++ b/usteer.h	2026-12-24 03:53:39.785158737 +0100
+@@ -31,6 +31,13 @@
+ 
+ #define NO_SIGNAL 0xff
+ 
++/* Signal updates of a connected station kept for roam_drop_interval */
++#define USTEER_SIGNAL_HISTORY 16
++
++/* Requests for 5 GHz a station leaves unanswered in a row before it gets
++ * no more within its connection */
++#define USTEER_BAND_RETURN_MAX_MISSES 3
++
+ #define __STR(x)		#x
+ #define _STR(x)			__STR(x)
+ 
+@@ -179,6 +186,7 @@
+ 
+ 	uint32_t aggressiveness;
+ 	struct blob_attr *aggressiveness_mac_list;
++	struct blob_attr *log_mac_list;
+ 	uint32_t aggressive_disassoc_timer;
+ 	uint32_t reassociation_delay;
+ 
+@@ -199,6 +207,16 @@
+ 	int32_t roam_trigger_snr;
+ 	uint32_t roam_trigger_interval;
+ 
++	uint32_t roam_drop_threshold;
++	uint32_t roam_drop_interval;
++
++	int32_t band_return_snr;
++	uint32_t band_return_interval;
++
++	uint32_t roam_reject_limit;
++
++	uint32_t moved_sta_timeout;
++
+ 	uint32_t roam_kick_delay;
+ 
+ 	uint32_t band_steering_interval;
+@@ -219,6 +237,7 @@
+ 	uint32_t event_log_mask;
+ 
+ 	struct blob_attr *ssid_list;
++	struct blob_attr *host_list;
+ };
+ 
+ struct usteer_bss_tm_query {
+@@ -255,13 +274,31 @@
+ 	uint64_t created;
+ 	uint64_t seen;
+ 
++	/* When the station connected, 0 if unknown: to a local node as
++	 * nl80211 gives it, to a remote one as its host reports it */
+ 	uint64_t connected_since;
+ 	uint64_t last_connected;
+ 
++	/* When a local node last heard the station, as nl80211 gives it, 0 if
++	 * unknown */
++	uint64_t heard;
++
++	/* Local nodes only: whether hostapd lets the station through, its key
++	 * handshake done */
++	bool authorized;
++
+ 	int signal;
+ 
++	struct {
++		uint64_t time;
++		int signal;
++	} signal_history[USTEER_SIGNAL_HISTORY];
++	uint8_t signal_history_pos;
++
+ 	uint8_t rrm;
+ 	bool bss_transition;
++	/* Of a station of a remote node: whether its host told */
++	bool bss_transition_known;
+ 	bool mbo;
+ 
+ 	enum roam_trigger_state roam_state;
+@@ -272,12 +309,37 @@
+ 	uint64_t roam_kick;
+ 	uint64_t roam_scan_start;
+ 	uint64_t roam_scan_timeout_start;
++	uint64_t roam_drop_time;
++
++	uint64_t band_return_scan;
++	uint64_t band_return_time;
++	bool band_return_counted;
++	uint8_t band_return_misses;
++
++	uint64_t roam_request_time;
++	bool roam_request_counted;
++	uint8_t roam_rejects;
+ 
+ 	struct {
+ 		uint8_t status_code;
+ 		uint64_t timestamp;
+ 	} bss_transition_response;
+ 
++	/* What was logged last of a station of log_mac_list */
++	struct {
++		uint64_t link_time;
++		int link_signal;
++		uint32_t tx_retries;
++		uint32_t tx_failed;
++		bool link_inactive;
++
++		int remote_signal;
++		uint64_t remote_seen;
++
++		int roam_signal;
++		uint32_t roam_hash;
++	} dbg;
++
+ 	struct {
+ 		bool below_snr;
+ 		int signal_threshold;
+@@ -289,7 +351,6 @@
+ 
+ 	uint32_t below_min_snr;
+ 
+-	uint8_t scan_band : 1;
+ 	uint8_t connected : 2;
+ };
+ 
+@@ -303,6 +364,9 @@
+ 
+ 	uint32_t aggressiveness;
+ 
++	/* In log_mac_list */
++	bool logged;
++
+ 	uint8_t addr[6];
+ };
+ 
+@@ -321,6 +385,9 @@
+ 
+ 	uint8_t rcpi;
+ 	uint8_t rsni;
++
++	/* From a Beacon report, not a Link Measurement Report */
++	bool beacon;
+ };
+ 
+ extern struct ubus_context *ubus_ctx;
+@@ -353,6 +420,7 @@
+ 
+ void usteer_ubus_init(struct ubus_context *ctx);
+ void usteer_ubus_kick_client(struct sta_info *si, uint32_t kick_reason_code);
++void usteer_ubus_remove_client(struct sta_info *si);
+ int usteer_ubus_trigger_client_scan(struct sta_info *si);
+ int usteer_ubus_band_steering_request(struct sta_info *si,
+                                       uint8_t dialog_token,
+@@ -367,6 +435,10 @@
+                                        bool abridged,
+                                        uint8_t validity_period,
+                                        struct usteer_node *target_node);
++int usteer_ubus_bss_transition_request_fall(struct sta_info *si,
++					    uint8_t dialog_token,
++					    bool abridged,
++					    uint8_t validity_period);
+ 
+ struct sta *usteer_sta_get(const uint8_t *addr, bool create);
+ struct sta_info *usteer_sta_info_get(struct sta *sta, struct usteer_node *node, bool *create);
+@@ -375,6 +447,8 @@
+ bool usteer_sta_supports_link_measurement(struct sta_info *si);
+ 
+ void usteer_sta_disconnected(struct sta_info *si);
++bool usteer_sta_info_moved(struct sta_info *si);
++bool usteer_sta_info_left(struct sta_info *si);
+ void usteer_sta_info_update_timeout(struct sta_info *si, int timeout);
+ void usteer_sta_info_update(struct sta_info *si, int signal, bool avg);
+ 
+@@ -399,10 +473,15 @@
+ 
+ void config_set_ssid_list(struct blob_attr *data);
+ void config_get_ssid_list(struct blob_buf *buf);
++void config_set_host_list(struct blob_attr *data);
++void config_get_host_list(struct blob_buf *buf);
+ 
+ void config_set_aggressiveness_mac_list(struct blob_attr *data);
+ void config_get_aggressiveness_mac_list(struct blob_buf *buf);
+ 
++void config_set_log_mac_list(struct blob_attr *data);
++void config_get_log_mac_list(struct blob_buf *buf);
++
+ int usteer_interface_init(void);
+ void usteer_interface_add(const char *name);
+ void usteer_sta_node_cleanup(struct usteer_node *node);
+@@ -423,8 +502,27 @@
+ void usteer_measurement_report_del(struct usteer_measurement_report *mr);
+ 
+ struct usteer_measurement_report *
+-usteer_measurement_report_add(struct sta *sta, struct usteer_node *node, uint8_t rcpi, uint8_t rsni, uint64_t timestamp);
++usteer_measurement_report_add(struct sta *sta, struct usteer_node *node, uint8_t rcpi, uint8_t rsni, uint64_t timestamp, bool beacon);
+ 
+ 
+ int usteer_ubus_trigger_link_measurement(struct sta_info *si);
++
++/* What usteer does with the stations of log_mac_list, and what hostapd says
++ * of them, goes to the log as "dbg <station> <node>: ..." */
++bool usteer_mac_logged(const uint8_t *addr);
++void usteer_sta_update_logged(void);
++void usteer_log_text(const uint8_t *addr, struct usteer_node *node,
++		     const char *text);
++void usteer_log(const uint8_t *addr, struct usteer_node *node,
++		const char *format, ...) __attribute__((format(printf, 3, 4)));
++void usteer_log_blob(const uint8_t *addr, struct usteer_node *node,
++		     const char *what, struct blob_attr *msg);
++
++#define STA_LOG(_si, _format, ...)						\
++	do {									\
++		if ((_si)->sta->logged)						\
++			usteer_log((_si)->sta->addr, (_si)->node, _format,	\
++				   ##__VA_ARGS__);				\
++	} while (0)
++
+ #endif

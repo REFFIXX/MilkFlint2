@@ -9,6 +9,7 @@
 
 adguardhome off
 banip off
+bridger on
 burrow on
 burrow-tunnel on
 ddns on
