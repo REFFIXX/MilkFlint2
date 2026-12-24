@@ -1,4 +1,4 @@
-# MilkFlint2 3.2.4
+# MilkFlint2 1.0.3
 
 OpenWrt `main` (`dad8b7a1014e362f79dc80c8f76438d6b224a28b`) · kernel **6.18** · GL.iNet GL-MT6000 (Flint 2) only · **Monokai milk** theme.
 

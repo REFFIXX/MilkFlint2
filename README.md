@@ -102,9 +102,9 @@
 
 <h2><img src="https://img.shields.io/badge/%E2%97%8F-ffd866?style=flat-square" alt=""> Releases</h2>
 
-### 3.2.4
+### 1.0.3
 
-DNS and AdGuard Home update for **MilkFlint2 3.2.4**. Set IPv4 DNS servers per network under **Network → VLANs & ports**, use routed DNS servers from the DNS page, and allow each VLAN to reach only its configured DNS servers on TCP/UDP 53. The image includes AdGuard Home **1.0.3** and its redesigned web interface. **Keep settings: ON** when upgrading from MilkFlint2 `1.0.0`–`1.0.2`; **OFF** (`sysupgrade -n`) from GL.iNet stock and official OpenWrt. See [`docs/RELEASE-3.2.4.md`](docs/RELEASE-3.2.4.md).
+DNS and AdGuard Home update for **MilkFlint2 1.0.3**. Set IPv4 DNS servers per network under **Network → VLANs & ports**, use routed DNS servers from the DNS page, and allow each VLAN to reach only its configured DNS servers on TCP/UDP 53. The image includes AdGuard Home **1.0.3** and its redesigned web interface. **Keep settings: ON** when upgrading from MilkFlint2 `1.0.0`–`1.0.2`; **OFF** (`sysupgrade -n`) from GL.iNet stock and official OpenWrt. See [`docs/RELEASE-1.0.3.md`](docs/RELEASE-1.0.3.md).
 
 ### 1.0.2
 
