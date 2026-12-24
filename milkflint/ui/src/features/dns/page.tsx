@@ -672,7 +672,7 @@ export function DnsPage(): ReactElement {
                         {
                           value: 'own',
                           label: 'Another server on your network',
-                          hint: 'Such as a Pi-hole or AdGuard Home: devices ask it directly, so it sees and filters each device’s lookups.',
+                          hint: 'Such as a Pi-hole or AdGuard Home on this network or another subnet. Routes and firewall rules must allow DNS traffic.',
                           icon: ServerCogIcon,
                         },
                       ]}
@@ -686,7 +686,7 @@ export function DnsPage(): ReactElement {
                           <Field
                             id="dns-own-ipv4"
                             label="IPv4 address"
-                            hint="Use a reserved address. Comma-separate two for redundancy."
+                            hint="Use reserved addresses. Comma-separate two for redundancy. Routes and firewall rules must allow DNS traffic."
                             error={errors.form.ownIpv4}
                           >
                             <Input

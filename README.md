@@ -102,6 +102,10 @@
 
 <h2><img src="https://img.shields.io/badge/%E2%97%8F-ffd866?style=flat-square" alt=""> Releases</h2>
 
+### 3.2.4
+
+DNS and AdGuard Home update for **MilkFlint2 3.2.4**. Set IPv4 DNS servers per network under **Network → VLANs & ports**, use routed DNS servers from the DNS page, and allow each VLAN to reach only its configured DNS servers on TCP/UDP 53. The image includes AdGuard Home **1.0.3** and its redesigned web interface. **Keep settings: ON** when upgrading from MilkFlint2 `1.0.0`–`1.0.2`; **OFF** (`sysupgrade -n`) from GL.iNet stock and official OpenWrt. See [`docs/RELEASE-3.2.4.md`](docs/RELEASE-3.2.4.md).
+
 ### 1.0.2
 
 Performance, roaming, and USB sharing release for **MilkFlint2 1.0.2**. Software flow offload can keep Smart Queue download shaping, CAKE/`cake_mq` gets the fairness and GSO fixes, usteer-next-r5 keeps the pinned security checks, `bridger` plus the MT7531 FDB fix help multi-AP LAN roaming, and USB sharing can format a disk, pick a folder, add share accounts, and offer Time Machine. **Keep settings: ON** from `1.0.0` or `1.0.1`; **OFF** (`sysupgrade -n`) from GL.iNet stock, official OpenWrt, and older MilkFlint builds. See [`docs/RELEASE-1.0.2.md`](docs/RELEASE-1.0.2.md).

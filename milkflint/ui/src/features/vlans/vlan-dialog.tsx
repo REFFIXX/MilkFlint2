@@ -405,6 +405,24 @@ export function VlanDialog({
                     </SelectContent>
                   </Select>
                 </Field>
+                <Field
+                  id="vlan-dns"
+                  label="DNS servers for this network"
+                  hint="Optional IPv4 addresses, separated by commas. A server on another subnet works when routes and firewall rules allow DNS (TCP/UDP 53)."
+                  error={errors.dnsServers}
+                  className="sm:col-span-3"
+                >
+                  <Input
+                    id="vlan-dns"
+                    className="font-mono tabular"
+                    placeholder="192.168.44.53, 1.1.1.1"
+                    value={draft.dnsServers}
+                    aria-invalid={errors.dnsServers !== undefined}
+                    onChange={(e) => {
+                      set('dnsServers', e.target.value);
+                    }}
+                  />
+                </Field>
               </div>
             )}
 

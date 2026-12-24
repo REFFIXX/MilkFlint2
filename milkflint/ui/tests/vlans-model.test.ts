@@ -130,6 +130,70 @@ test('saveVlanChanges creates bridge, tagged trunk entry, interface, DHCP, firew
   assert.ok(changes.some((c) => c.op === 'add' && c.config === 'firewall' && c.name === 'milkflint_vlan_dns_vlan44'));
 });
 
+test('per-network DNS is saved as DHCP option 6 and opens only DNS to the configured resolver', () => {
+  const inputs = baseInputs();
+  inputs.dhcp.push(
+    section('dhcp', 'vlan44', {
+      interface: 'vlan44',
+      dhcp_option: ['3,192.168.44.1', '6,192.168.44.53', 'tag:iot,6,192.168.44.54'],
+    }),
+  );
+  inputs.network.push(
+    section('device', 'br_vlan44', { type: 'bridge', name: 'br-vlan44', ports: ['lan4.44'] }),
+    section('interface', 'vlan44', { proto: 'static', device: 'br-vlan44', ipaddr: '192.168.44.1', netmask: '255.255.255.0' }),
+  );
+  inputs.milkflint.push(section('vlan', 'vlan44', { label: 'DNS Network', vid: '44' }));
+  inputs.firewall.push(
+    section('zone', 'zone_vlan44', { name: 'vlan44', network: ['vlan44'], input: 'ACCEPT', output: 'ACCEPT', forward: 'REJECT' }),
+  );
+  const state = parseVlanState(inputs);
+  const network = state.networks.find((n) => n.id === 'vlan44');
+  assert.ok(network);
+  assert.equal(network.dnsServers, '192.168.44.53');
+
+  const changes = saveVlanChanges({ ...draftFromVlan(network, state), dnsServers: '192.168.44.54, 192.168.44.53' }, state);
+  const dhcp = changes.find((change) => change.op === 'set' && change.config === 'dhcp' && change.section === 'vlan44');
+  assert.equal(
+    dhcp?.op === 'set' ? JSON.stringify(dhcp.values['dhcp_option']) : '',
+    JSON.stringify(['3,192.168.44.1', 'tag:iot,6,192.168.44.54', '6,192.168.44.54,192.168.44.53']),
+  );
+  const dnsRule = changes.find(
+    (change): change is Extract<(typeof changes)[number], { op: 'add' }> =>
+      change.op === 'add' && change.config === 'firewall' && change.name === 'milkflint_vlan_forward_dns_vlan44',
+  );
+  assert.ok(dnsRule);
+  assert.deepEqual(dnsRule.values['dest_ip'], ['192.168.44.54', '192.168.44.53']);
+  assert.equal(dnsRule.values['dest_port'], '53');
+});
+
+test('per-network DNS can be cleared without deleting unrelated DHCP options or tagged DNS', () => {
+  const inputs = baseInputs();
+  inputs.dhcp[0] = section('dhcp', 'lan', {
+    interface: 'lan',
+    dhcp_option: ['3,192.168.8.1', '6,192.168.8.53', 'tag:iot,6,192.168.8.54'],
+  });
+  const state = parseVlanState(inputs);
+  const main = state.networks.find((network) => network.id === 'lan');
+  assert.ok(main !== undefined);
+  assert.equal(main.dnsServers, '192.168.8.53');
+  const changes = saveVlanChanges({ ...draftFromVlan(main, state), dnsServers: '' }, state);
+  const dhcp = changes.find((change) => change.op === 'set' && change.config === 'dhcp' && change.section === 'lan');
+  assert.deepEqual(dhcp?.op === 'set' ? dhcp.values['dhcp_option'] : undefined, ['3,192.168.8.1', 'tag:iot,6,192.168.8.54']);
+  assert.ok(
+    !changes.some(
+      (change) =>
+        (change.op === 'add' && change.name === 'milkflint_vlan_forward_dns_lan') ||
+        (change.op === 'set' && change.section === 'milkflint_vlan_forward_dns_lan'),
+    ),
+  );
+});
+
+test('per-network DNS rejects invalid IPv4 addresses', () => {
+  const state = parseVlanState(baseInputs());
+  const draft = { ...newVlanDraft(state), dnsServers: '192.168.44.53, invalid' };
+  assert.match(validateVlanDraft(draft, state).dnsServers ?? '', /IPv4/);
+});
+
 test('deleteVlanChanges safely returns physical ports and Wi-Fi SSIDs back to Main Network', () => {
   const inputs = baseInputs();
   inputs.network = [
