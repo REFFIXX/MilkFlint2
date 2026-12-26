@@ -1055,6 +1055,12 @@ def check_apk_feeds_and_footstrap() -> None:
     move_at = workflow.find("pkg=feeds/logviewer/luci-app-log-viewer")
     if apply_at < 0 or move_at < 0 or apply_at > move_at:
         fail("build-firmware.yml must apply feeds-logviewer patches before moving the logviewer feed root")
+    for folder in sorted((ROOT / "package/milkflint/patches/feeds-packages").iterdir()):
+        if folder.is_dir() and f"patches/feeds-packages/{folder.name}/" not in workflow:
+            fail(f"the firmware build does not copy the patches of {folder.name}, so they are not in the image")
+    firewall = (ROOT / "package/milkflint/milkflint-ui/files/features/firewall-log/rpcd.uc").read_text()
+    if "args: { verdict:" not in firewall or "args: { key:" not in firewall:
+        fail("firewall-log events and set_key must declare ubus args or rpcd rejects the UI call")
 
 
 def check_ap_bssid_phy() -> None:

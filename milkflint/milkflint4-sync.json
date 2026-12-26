@@ -1,5 +1,5 @@
 {
-  "commit": "v3.2.7",
+  "commit": "v3.2.8",
   "words": [
     ["MilkFlint4", "MilkFlint2"],
     ["milkflint4", "milkflint2"],
@@ -36,6 +36,12 @@
     "package/milkflint/milkflint2-lcd-control",
     "package/milkflint/patches/feeds-packages/glinet-panel-ui",
     "package/milkflint/patches/feeds-packages/ucode-mod-lvgl",
+    "milkflint/ui/src/features/tuning/fan*",
+    "milkflint/ui/tests/fan.test.ts",
+    "milkflint/ui/tests/sensor-names.test.ts",
+    "milkflint/router-tests/fan.uc",
+    "package/milkflint/milkflint-ui/files/features/tuning/bin/fan*",
+    "scripts/wait-for-milkflint2.sh",
     ".github/FUNDING.yml",
     "docs",
     "README.md",

@@ -6,7 +6,7 @@ OpenWrt firmware for **GL-MT6000 (Flint 2)** · MT7986A · kernel **6.18** · `m
 
 - **MilkFlint4 comes first.** This firmware is MilkFlint4 for the Flint 2: the same code, without what the Flint 2 has no hardware for. A fix or a feature that both can use goes into MilkFlint4, and comes here with its next release. Only what is about this board is changed here. See **Following MilkFlint4**.
 - **Base:** OpenWrt `main` `204b548ec5`, the one of MilkFlint4 3.2.7.
-- **Version:** `milkflint/diffconfig` → `CONFIG_VERSION_NUMBER` (currently **1.0.7**). Tags: `v*`. Firmware CI: `build-openwrt.yml` runs on the owner's self-hosted runner for each push to `main` (artifact) and each `v*` tag (GitHub release). `build-firmware.yml` is the manual build on GitHub's runners; `build-openwrt.yml` runs its steps by name through `scripts/workflow-step.py`.
+- **Version:** `milkflint/diffconfig` → `CONFIG_VERSION_NUMBER` (currently **1.0.8**). Tags: `v*`. Firmware CI: `build-openwrt.yml` runs on the owner's self-hosted runner for each push to `main` (artifact) and each `v*` tag (GitHub release). `build-firmware.yml` is the manual build on GitHub's runners; `build-openwrt.yml` runs its steps by name through `scripts/workflow-step.py`.
 - **Release notes:** `docs/RELEASE-*.md`. GitHub release publishes from that workflow after a successful world build.
 - **Pull-request gate** (`.github/workflows/check.yml`, also on push to `main`):
   - `python3 scripts/check-milkflint.py`
@@ -19,6 +19,7 @@ OpenWrt firmware for **GL-MT6000 (Flint 2)** · MT7986A · kernel **6.18** · `m
   - Committed UI under `package/milkflint/milkflint-ui/htdocs` must match `node scripts/package.ts`
 - **The runner** is on the owner's PC, next to the one of MilkFlint4, with the label `milkflint2`. It builds in `~/openwrt-build-milkflint2` and `~/openwrt-vm-build-milkflint2`; the downloads and ccache in `~/openwrt-cache` are shared. Do not edit or build there by hand. `scripts/wait-for-pc.sh` lets a job wait while the other runner has one. The repository is public, so never give a workflow with a `pull_request` trigger `runs-on: self-hosted`.
 - **VM test** (`.github/workflows/vm-test.yml`, `milkflint/vm-tests/`): runs on the same PC with KVM. It builds this firmware's packages for a PC and starts them in two virtual machines: an upgrade from the last release with every feature on, and a clean flash with a power cut and a snapshot that is put back. A release waits for it. To test a branch, push it as `vm-test/<name>`. It has no Flint 2 radios, switch, or flash, so it says nothing about those.
+- **Packet tests** (`network-tests.yml`, `milkflint/ui/tests/router/`) and **Router tests** (`router-tests.yml`, `milkflint/router-tests/`) run on GitHub's machines, on pull requests and `main`. A release waits for both, and for the VM test.
 - Every page of the UI has a test in `milkflint/vm-tests/vm/features/<page>.sh`, or a line with the reason in `milkflint/vm-tests/untested.txt`. `scripts/check-image.py` stops the build when a package of `milkflint/diffconfig` is not in the image. Do not loosen a check to make a build pass.
 - **Hardware scope:** GL-MT6000 (Flint 2) **only** — MT7986A, kernel **6.18**, `mt7915e` (`phy0` 2.4 GHz + `phy1` 5 GHz, **Wi-Fi 6 only** — no 6 GHz, no MLO, no Wi-Fi 7).
 - **Explicit prohibitions:**

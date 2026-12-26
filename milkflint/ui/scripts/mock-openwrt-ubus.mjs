@@ -414,6 +414,7 @@ let tailscaleOn = false;
 const tunnel = { installed: false, enabled: false, token: false };
 let adguardOn = false;
 let tuningSteering = '1';
+let iperfOn = false;
 let tuningGovernor = 'schedutil';
 let benchState = null;
 let notifyState = {
@@ -1518,6 +1519,11 @@ function milkflintStub(object, method, params = {}) {
         return { error: 'Enter a valid server URL and topic first.' };
       return { sent: true };
     }
+    case 'milkflint.diagnostics iperf':
+      return { installed: true, running: iperfOn };
+    case 'milkflint.diagnostics iperf_set':
+      iperfOn = params.enabled === true;
+      return { installed: true, running: iperfOn };
     case 'milkflint.diagnostics overview':
       return {
         mode: 'router',
@@ -1765,7 +1771,14 @@ function milkflintStub(object, method, params = {}) {
       };
     case 'milkflint.contentfilter status':
       return {
-        ready: { installed: true, enabled: true, state: 'active', answered: true, intercept: true },
+        ready: {
+          installed: true,
+          enabled: true,
+          state: 'active',
+          answered: true,
+          intercept: true,
+          sync: { synced_at: Math.floor(Date.now() / 1000), refused: [] },
+        },
         stats_today: { queries: 1240, blocked: 87 },
         person_ips: {},
         curated_lists: [],
@@ -1786,6 +1799,7 @@ function milkflintStub(object, method, params = {}) {
     case 'milkflint.contentfilter check_host':
       return { ok: true, domain: String(params.domain ?? 'example.com'), reason: 'NotFilteredNotFound' };
     case 'milkflint.contentfilter sync':
+      return { ok: true, at: Math.floor(Date.now() / 1000) };
     case 'milkflint.contentfilter quick_allow':
     case 'milkflint.contentfilter quick_block':
       return { ok: true };
@@ -2410,68 +2424,69 @@ function handleCall(session, object, method, params = {}) {
           },
         ],
       });
-    if (method === 'accounts') {
+    if (method === 'accounts')
       return ok({
         accounts: [
-          {
-            id: 'airvpn1',
-            label: 'AirVPN',
-            provider: 'airvpn',
-            provider_name: 'AirVPN',
-            available: true,
-            held: false,
-            instances: ['home'],
-            login: 'token',
-          },
+          { id: 'proton-main', label: 'Proton Unlimited', provider: 'proton', provider_name: 'Proton VPN', available: true },
+          { id: 'ivpn-main', label: 'IVPN Pro', provider: 'ivpn', provider_name: 'IVPN', available: true },
         ],
       });
-    }
-    if (method === 'instances') {
+    if (method === 'session_state') return ok({ logged_in: true });
+    if (method === 'instances')
       return ok({
         instances: [
           {
-            instance: 'home',
-            provider: 'AirVPN',
-            account: 'airvpn1',
-            account_label: 'AirVPN',
-            state: 'disconnected',
-            enabled: true,
+            instance: 'wg_home',
+            provider: 'proton',
+            account: 'proton-main',
+            account_label: 'Proton Unlimited',
+            state: 'connected',
             configured: true,
-            routing: { mode: 'split', source_networks: ['lan'], killswitch: false, ipv6_block: true },
+            gateway: '10.2.0.1',
+            latest_handshake_seconds: 12,
+            routing: { mode: 'lan', source_networks: ['lan'], killswitch: true, ipv6_block: true },
+          },
+          {
+            instance: 'wg_tv',
+            provider: 'ivpn',
+            account: 'ivpn-main',
+            account_label: 'IVPN Pro',
+            state: 'disconnected',
+            configured: true,
+            routing: { mode: 'networks', source_networks: ['vlan44'], killswitch: false, ipv6_block: false },
           },
         ],
       });
-    }
-    if (method === 'session_state') return ok({ logged_in: true });
     if (method === 'instance_settings') {
+      const home = params.instance === 'wg_home';
       return ok({
         settings: {
-          instance: 'home',
-          account: 'airvpn1',
-          source_networks: ['lan'],
-          locations: ['se'],
+          instance: params.instance,
+          account: home ? 'proton-main' : 'ivpn-main',
+          source_networks: home ? ['lan'] : ['vlan44'],
+          locations: home ? ['DK', 'SE'] : ['US'],
           entry_locations: [],
           routing_table: null,
-          mtu: null,
-          hop_mode: null,
-          country_code: 'se',
+          mtu: home ? 1420 : 0,
+          hop_mode: 'single',
+          country_code: '',
           city_code: '',
-          exit_mode: 'server',
-          fixed_server: 'SE#1',
+          exit_mode: 'locations',
+          fixed_server: '',
           entry_mode: 'auto',
           entry_fixed_server: '',
-          rotation_enabled: false,
-          rotation_mode: 'interval',
-          rotation_interval: 360,
-          rotation_time: '04:30',
+          rotation_enabled: home,
+          rotation_mode: 'time',
+          rotation_interval: 1440,
+          rotation_time: '04:00',
           watchdog: true,
           verify_timeout: 8,
           max_retries: 10,
           auto_routing: true,
-          killswitch: false,
-          ipv6_mode: 'auto',
+          killswitch: home,
+          ipv6_mode: 'block',
           require_ipv6: false,
-          vpn_dns: 'off',
+          vpn_dns: home ? '10.2.0.1' : 'off',
         },
       });
     }

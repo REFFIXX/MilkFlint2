@@ -17,7 +17,8 @@ export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   'wifi-health': 'wifi health signal weak clients snr roaming steering disconnects link quality mesh radios',
   mesh: 'mesh 802.11s mesh11sd backhaul portal peer access point',
   'wifi-scan': 'scan neighbours nearby interference channel survey radar dfs weather',
-  clients: 'devices dhcp leases reserve block rename hostname mac first seen speed vlan lan mesh node place import reservations',
+  clients:
+    'devices dhcp leases reserve block rename hostname mac first seen speed vlan lan mesh node place import reservations icon',
   'device-control':
     'parental controls kids children family bedtime schedule pause internet block screen time minutes budget safesearch youtube',
   lan: 'lan dhcp range subnet router address ip leases connections conntrack slaac',
@@ -30,7 +31,8 @@ export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   'vpn-client': 'wireguard amneziawg amnezia vpn client provider privacy disguise censorship blocked',
   'weekly-report': 'weekly report week summary usage outages downtime blocked threats history',
   'network-quality': 'ping jitter loss latency monitor quality',
-  'network-diagnostics': 'diagnostics ping traceroute nslookup dns lookup route table arp ndp neighbour neighbor wan health',
+  'network-diagnostics':
+    'diagnostics ping traceroute nslookup dns lookup route table arp ndp neighbour neighbor wan health iperf iperf3 speed test',
   notifications: 'notifications ntfy alert phone attack firmware event interface down device joined webhook push',
   'burrow-vpn': 'burrow vpn wireguard mullvad proton nord rotation kill switch provider',
   tailscale: 'tailscale tailnet vpn wireguard login remote mesh subnet',
