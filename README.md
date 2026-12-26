@@ -1,156 +1,197 @@
 <p align="center">
-  <img src="milkflint/logo.svg" width="140" alt="MilkFlint2: a flint, half full of milk">
-</p>
-
-<h1 align="center">MilkFlint2</h1>
-
-<p align="center">
-  <strong>The Flint 2, unlocked.</strong><br>
-  Stock OpenWrt <code>main</code>, a UI you will enjoy, and everything your home network needs.<br>
-  <code>GL-MT6000</code> · Wi‑Fi 6 · dual 2.5G · <strong>kernel 6.18</strong> · Monokai milk
+  <a href="https://milkflint.dk/demo2/"><img src="docs/media/readme/hero.svg" width="100%" alt="MilkFlint2. The Flint 2, unlocked. For the GL-MT6000: Wi-Fi 6, two 2.5G ports, kernel 6.18."></a>
 </p>
 
 <p align="center">
-  <a href="https://milkflint.dk/demo2/"><img src="https://img.shields.io/badge/live%20demo-try%20it%20now-a9dc76?style=flat-square&labelColor=2d2a2e" alt="Live demo"></a>
-  <a href="https://milkflint.dk"><img src="https://img.shields.io/badge/website-milkflint.dk-ff6188?style=flat-square&labelColor=2d2a2e" alt="milkflint.dk"></a>
-  <a href="https://github.com/REFFIXX/MilkFlint2/releases"><img src="https://img.shields.io/badge/device-GL--MT6000-fc9867?style=flat-square&labelColor=2d2a2e" alt="GL-MT6000"></a>
-  <a href="https://github.com/REFFIXX/MilkFlint2/releases"><img src="https://img.shields.io/badge/kernel-6.18-78dce8?style=flat-square&labelColor=2d2a2e" alt="Kernel 6.18"></a>
-  <a href="https://github.com/REFFIXX/MilkFlint2/releases"><img src="https://img.shields.io/badge/Wi--Fi-6%20dual--band-ab9df2?style=flat-square&labelColor=2d2a2e" alt="Wi-Fi 6"></a>
-  <a href="https://github.com/REFFIXX/MilkFlint2/releases"><img src="https://img.shields.io/badge/ports-2x%202.5G-ffd866?style=flat-square&labelColor=2d2a2e" alt="Two 2.5G ports"></a>
-  <a href="https://openwrt.org"><img src="https://img.shields.io/badge/base-OpenWrt%20main-fc9867?style=flat-square&labelColor=2d2a2e" alt="OpenWrt main"></a>
-  <a href="https://github.com/REFFIXX/MilkFlint2/releases"><img src="https://img.shields.io/badge/theme-Monokai%20milk-ff6188?style=flat-square&labelColor=2d2a2e" alt="Monokai milk"></a>
+  <b>Stock OpenWrt, a UI you will enjoy, and everything your home network needs.</b><br>
+  No account. No cloud. Full LuCI when you want it.
 </p>
 
 <p align="center">
-  <a href="https://milkflint.dk/demo2/"><img src="docs/media/readme/live-traffic.png" width="860" alt="Live Traffic in MilkFlint2: a 3D globe and the devices at home"></a>
+  <a href="https://github.com/REFFIXX/MilkFlint2/releases/latest"><img src="https://img.shields.io/github/v/release/REFFIXX/MilkFlint2?label=release&color=ff6188&style=flat-square&labelColor=2d2a2e" alt="Latest release"></a>
+  <a href="https://github.com/REFFIXX/MilkFlint2/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/REFFIXX/MilkFlint2/check.yml?branch=main&label=checks&style=flat-square&labelColor=2d2a2e" alt="Checks"></a>
+  <a href="https://openwrt.org"><img src="https://img.shields.io/badge/base-OpenWrt%20main-78dce8?style=flat-square&labelColor=2d2a2e" alt="OpenWrt main"></a>
+  <a href="https://milkflint.dk/demo2/"><img src="https://img.shields.io/badge/live%20demo-try%20it-a9dc76?style=flat-square&labelColor=2d2a2e" alt="Live demo"></a>
+  <a href="https://milkflint.dk"><img src="https://img.shields.io/badge/website-milkflint.dk-ab9df2?style=flat-square&labelColor=2d2a2e" alt="milkflint.dk"></a>
 </p>
 
-<p align="center"><b><a href="https://milkflint.dk/demo2/">▶ Try the live demo</a></b> · <a href="https://github.com/REFFIXX/MilkFlint2/releases">Download</a> · <a href="https://github.com/REFFIXX/MilkFlint2/wiki">Wiki</a></p>
+<p align="center">
+  <b><a href="https://milkflint.dk/demo2/">▶ Try the live demo</a></b> &nbsp;·&nbsp;
+  <a href="https://github.com/REFFIXX/MilkFlint2/releases/latest">Download</a> &nbsp;·&nbsp;
+  <a href="#install">Install</a> &nbsp;·&nbsp;
+  <a href="https://github.com/REFFIXX/MilkFlint2/wiki">Wiki</a> &nbsp;·&nbsp;
+  <a href="https://github.com/REFFIXX/MilkFlint2/wiki/FAQ">FAQ</a>
+</p>
 
----
+<p align="center">
+  <a href="https://milkflint.dk/demo2/#/traffic-flow"><img src="docs/media/readme/live-traffic-loop.webp" width="100%" alt="Live Traffic in MilkFlint2: connections move over a 3D globe and through the router to each device"></a><br>
+  <sub><b>Live Traffic</b>, from the demo. Turn the globe, click a country, or replay the last 10 minutes.</sub>
+</p>
 
-**MilkFlint2 1.0.8** is open-source firmware for the **GL.iNet Flint 2 (`GL-MT6000`)**, and only for that router. It is stock **OpenWrt `main`** with open Wi‑Fi drivers and a fast web UI for everything you do every day. No account, no cloud, and full LuCI when you want it.
-
-Have a **Flint 4**? Its sister is **[MilkFlint4](https://github.com/REFFIXX/MilkFlint4)**: the same UI, the same OpenWrt, and the same fixes.
+**MilkFlint2 1.0.8** is open-source firmware for the **GL.iNet Flint 2 (`GL-MT6000`)**, and only for that router. It is **OpenWrt `main`** with open Wi‑Fi drivers and a fast web UI for everything you do every day.
 
 > [!IMPORTANT]
 > **From an earlier MilkFlint2:** leave **Keep settings** on.
 > **From GL.iNet stock or official OpenWrt:** turn **Keep settings** off (or run `sysupgrade -n`).
 
-<h2><img src="https://img.shields.io/badge/%E2%97%8F-a9dc76?style=flat-square" alt=""> Live demo</h2>
+Have a **Flint 4**? Its sister is **[MilkFlint4](https://github.com/REFFIXX/MilkFlint4)**: the same UI, the same OpenWrt, and the same fixes.
 
-Click around in the real UI at **[milkflint.dk/demo2](https://milkflint.dk/demo2/)**. No login and no router needed.
+## Take a look
 
-<table>
-  <tr>
-    <td width="50%"><a href="https://milkflint.dk/demo2/#/dashboard"><img src="docs/media/readme/home.png" alt="Home: ping, internet, Wi-Fi, and devices"></a></td>
-    <td width="50%"><a href="https://milkflint.dk/demo2/#/vlans"><img src="docs/media/readme/vlans.png" alt="VLANs and Ports: a map of the sockets on the router"></a></td>
-  </tr>
-</table>
-
-<h2><img src="https://img.shields.io/badge/%E2%97%8F-ff6188?style=flat-square" alt=""> Features</h2>
+Every picture opens that page in the **[live demo](https://milkflint.dk/demo2/)**. No login and no router needed.
 
 <table>
   <tr>
-    <td width="50%" valign="top">
-      <p><b>🛟 You can’t lock yourself out</b><br>
-      A change that cuts you off <b>goes back by itself</b> after about a minute. The firewall shows what a change does before you save it, and snapshots take you back to settings that worked.</p>
-    </td>
-    <td width="50%" valign="top">
-      <p><b>🌍 See your network live</b><br>
-      <b>Live Traffic</b> draws every connection on a <b>3D globe</b>, with filters, speeds, and replay. The world map and the country data are on the router, so nothing is sent away.</p>
-    </td>
+    <td width="50%" valign="top"><a href="https://milkflint.dk/demo2/#/dashboard"><img src="docs/media/readme/home.webp" alt="Home: ping, internet, Wi‑Fi, and devices at a glance"></a><br><sub><b>Home</b> · ping, internet, Wi‑Fi, and devices at a glance</sub></td>
+    <td width="50%" valign="top"><a href="https://milkflint.dk/demo2/#/vlans"><img src="docs/media/readme/vlans.webp" alt="VLANs &amp; Ports: a map of the real sockets"></a><br><sub><b>VLANs &amp; Ports</b> · a map of the real sockets</sub></td>
   </tr>
   <tr>
-    <td width="50%" valign="top">
-      <p><b>📱 A page for every device</b><br>
-      Its data use, blocked sites, a <b>speed limit</b>, pause, its own <b>icon</b>, and the VPN on or off for only that device. Schedules and daily limits are in <b>Device Control</b>.</p>
-    </td>
-    <td width="50%" valign="top">
-      <p><b>🔔 It tells you first</b><br>
-      <b>Alerts on your phone</b> for a new device, internet down, an attack blocked, or new firmware. A <b>Weekly Report</b> of data, outages, and blocked threats stays on the router.</p>
-    </td>
+    <td width="50%" valign="top"><a href="https://milkflint.dk/demo2/#/clients"><img src="docs/media/readme/device.webp" alt="A page for each device: data, speed limit, pause, and VPN"></a><br><sub><b>A page for each device</b> · data, speed limit, pause, and VPN</sub></td>
+    <td width="50%" valign="top"><a href="https://milkflint.dk/demo2/#/network-quality"><img src="docs/media/readme/network-quality.webp" alt="Network Quality: a score for your line, all day"></a><br><sub><b>Network Quality</b> · a score for your line, all day</sub></td>
   </tr>
   <tr>
-    <td width="50%" valign="top">
-      <p><b>🔐 VPN without the pain</b><br>
-      <b>Burrow VPN</b> for ProtonVPN, Mullvad, NordVPN, AirVPN, IVPN, and WireGuard. Kill switch, server rotation, and a VPN for each device or VLAN. <b>AmneziaWG</b> for networks that block VPNs, <b>Tailscale</b>, and <b>Cloudflare Tunnel</b>.</p>
-    </td>
-    <td width="50%" valign="top">
-      <p><b>🛡️ Block the bad stuff</b><br>
-      <b>AdGuard Home</b> with history that survives a restart, <b>Content Filtering</b> of apps and sites for each person, and <b>banIP</b> on every internet line.</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <p><b>📡 Wi‑Fi 6 and mesh</b><br>
-      2.4 and 5 GHz on the open <code>mt7915e</code> driver. Guest and IoT networks, a radar of nearby networks, DFS scan, roaming (802.11r/k/v and <code>usteer</code>), and <code>mesh11sd</code>.</p>
-    </td>
-    <td width="50%" valign="top">
-      <p><b>🎮 Low ping under load</b><br>
-      <b>Smart Queue</b> (CAKE) measures your line and suggests the limits, so a big download does not ruin a game. <b>Network Quality</b> gives your line a score, and <b>iPerf3</b> tests the speed at home.</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <p><b>🔀 VLANs you can understand</b><br>
-      A map of the real sockets on the router. Click a port or a Wi‑Fi name into a network, give it its own DNS, and keep guests and <b>IoT</b> away from the rest.</p>
-    </td>
-    <td width="50%" valign="top">
-      <p><b>🌐 Always online</b><br>
-      <b>Multi‑WAN</b> moves to the next line when one fails. A <b>USB modem or a phone</b> can be the backup.</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <p><b>💾 Your own small NAS</b><br>
-      Share a USB disk with people and rights, back up a Mac with <b>Time Machine</b>, or play films on the TV. Format as ext4 or exFAT, and eject safely.</p>
-    </td>
-    <td width="50%" valign="top">
-      <p><b>🔧 Look under the hood</b><br>
-      Ping, trace, DNS, and route tools, health of the 2.5G ports, a check for settings that work against each other, and a support file without your passwords.</p>
-    </td>
+    <td width="50%" valign="top"><a href="https://milkflint.dk/demo2/#/burrow-vpn"><img src="docs/media/readme/burrow-vpn.webp" alt="Burrow VPN: your tunnels, with a kill switch"></a><br><sub><b>Burrow VPN</b> · your tunnels, with a kill switch</sub></td>
+    <td width="50%" valign="top"><a href="https://milkflint.dk/demo2/#/usb-share"><img src="docs/media/readme/usb-share.webp" alt="USB Sharing: a small NAS with people and rights"></a><br><sub><b>USB Sharing</b> · a small NAS with people and rights</sub></td>
   </tr>
 </table>
 
-**Monokai milk** from the first start, with Honey milk, Plain milk, Moss, and Minimamilk one click away. Press `Ctrl+K` to find any page. **Why?** explains the choices that matter. Sharing, blocking, VPN, and Smart Queue stay **off until you turn them on**.
-
-<h2><img src="https://img.shields.io/badge/%E2%97%8F-fc9867?style=flat-square" alt=""> Hardware</h2>
+## Features
 
 <table>
   <tr>
-    <td width="170" align="center" valign="middle"><b>Processor</b></td>
-    <td>MediaTek MT7986A (Filogic 830), 4 × Arm Cortex‑A53 at 2.0 GHz</td>
+    <td width="50%" valign="top">
+      <h3>🛟 You can’t lock yourself out</h3>
+      A change that cuts you off <b>goes back by itself</b> after about a minute. The firewall shows what a change does before you save it, and snapshots take you back to settings that worked.<br><br><a href="https://github.com/REFFIXX/MilkFlint2/wiki/First-Setup">Guide →</a>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🌍 See your network live</h3>
+      <b>Live Traffic</b> draws every connection on a <b>3D globe</b>, with filters, speeds, and replay. The world map and the country data are on the router, so nothing is sent away.<br><br><a href="https://github.com/REFFIXX/MilkFlint2/wiki/Speed-and-Latency">Guide →</a>
+    </td>
   </tr>
   <tr>
-    <td width="170" align="center" valign="middle"><b>Memory</b></td>
-    <td>1 GB DDR4 · 8 GB eMMC</td>
+    <td width="50%" valign="top">
+      <h3>📱 A page for every device</h3>
+      Its data use, blocked sites, a <b>speed limit</b>, pause, its own <b>icon</b>, and the VPN on or off for only that device. Bedtimes and daily limits are in <b>Device Control</b>.<br><br><a href="https://github.com/REFFIXX/MilkFlint2/wiki/Devices-and-Alerts">Guide →</a>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔔 It tells you first</h3>
+      <b>Alerts on your phone</b> for a new device, internet down, an attack blocked, or new firmware. A <b>Weekly Report</b> of data, outages, and blocked threats stays on the router.<br><br><a href="https://github.com/REFFIXX/MilkFlint2/wiki/Devices-and-Alerts">Guide →</a>
+    </td>
   </tr>
   <tr>
-    <td width="170" align="center" valign="middle"><b>Wi‑Fi 6</b></td>
-    <td>2.4 GHz up to 1148 Mbit/s · 5 GHz up to 4804 Mbit/s, with 160 MHz channels</td>
+    <td width="50%" valign="top">
+      <h3>🔐 VPN without the pain</h3>
+      <b>Burrow VPN</b> for ProtonVPN, Mullvad, NordVPN, AirVPN, IVPN, and WireGuard, with a kill switch and server rotation. <b>AmneziaWG</b> for networks that block VPNs, <b>Tailscale</b>, and <b>Cloudflare Tunnel</b>.<br><br><a href="https://github.com/REFFIXX/MilkFlint2/wiki/VPN-and-Remote-Access">Guide →</a>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🛡️ Block the bad stuff</h3>
+      <b>AdGuard Home</b> with history that survives a restart, <b>Content Filtering</b> of apps and sites for each person, and <b>banIP</b> on every internet line.<br><br><a href="https://github.com/REFFIXX/MilkFlint2/wiki/Blocking-and-Parental-Control">Guide →</a>
+    </td>
   </tr>
   <tr>
-    <td width="170" align="center" valign="middle"><b>2.5G</b></td>
-    <td><b>WAN</b> (<code>eth1</code>) and <b>LAN 1</b></td>
+    <td width="50%" valign="top">
+      <h3>📡 Wi‑Fi 6 and mesh</h3>
+      2.4 and 5 GHz on the open <code>mt7915e</code> driver. Guest and IoT networks, a radar of nearby networks, DFS scan, roaming (802.11r/k/v and <code>usteer</code>), and <code>mesh11sd</code>.<br><br><a href="https://github.com/REFFIXX/MilkFlint2/wiki/Wi-Fi">Guide →</a>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🎮 Low ping under load</h3>
+      <b>Smart Queue</b> (CAKE) measures your line and suggests the limits, so a big download does not ruin a game. <b>Network Quality</b> scores your line, and <b>iPerf3</b> tests the speed at home.<br><br><a href="https://github.com/REFFIXX/MilkFlint2/wiki/Speed-and-Latency">Guide →</a>
+    </td>
   </tr>
   <tr>
-    <td width="170" align="center" valign="middle"><b>1G</b></td>
-    <td><b>LAN 2–5</b></td>
+    <td width="50%" valign="top">
+      <h3>🔀 VLANs you can understand</h3>
+      Click a port or a Wi‑Fi name into a network on a map of the router, give it its own DNS, and keep guests and <b>IoT</b> away from the rest.<br><br><a href="https://github.com/REFFIXX/MilkFlint2/wiki/Guests,-IoT,-and-VLANs">Guide →</a>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🌐 Always online</h3>
+      <b>Multi‑WAN</b> moves to the next line when one fails. A <b>USB modem or an Android phone</b> can be the backup.<br><br><a href="https://github.com/REFFIXX/MilkFlint2/wiki/Backup-Internet">Guide →</a>
+    </td>
   </tr>
   <tr>
-    <td width="170" align="center" valign="middle"><b>USB</b></td>
-    <td>One USB 3.0 port, for a disk, a modem, or a phone</td>
-  </tr>
-  <tr>
-    <td width="170" align="center" valign="middle"><b>Cooling</b></td>
-    <td>No fan, no noise</td>
+    <td width="50%" valign="top">
+      <h3>💾 Your own small NAS</h3>
+      Share a USB disk with people and rights, back up a Mac with <b>Time Machine</b>, or play films on the TV. Format as ext4 or exFAT, and eject safely.<br><br><a href="https://github.com/REFFIXX/MilkFlint2/wiki/USB-Sharing">Guide →</a>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔧 Look under the hood</h3>
+      Ping, trace, DNS, and route tools, health of the 2.5G ports, a check for settings that work against each other, and a support file without your passwords.<br><br><a href="https://github.com/REFFIXX/MilkFlint2/wiki/Every-Page">Guide →</a>
+    </td>
   </tr>
 </table>
 
-Speeds are the maximum that GL.iNet gives for each band.
+**Made to be smooth.** Monokai milk from the first start, with Honey milk, Plain milk, Moss, and Minimamilk one click away, in light and dark. Press `Ctrl+K` to find any page. **Why?** explains the choices that matter.
 
-<h2><img src="https://img.shields.io/badge/%E2%97%8F-78dce8?style=flat-square" alt=""> What’s in the image</h2>
+**Quiet by default.** Wi‑Fi, sharing, blocking, VPN, and Smart Queue stay **off until you turn them on**.
+
+## Install
+
+**1. Download** the file that ends in `sysupgrade.bin` from the [latest release](https://github.com/REFFIXX/MilkFlint2/releases/latest):
+
+```text
+milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin
+```
+
+Do **not** use the factory image or a preloader, and leave the stock bootloader alone.
+
+**2. Flash** it from the web page of the router:
+
+| You have now | Open | Keep settings |
+|---|---|---|
+| **GL.iNet stock** | LuCI → **System → Backup / Flash Firmware** | **Off** |
+| **Official OpenWrt** | **System → Backup / Flash Firmware** | **Off** |
+| **An older MilkFlint, before MilkFlint2** | **System → Upgrade** | **Off** |
+| **MilkFlint2** | **System → Upgrade** | **On** |
+
+Wait **3–5 minutes**, and do not unplug the router.
+
+**3. Open** `http://192.168.1.1` with a cable in a LAN port. There is no password yet: a short checklist helps you set one, and then your Wi‑Fi country, name, and password.
+
+<details>
+<summary><b>Flash with SSH</b></summary>
+
+From GL.iNet stock (`192.168.8.1`). On official OpenWrt or an older MilkFlint, use `192.168.1.1`.
+
+```sh
+scp -O milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin root@192.168.8.1:/tmp/
+ssh root@192.168.8.1
+cat /tmp/sysinfo/board_name    # must print: glinet,gl-mt6000
+sysupgrade -T /tmp/milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin
+sysupgrade -n /tmp/milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin
+```
+
+`-T` only tests the file. `-n` erases the settings. The connection stops during the flash. That is normal.
+
+</details>
+
+<details>
+<summary><b>Back to GL.iNet firmware</b></summary>
+
+1. Give your computer the address `192.168.1.2`, mask `255.255.255.0`.
+2. Hold **Reset** while you connect the power, until the recovery page answers.
+3. Open `http://192.168.1.1`, and upload the firmware from [dl.gl-inet.com](https://dl.gl-inet.com/).
+
+</details>
+
+More help: [Install](https://github.com/REFFIXX/MilkFlint2/wiki/Install) · [First Setup](https://github.com/REFFIXX/MilkFlint2/wiki/First-Setup) · [Troubleshooting](https://github.com/REFFIXX/MilkFlint2/wiki/Troubleshooting)
+
+## The router
+
+| | GL.iNet Flint 2 (`GL-MT6000`) |
+|---|---|
+| **Processor** | MediaTek MT7986A (Filogic 830), 4 × Arm Cortex‑A53 at 2.0 GHz |
+| **Memory** | 1 GB DDR4 · 8 GB eMMC |
+| **Wi‑Fi 6** | 2.4 GHz up to 1148 Mbit/s · 5 GHz up to 4804 Mbit/s, with 160 MHz channels |
+| **2.5G ports** | **WAN** (`eth1`) and **LAN 1** |
+| **1G ports** | **LAN 2–5** |
+| **USB** | One USB 3.0 port, for a disk, a modem, or a phone |
+| **Cooling** | No fan, no noise |
+
+<sub>Wi‑Fi speeds are the maximum that GL.iNet gives for each band.</sub>
+
+<details>
+<summary><b>What’s in the image</b></summary>
+<br>
 
 <table>
   <tr>
@@ -185,7 +226,9 @@ Speeds are the maximum that GL.iNet gives for each band.
 
 More is one click away in **Software & Packages** (`apk`).
 
-<h2><img src="https://img.shields.io/badge/%E2%97%8F-ab9df2?style=flat-square" alt=""> Tested before every release</h2>
+</details>
+
+## Tested before every release
 
 A release goes out only after it passes all of these:
 
@@ -193,7 +236,9 @@ A release goes out only after it passes all of these:
 - **Real packets** through the firewall, Device Control, and the VPN, to see what gets through and what does not.
 - **The image itself**, to see that no package is missing.
 
-<h2><img src="https://img.shields.io/badge/%E2%97%8F-ffd866?style=flat-square" alt=""> Releases</h2>
+A virtual router has no Flint 2 radios or switch. Your reports from a real one are gold: [tell us how it goes](https://github.com/REFFIXX/MilkFlint2/issues).
+
+## Releases
 
 ### 1.0.8
 
@@ -205,67 +250,16 @@ DNS servers for each network on **VLANs & ports**, and AdGuard Home 1.0.3 with i
 
 All downloads are in [Releases](https://github.com/REFFIXX/MilkFlint2/releases).
 
-<h2><img src="https://img.shields.io/badge/%E2%97%8F-fc9867?style=flat-square" alt=""> Install</h2>
+## Help and links
 
-### 1. Grab the image
+| | |
+|---|---|
+| **[Wiki](https://github.com/REFFIXX/MilkFlint2/wiki)** | How to set things up, step by step |
+| **[FAQ](https://github.com/REFFIXX/MilkFlint2/wiki/FAQ)** | Short answers to common questions |
+| **[Every Page](https://github.com/REFFIXX/MilkFlint2/wiki/Every-Page)** | What each page does, with a link to try it |
+| **[Issues](https://github.com/REFFIXX/MilkFlint2/issues)** · **[Discussions](https://github.com/REFFIXX/MilkFlint2/discussions)** | Bugs, ideas, and questions |
+| **[GL.iNet forum](https://forum.gl-inet.com)** · **[OpenWrt forum](https://forum.openwrt.org)** | The communities around the router and the base |
 
-From [Releases](https://github.com/REFFIXX/MilkFlint2/releases), download **only**:
-
-```text
-milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin
-```
-
-Do **not** flash a factory / preloader image through GL.iNet recovery — leave the stock bootloader alone.
-
-### 2. Flash (web UI — easiest)
-
-**Keep settings: ON** from an earlier MilkFlint2. **Keep settings: OFF** when flashing from GL.iNet stock, official OpenWrt, or older MilkFlint builds.
-
-| You’re on | Open | What to do |
-|---|---|---|
-| **GL.iNet stock** | LuCI → **System → Backup / Flash Firmware** | Upload the `.bin` · **uncheck** Keep settings · flash |
-| **Official OpenWrt** | **System → Backup / Flash Firmware** | Upload the `.bin` · **uncheck** Keep settings · flash |
-| **Older MilkFlint** | **System → Upgrade → Local Upgrade** | Upload the `.bin` · **uncheck** Keep settings · flash |
-
-Wait **3–5 minutes**. The router reboots directly into the **Monokai milk** web UI.
-
-### 3. Flash (SSH — optional)
-
-**From GL.iNet stock** (`192.168.8.1`):
-
-```sh
-scp -O milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin root@192.168.8.1:/tmp/
-ssh root@192.168.8.1
-cat /tmp/sysinfo/board_name    # must print: glinet,gl-mt6000
-sysupgrade -T /tmp/milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin
-sysupgrade -n /tmp/milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin
-```
-
-**From Official OpenWrt or older MilkFlint (`192.168.1.1`):**
-
-```sh
-cat /tmp/sysinfo/board_name    # must print: glinet,gl-mt6000
-sysupgrade -n /tmp/milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin
-```
-
-SSH drops mid-flash — that’s normal. Wait **3–5 minutes**.
-
-### 4. First boot
-
-1. Connect WAN to `eth1` (2.5G) and cable your computer into any LAN port `lan1`–`lan5` (`lan1` is 2.5G; `lan2`–`lan5` are 1G).
-2. Open `http://192.168.1.1` — it loads straight into the **Monokai milk** UI with an empty root password; follow the 4-step setup checklist or set a password under **System → Router access**.
-3. Wi‑Fi starts off with a `GB` bootstrap country so 5 GHz can initialize; pick or confirm your country under **Networks & radios** before enabling 2.4 GHz or 5 GHz Wi‑Fi (GL-MT6000 is Wi‑Fi 6 dual-band; there is no 6 GHz radio).
-
-### 5. Back to stock GL.iNet
-
-Reset + power-on → recovery at `http://192.168.1.1` (PC at `192.168.1.2/24`) → vendor image from [dl.gl-inet.com](https://dl.gl-inet.com/).
-
-<h2><img src="https://img.shields.io/badge/%E2%97%8F-78dce8?style=flat-square" alt=""> Help</h2>
-
-* [Wiki](https://github.com/REFFIXX/MilkFlint2/wiki): how to set things up, step by step
-* [Issues](https://github.com/REFFIXX/MilkFlint2/issues): bugs and ideas
-* [milkflint.dk](https://milkflint.dk/) · [GL.iNet forum](https://forum.gl-inet.com) · [OpenWrt forum](https://forum.openwrt.org)
-
-<h2><img src="https://img.shields.io/badge/%E2%97%8F-ab9df2?style=flat-square" alt=""> License</h2>
+## License
 
 GPL-2.0, as OpenWrt. See `COPYING` and `LICENSES/`. MilkFlint2 is a community project, and not made by GL.iNet.
