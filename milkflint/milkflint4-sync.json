@@ -22,6 +22,7 @@
     "scripts/release-prep.py",
     "scripts/require-green-check.py",
     "scripts/upstream-watch.py",
+    "scripts/wait-for-pc.sh",
     "scripts/workflow-step.py"
   ],
   "as_is": [
@@ -30,6 +31,7 @@
   ],
   "skip": [
     "milkflint/milkflint4-sync.json",
+    "milkflint/own-changes.json",
     "milkflint/logo.svg",
     "milkflint/milkui",
     ".github/workflows/milkui.yml",
@@ -48,7 +50,6 @@
     "milkflint/ui/tests/sensor-names.test.ts",
     "milkflint/router-tests/fan.uc",
     "package/milkflint/milkflint-ui/files/features/tuning/bin/fan*",
-    "scripts/wait-for-milkflint2.sh",
     ".github/FUNDING.yml",
     "docs",
     "README.md",

@@ -41,6 +41,7 @@ jobs:
           python3 scripts/release-prep.py --check
           python3 scripts/require-green-check.py --self-test
           python3 scripts/upstream-watch.py --self-test
+          python3 scripts/sync-from-milkflint4.py --drift
 
       - name: Compile-check router ucode plugins and scripts
         run: |
