@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { listApIfaces, readForm, toChanges, validateSelection, type RoamingForm } from '../src/features/wifi-roaming/model.ts';
+import {
+  listApIfaces,
+  otherAccessPoints,
+  ownNames,
+  readForm,
+  type RoamingForm,
+  smoothState,
+  STEERING,
+  toChanges,
+  unusual,
+  validateMobilityDomain,
+  validateSelection,
+  withSmooth,
+} from '../src/features/wifi-roaming/model.ts';
 import { section } from './uci-fixture.ts';
 
 const form: RoamingForm = {
@@ -152,4 +166,86 @@ test('readForm and toChanges use upstream usteer enabled option and migrate lega
   const added = fresh.find((c) => c.op === 'add' && c.config === 'usteer');
   if (added?.op !== 'add') assert.fail('expected add usteer');
   assert.equal(added.values['enabled'], '1');
+});
+
+test('one switch turns every part on with OpenWrt’s own roaming ID, and off again', () => {
+  // what a router has that never used roaming, with the ID this page once filled in
+  const plain = [section('wifi-iface', 'wifinet0', { mode: 'ap', ssid: 'A', device: 'radio0', mobility_domain: '4f57' })];
+  const off = readForm(plain, [section('usteer', '@usteer[0]', { enabled: '0' })]);
+  assert.equal(smoothState(off), 'off');
+  const on = withSmooth(off, true);
+  assert.equal(smoothState(on), 'on');
+  assert.equal(on.mobilityDomain, '');
+  assert.equal(unusual(on), undefined);
+  assert.equal(validateMobilityDomain(''), undefined);
+  assert.notEqual(validateMobilityDomain('12'), undefined);
+  const changes = toChanges(on, plain, []);
+  const set = changes.find((c) => c.op === 'set' && c.config === 'wireless');
+  assert.ok(set?.op === 'set');
+  assert.deepEqual(set.values, { ieee80211r: '1', ieee80211k: '1', bss_transition: '1', ft_over_ds: '0' });
+  const unset = changes.find((c) => c.op === 'unset' && c.config === 'wireless');
+  assert.ok(unset?.op === 'unset');
+  assert.deepEqual(unset.options, ['mobility_domain']);
+  assert.equal(smoothState(withSmooth(on, false)), 'off');
+});
+
+test('a roaming ID in use stays, and the page says so', () => {
+  const inUse = [
+    section('wifi-iface', 'wifinet0', { mode: 'ap', ssid: 'A', device: 'radio0', ieee80211r: '1', mobility_domain: '4f57' }),
+  ];
+  const got = readForm(inUse, []);
+  assert.equal(got.mobilityDomain, '4f57');
+  assert.equal(smoothState(got), 'custom');
+  assert.match(unusual(got) ?? '', /802\.11k off.*roaming ID 4f57/);
+  assert.equal(withSmooth(got, true).mobilityDomain, '4f57');
+});
+
+test('turning it on with no network chosen means every network', () => {
+  const none = readForm(wireless, [], [section('roaming', 'roaming', { apply_all: '0' })]);
+  assert.equal(withSmooth(none, true).applyAll, true);
+  assert.equal(withSmooth(none, false).applyAll, false);
+  assert.equal(withSmooth({ ...none, selected: ['wifinet1'] }, true).applyAll, false);
+});
+
+test('access points with one of this router’s names come first', () => {
+  const got = otherAccessPoints(
+    [
+      { node: '192.168.1.3#hostapd.phy0-ap0', bssid: 'aa', ssid: 'Garage', freq: 2412 },
+      { node: '192.168.1.2#hostapd.phy1-ap0', bssid: 'bb', ssid: 'A', freq: 5180 },
+    ],
+    ownNames(wireless),
+  );
+  assert.deepEqual(
+    got.map((o) => [o.host, o.ssid, o.sameName]),
+    [
+      ['192.168.1.2', 'A', true],
+      ['192.168.1.3', 'Garage', false],
+    ],
+  );
+});
+
+test('steering moves a device with a weak signal, and never with a deadline', () => {
+  const set = (values: Record<string, string>, usteer = true) => {
+    const c = toChanges({ ...form, usteer }, wireless, [section('usteer', '@usteer[0]', values)]).find(
+      (x) => x.config === 'usteer',
+    );
+    return c?.op === 'set' ? c.values : undefined;
+  };
+  assert.deepEqual(set({ enabled: '0' }), { enabled: '1', ...STEERING });
+  assert.equal(STEERING['aggressiveness'], '1');
+  // somebody's own values stay
+  assert.deepEqual(set({ enabled: '1', roam_scan_snr: '-80', aggressiveness: '3' }), {
+    enabled: '1',
+    signal_diff_threshold: '10',
+    roam_scan_timeout: '60000',
+  });
+  assert.deepEqual(set({ enabled: '1' }, false), { enabled: '0' });
+});
+
+test('an upgrade writes the same steering values as the page', () => {
+  const script = readFileSync(
+    new URL('../../../package/milkflint/milkflint-ui/files/features/wifi-roaming/uci-defaults', import.meta.url),
+    'utf8',
+  );
+  for (const [option, value] of Object.entries(STEERING)) assert.ok(script.includes(`${option}=${value}`), option);
 });

@@ -142,6 +142,7 @@ export async function loadRadios(): Promise<Radio[]> {
         country: r.config?.country,
         acsExcludeDfs,
         staOnly,
+        ssids: aps.flatMap((i) => (i.config?.ssid === undefined ? [] : [i.config.ssid])),
       };
     }),
   );
