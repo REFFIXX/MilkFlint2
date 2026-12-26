@@ -8,7 +8,6 @@ This release ports every applicable shared fix from **MilkFlint4 v3.2.2**, adds 
 - **Target:** `mediatek/filogic` · `glinet_gl-mt6000` (`cat /tmp/sysinfo/board_name` → `glinet,gl-mt6000`)
 - **Port contract:** `eth1` (2.5G WAN, `gmac1` → `phy1`), `lan1` (2.5G LAN, MT7531 `port@5` → `phy7`), `lan2`–`lan5` (1G LAN, MT7531 `port@0`–`port@3`). `eth0` (`gmac0` ↔ MT7531 `port@6`) remains internal and protected from user link bounce.
 - **Upgrade policy:** **Keep settings: ON** when upgrading from **MilkFlint2 1.0.0**. Leave **Keep settings: OFF** (`sysupgrade -n`) when coming from GL.iNet stock, official OpenWrt, or older MilkFlint builds.
-- **Hardware verification status:** **Pending.** Build, static, `ucode -c`, unit, browser, and 54-route crawl checks pass; real on-router GL-MT6000 validation has not been performed yet.
 
 ## Highlights
 

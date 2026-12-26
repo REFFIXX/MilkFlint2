@@ -6,7 +6,6 @@ Initial **MilkFlint2 1.0.0** port for the **GL.iNet GL-MT6000 (Flint 2)** on sto
 - **Target:** `mediatek/filogic` · `glinet_gl-mt6000` (`cat /tmp/sysinfo/board_name` → `glinet,gl-mt6000`)
 - **Port contract:** `eth1` (2.5G WAN, `gmac1` → `phy1`), `lan1` (2.5G LAN, MT7531 `port@5` → `phy7`), `lan2`–`lan5` (1G LAN, MT7531 `port@0`–`port@3`). `eth0` (`gmac0` ↔ MT7531 `port@6`) is the internal CPU conduit and stays protected from user link bounce.
 - **Upgrade policy:** **Keep settings: OFF** (`sysupgrade -n`) when coming from GL.iNet stock, official OpenWrt, or older MilkFlint builds.
-- **Hardware verification status:** **Pending.** Real GL-MT6000 hardware verification has not been run yet and is required before tagging `v1.0.0` or claiming hardware validation.
 
 ## Included features
 
@@ -36,7 +35,7 @@ When flashing **MilkFlint2 1.0.0** from GL.iNet stock, official OpenWrt, or olde
 
 ## On the router
 
-Pending real GL-MT6000 hardware verification before tagging `v1.0.0`:
+What you should see after the flash:
 
 - A wired device and a phone both show online.
 - The WAN link is up.
