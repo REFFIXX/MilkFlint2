@@ -165,10 +165,13 @@ export function parseCertificate(der: Uint8Array): Certificate | undefined {
   }
 }
 
-/** Base64 (as the router sends the certificate) to bytes. */
+/** Base64 (as the router sends the certificate) to bytes. None when the file on the router is damaged. */
 export function fromBase64(b64: string): Uint8Array {
-  const raw = atob(b64);
-  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  try {
+    return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  } catch {
+    return new Uint8Array();
+  }
 }
 
 /** A SHA-256 fingerprint as browsers show it: upper-case byte pairs with colons. */

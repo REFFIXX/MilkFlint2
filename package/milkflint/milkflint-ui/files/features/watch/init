@@ -15,13 +15,30 @@ start_service() {
 	procd_set_param command /usr/bin/ucode /usr/libexec/milkflint/watch
 	procd_set_param respawn 3600 5 0
 	procd_set_param stderr 1
+	# it does not listen to a stop, and each of its saves is complete or not there
+	procd_set_param term_timeout 1
 	procd_close_instance
 }
 
-stop_service() {
+save() {
 	[ -s "$RAM" ] || return 0
 	mkdir -p -m 700 /etc/milkflint
 	(umask 077; cp -f "$RAM" "$SAVED.new") && mv -f "$SAVED.new" "$SAVED"
+}
+
+stop_service() {
+	save
+}
+
+# Until procd has ended it, it can take the event of a new device, and write its
+# old state again over a report that was just cleared.
+service_stopped() {
+	local left=8
+	while [ "$left" -gt 0 ] && pgrep -f '^/usr/bin/ucode /usr/libexec/milkflint/watch$' >/dev/null; do
+		left=$((left - 1))
+		sleep 1
+	done
+	save
 }
 
 service_triggers() {

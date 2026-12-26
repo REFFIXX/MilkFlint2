@@ -15,6 +15,7 @@ check() {
 
 	# the first day, in which the router only learns, is over
 	/etc/init.d/milkflint-watch stop
+	never "it is gone after a stop" 'pgrep -f "^/usr/bin/ucode /usr/libexec/milkflint/watch$"'
 	ucode -e 'import * as w from "/usr/libexec/milkflint/watch.uc"; let s = w.load(w.SAVED, time()); s.learn_until = 0; w.save(w.SAVED, s);'
 	rm -f /tmp/milkflint/watch.json
 	/etc/init.d/milkflint-watch start

@@ -43,6 +43,15 @@ export function useSubPath(): string {
   return useSyncExternalStore(subscribe, subPath);
 }
 
+/** A part of the address as it was meant ("%3A" is ":"). A broken one, from a link that somebody cut, stays as it is. */
+export function decodePart(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 /** A page's address, or a part of it (a tab, a card it scrolls to): #/logs, #/logs/radar. */
 export function href(route: Route, sub?: string): string {
   return sub === undefined || sub === '' ? `#/${route}` : `#/${route}/${sub}`;

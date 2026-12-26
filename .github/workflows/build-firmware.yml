@@ -135,6 +135,12 @@ jobs:
           mkdir -p feeds/packages/net/samba4/patches
           cp package/milkflint/patches/feeds-packages/samba4/*.patch \
             feeds/packages/net/samba4/patches/
+          # Multi-WAN: a line that dropped for a moment is used again. mwan3
+          # has no source to unpack, so its files are changed in the feed.
+          for patch in "$GITHUB_WORKSPACE"/package/milkflint/patches/feeds-packages/mwan3/*.patch; do
+            git -C feeds/packages apply --check "$patch"
+            git -C feeds/packages apply "$patch"
+          done
           # luci-app-log-viewer is a package Makefile at the feed root. The
           # feed scan only accepts a Makefile inside a package directory, and
           # a root Makefile aborts the logviewer index, so defconfig drops it.

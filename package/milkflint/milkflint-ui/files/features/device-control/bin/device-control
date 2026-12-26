@@ -45,10 +45,12 @@ function restore() {
 	writefile(dc.LOADED, `${dc.offset(now)}\n`);
 	if (!dc.sets_ready())
 		return;
-	const st = dc.load_state(now);
-	if (st.changed)
-		dc.save_state(st);
-	dc.fill(st, now);
+	dc.locked(() => {
+		const st = dc.load_state(now);
+		if (st.changed)
+			dc.save_state(st);
+		dc.fill(st, now);
+	});
 }
 
 function signal_service() {
@@ -118,13 +120,16 @@ function tick() {
 	}
 
 	// what has ended leaves the state file (nftables has let go of it by itself)
-	const st = dc.load_state(now);
-	if (st.changed)
-		dc.save_state(st);
+	let st, limited;
+	dc.locked(() => {
+		st = dc.load_state(now);
+		if (st.changed)
+			dc.save_state(st);
+		limited = dc.sample_budgets(st, now, off);
+	});
 	// a daily minute budget samples about once a minute; otherwise the wait
 	// stays on the next schedule edge. A new pause is in `st` before the
 	// scan below, so those connections end on this tick.
-	const limited = dc.sample_budgets(st, now, off);
 	const rules = dc.device_rules();
 	const macs = {};
 	for (let r in rules)

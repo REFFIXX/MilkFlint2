@@ -74,6 +74,14 @@ export function byCase(a: { casePort?: number | undefined }, b: { casePort?: num
 
 const NETWORK_NAMES: Record<string, string> = { wan: 'Internet', wan6: 'Internet', wan_6: 'Internet', lan: 'LAN' };
 
+/** The port under a VLAN (lan2 for lan2.300), else the device itself. A dot alone is no VLAN: phy0.1-sta0 is a radio. */
+export function portUnder(device: string | undefined, devices: Readonly<Record<string, NetworkDevice>>): string | undefined {
+  if (device === undefined) return undefined;
+  const d = devices[device];
+  if ((d?.type === '8021q' || d?.type === '8021ad') && d.parent !== undefined) return d.parent;
+  return device.replace(/\.\d+$/, '');
+}
+
 /**
  * The networks a port carries: an interface on the port itself, on one of its
  * VLANs (eth1.911), or on a bridge it's in (br-lan). In the pages' words, each once.
@@ -104,7 +112,7 @@ export function portList(
   let list: BuiltinPort[];
   if (builtin !== undefined && builtin.length > 0) list = [...builtin];
   else {
-    const wanPort = wan?.device?.split('.')[0];
+    const wanPort = portUnder(wan?.device, devices);
     const switchPorts = Object.entries(devices)
       .filter(([name, d]) => d.devtype === 'dsa' && name !== wanPort)
       .map(([name]) => name)
@@ -116,7 +124,7 @@ export function portList(
   }
   // board.json keeps the factory roles. The internet port is whichever
   // device wan uses now, including after that role has moved.
-  const live = wan?.device?.split('.')[0];
+  const live = portUnder(wan?.device, devices);
   if (live !== undefined && list.some((p) => p.device === live)) {
     list = list.map((p) => ({
       ...p,

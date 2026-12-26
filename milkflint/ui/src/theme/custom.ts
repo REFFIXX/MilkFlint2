@@ -208,7 +208,7 @@ export const TOKEN_LABELS: Readonly<Record<ColorToken, string>> = {
   'ramp-3': 'Amount, middle',
   'ramp-4': 'Amount, high',
   'ramp-5': 'Amount, most',
-  'brand-stone': 'Logo stone',
+  'brand-stone': 'Logo drop',
   'brand-milk': 'Logo milk',
 };
 

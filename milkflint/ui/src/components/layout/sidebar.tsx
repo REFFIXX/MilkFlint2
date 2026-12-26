@@ -14,24 +14,35 @@ import { PageSearch } from './page-search';
 import { ThemeToggle } from './theme-toggle';
 import { useDecorativeIcons } from '@/lib/presentation';
 
-/** Flint outline from milkflint/logo.svg (Milk2 mark). */
-const STONE =
-  'M33.8 5.2 51.8 16.8Q55.4 19.4 56 23.6L57.8 41Q58.4 45.4 55 48.4L42.2 58.8Q39 61.2 35 61.2H22.6Q18.4 61.2 15.6 57.8L7.6 47.4Q5 44.2 5.8 40L10.2 21Q11.2 17.2 15 15L29.8 5.6Q32 4.4 33.8 5.2Z';
-const MILK = 'M0 37C11 30.5 21 30 32 35.2S51 42 64 34V64H0Z';
-/** Open-curve 2 in Monokai pink — the Milk2 identity. */
-const TWO = 'M33 17.2C33 14.2 35.4 12.5 38.4 12.5C41.5 12.5 43.8 14.3 43.8 17.1C43.8 19.6 41.9 21.4 39.2 23.6L32.8 29.8H44';
+/** The logo, as in milkflint/logo.svg: a drop, half full of milk, with a smile. */
+const DROP = 'M32 2.4C32 2.4 52.4 29.5 52.4 43A20.4 19.6 0 0 1 11.6 43C11.6 29.5 32 2.4 32 2.4Z';
+const MILK = 'M0 40.6Q8 37.4 16 40.6T32 40.6T48 40.6T64 40.6V66H0Z';
+const SMILE = 'M24.4 51.6Q32 58.6 39.6 51.6';
+/** The number of the router. */
+const NUMBER = 'M27.4 24.4C27.4 21.4 29.4 19.8 32 19.8C34.7 19.8 36.6 21.5 36.6 24C36.6 26.2 35.2 27.8 33 29.8L27.4 34.8H37';
 
-/** Milk2 mark: flint shape, milk fill, pink 2 (milkflint/logo.svg). */
 export function Logo({ className, ...props }: ComponentProps<'svg'>): ReactElement {
   const clip = useId();
   return (
     <svg viewBox="0 0 64 64" aria-hidden="true" className={cn('size-8', className)} {...props}>
       <clipPath id={clip}>
-        <path d={STONE} />
+        <path d={DROP} />
       </clipPath>
-      <path d={STONE} strokeWidth="3" strokeLinejoin="round" className="fill-brand-stone stroke-brand-stone" />
+      <path d={DROP} strokeWidth="1.8" strokeLinejoin="round" className="fill-brand-stone stroke-brand-stone" />
+      {/* darker inside than its edge, or the number is hard to read on a dark page */}
+      <path d={DROP} className="fill-black/55" />
       <path d={MILK} className="fill-brand-milk" clipPath={`url(#${clip})`} />
-      <path d={TWO} fill="none" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" className="stroke-primary" />
+      <circle cx="25.6" cy="46.2" r="2" className="fill-black/85" />
+      <circle cx="38.4" cy="46.2" r="2" className="fill-black/85" />
+      <path d={SMILE} fill="none" strokeWidth="2.8" strokeLinecap="round" className="stroke-primary" />
+      <path
+        d={NUMBER}
+        fill="none"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="stroke-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-brand-milk))]"
+      />
     </svg>
   );
 }

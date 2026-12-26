@@ -20,7 +20,7 @@ import { useLoad } from '@/hooks/use-load';
 import { usePoll } from '@/hooks/use-poll';
 import type { Change } from '@/lib/api/uci';
 import { formatBytes } from '@/lib/format';
-import { href, useSubPath } from '@/lib/router';
+import { decodePart, href, useSubPath } from '@/lib/router';
 import { errorMessage } from '@/lib/utils';
 import { ConfirmDialog } from '../firewall/parts';
 import {
@@ -135,7 +135,7 @@ export function DeviceControlPage(): ReactElement {
   useEffect(() => {
     if (!ready || sub === '' || sub === handled.current) return;
     handled.current = sub;
-    const mac = decodeURIComponent(sub).toLowerCase();
+    const mac = decodePart(sub).toLowerCase();
     const e = list.find((x) => x.macs.includes(mac) || x.key === mac);
     // after this render, once the cards are drawn (not cancelled by a re-render: it's done once)
     window.setTimeout(() => {

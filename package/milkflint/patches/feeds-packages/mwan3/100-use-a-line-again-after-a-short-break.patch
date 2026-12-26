@@ -1,0 +1,26 @@
+Subject: mwan3: use a line again that dropped and came back at once
+
+When a line goes down and up within a moment, mwan3track sends its
+"disconnected" event while the ifup is already handled. That event can run
+last, and then it takes the line out of all policies. The tracker finds the
+line online, starts at the full score, and sends only the first "connected"
+event, which the hotplug script skips. So the line was not used until it
+dropped again, while the status said "online".
+
+--- a/net/mwan3/files/usr/sbin/mwan3track
++++ b/net/mwan3/files/usr/sbin/mwan3track
+@@ -446,6 +446,14 @@
+ 			LOG debug "Register ifup event on interface ${INTERFACE} (${DEVICE})"
+ 			firstconnect
+ 			IFUP_EVENT=0
++			# The "disconnected" event of the line's short break can have run
++			# after its ifup, and then the policies do not use the line. The
++			# first "connected" event does not repair that, so send a real one.
++			local hotplug_state=""
++			readfile hotplug_state "$MWAN3_STATUS_DIR/iface_state/$INTERFACE" 2>/dev/null
++			if [ "$STATUS" = "online" ] && [ "$hotplug_state" = "offline" ]; then
++				connected
++			fi
+ 		fi
+ 	done
+ }

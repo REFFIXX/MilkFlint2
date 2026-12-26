@@ -117,26 +117,34 @@ function as_map(o) {
 	return out;
 }
 
+// The state file and the sets changed together, or neither: null, or what went wrong.
+function store(req, fn, macs) {
+	const now = time();
+	const st = dc.load_state(now);
+	const prev = { paused: as_map(st.paused), extra: as_map(st.extra) };
+	const err = fn(st, macs, now);
+	if (err)
+		return err;
+	const ready = dc.sets_ready();
+	if (ready && !dc.put(st, macs, now))
+		return 'nft';
+	if (!dc.save_state(st)) {
+		if (ready)
+			dc.put(prev, macs, now);
+		return 'write';
+	}
+	return null;
+}
+
 // pause / extra / resume: the devices' entries changed in the state file and
 // the sets, then the service told (it ends connections and wakes at the end)
 function change(req, fn, cut) {
 	const macs = macs_of(req.args.macs);
 	if (macs == null)
 		return { error: 'devices' };
-	const now = time();
-	const st = dc.load_state(now);
-	const prev = { paused: as_map(st.paused), extra: as_map(st.extra) };
-	const err = fn(st, macs, now);
-	if (err)
-		return { error: err };
-	const ready = dc.sets_ready();
-	if (ready && !dc.put(st, macs, now))
-		return { error: 'nft' };
-	if (!dc.save_state(st)) {
-		if (ready)
-			dc.put(prev, macs, now);
-		return { error: 'write' };
-	}
+	const error = dc.locked(() => store(req, fn, macs));
+	if (error)
+		return { error };
 	// once the set has them, so nothing new gets through meanwhile
 	if (cut)
 		dc.cut(macs);
