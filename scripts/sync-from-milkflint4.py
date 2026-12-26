@@ -6,7 +6,8 @@
 A three-way merge: the MilkFlint4 commit that this tree has already (in
 milkflint/milkflint4-sync.json), the new one, and this tree. What MilkFlint2
 does in its own way stays. Before the merge the names of the Flint 4 become
-those of the Flint 2 ("words") in the files of MilkFlint itself ("paths"). The
+those of the Flint 2 ("words") in the files of MilkFlint itself ("paths"), but
+not in those that describe each router by its own name ("as_is"). The
 files of OpenWrt come over as they are, so the core is the same in both. What
 the Flint 2 does not have ("skip") is left out of both sides. The result is in the working tree and is not committed.
 Where both changed the same lines, the file has conflict markers and the exit
@@ -58,7 +59,7 @@ def flint2_tree(commit: str, state: dict) -> str:
             continue
         head, path = row.split(b"\t", 1)
         mode, kind, sha = head.decode().split()
-        mine = skipped(path.decode(), state["paths"])
+        mine = skipped(path.decode(), state["paths"]) and not skipped(path.decode(), state["as_is"])
         name = (rename(path, state["words"]) if mine else path).decode()
         if kind == "blob" and not skipped(name, state["skip"]):
             (ours if mine else entries).append((mode, sha, name))

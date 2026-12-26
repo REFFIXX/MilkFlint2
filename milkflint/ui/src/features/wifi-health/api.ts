@@ -1,3 +1,4 @@
+import { twinOf, withTwin } from '@/lib/twins';
 import { z } from 'zod';
 import { getHostHints, getLeases } from '@/lib/api/network';
 import {
@@ -137,7 +138,13 @@ export async function loadWifiHealth(): Promise<WifiHealthData> {
       // the radio's channel from its own access point: an MLO one answers for one of its links only
       const ownIfname = ownApIfname(radio, mlo);
       const info = ownIfname !== undefined ? await getIwinfo(ownIfname).catch(() => undefined) : undefined;
-      const band = bandLabel(info?.frequency, radio.config?.band, radioName);
+      const band = withTwin(
+        bandLabel(info?.frequency, radio.config?.band, radioName),
+        twinOf(
+          Object.entries(wireless).map(([name, r]) => ({ name, band: r.config?.band ?? '' })),
+          radioName,
+        ),
+      );
       radios.push({
         radio: radioName,
         band,

@@ -234,9 +234,9 @@ export function PackagesPage(): ReactElement {
                     ) : (
                       filtered.slice(0, 150).map((pkg) => (
                         <TableRow key={pkg.name}>
-                          <TableCell className="pl-6">
-                            <div className="flex flex-col">
-                              <span className="flex items-center gap-2 font-mono text-xs font-medium">
+                          <TableCell className="min-w-56 pl-6 whitespace-normal">
+                            <div className="flex flex-col gap-0.5">
+                              <span className="flex items-center gap-2 font-mono text-xs font-medium break-all">
                                 {pkg.name}
                                 {pkg.pinned && (
                                   <Badge variant="secondary" className="gap-1">
@@ -246,7 +246,7 @@ export function PackagesPage(): ReactElement {
                                 {pkg.is_kmod && <Badge variant="outline">Kernel</Badge>}
                               </span>
                               {pkg.description !== '' && (
-                                <span className="line-clamp-1 text-xs text-muted-foreground">{pkg.description}</span>
+                                <span className="line-clamp-2 text-xs text-muted-foreground">{pkg.description}</span>
                               )}
                             </div>
                           </TableCell>
@@ -343,15 +343,15 @@ export function PackagesPage(): ReactElement {
                       <TableBody>
                         {results.map((pkg) => (
                           <TableRow key={pkg.name}>
-                            <TableCell className="pl-4">
-                              <div className="flex flex-col">
-                                <span className="flex items-center gap-2 font-mono text-xs font-medium">
+                            <TableCell className="min-w-56 pl-4 whitespace-normal">
+                              <div className="flex flex-col gap-0.5">
+                                <span className="flex items-center gap-2 font-mono text-xs font-medium break-all">
                                   {pkg.name}
                                   {pkg.is_kmod && <Badge variant="warning">Kernel module blocked</Badge>}
                                   {pkg.installed && <Badge variant="success">Installed</Badge>}
                                 </span>
                                 {pkg.description !== '' && (
-                                  <span className="line-clamp-1 text-xs text-muted-foreground">{pkg.description}</span>
+                                  <span className="line-clamp-2 text-xs text-muted-foreground">{pkg.description}</span>
                                 )}
                               </div>
                             </TableCell>

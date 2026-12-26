@@ -101,6 +101,8 @@ define Package/milkflint-ui/install
 	# handler in postinst to avoid an apk file ownership collision.
 	$(INSTALL_DIR) $(1)/usr/share/milkflint
 	$(INSTALL_BIN) ./files/luci-redirect.cgi $(1)/usr/share/milkflint/luci-redirect.cgi
+	$(INSTALL_DIR) $(1)/usr/share/milkflint/boards
+	$(INSTALL_DATA) ./files/boards/*.json $(1)/usr/share/milkflint/boards/
 	$(INSTALL_DATA) ./files/acl.json $(1)/usr/share/rpcd/acl.d/milkflint-ui.json
 	$(INSTALL_DATA) ./files/rpcd.uc $(1)/usr/share/rpcd/ucode/milkflint
 	$(INSTALL_BIN) ./files/uci-defaults.sh $(1)/etc/uci-defaults/90-milkflint-ui

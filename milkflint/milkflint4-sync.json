@@ -1,5 +1,5 @@
 {
-  "commit": "4c376090e77b25011494ca2e9d590b625afb45b3",
+  "commit": "7629e82af6aa187100c427597b58b043a8bdbe59",
   "words": [
     ["MilkFlint4", "MilkFlint2"],
     ["milkflint4", "milkflint2"],
@@ -7,6 +7,7 @@
     ["GL-BE14000", "GL-MT6000"],
     ["gl-be14000", "gl-mt6000"],
     ["Flint 4", "Flint 2"],
+    ["flint4", "flint2"],
     ["MT7988A", "MT7986A"],
     ["MT7988", "MT7986"],
     ["mt7988", "mt7986"],
@@ -22,6 +23,10 @@
     "scripts/require-green-check.py",
     "scripts/upstream-watch.py",
     "scripts/workflow-step.py"
+  ],
+  "as_is": [
+    "package/milkflint/milkflint-ui/files/boards",
+    "milkflint/router-tests/boards.uc"
   ],
   "skip": [
     "milkflint/milkflint4-sync.json",

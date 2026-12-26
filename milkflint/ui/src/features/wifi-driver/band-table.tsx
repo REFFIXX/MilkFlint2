@@ -7,13 +7,13 @@ import { AskButton, AskPanel } from '@/components/on-request';
 import { Label } from '@/components/ui/label';
 import { useAsk } from '@/lib/presentation';
 import { cn } from '@/lib/utils';
+import { radioLabel } from '../wifi/model';
 
 interface Band {
   radio: string;
   band: string;
+  twin?: number | undefined;
 }
-
-const NAMES: Record<string, string> = { '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz' };
 
 /** What names a cell's control: the row and its band */
 export interface CellControl {
@@ -83,7 +83,7 @@ function Row<T extends Band>({
             )}
           >
             <span className="w-16 shrink-0 text-xs text-muted-foreground @min-[46rem]:hidden" aria-hidden>
-              {NAMES[f.band] ?? f.band}
+              {radioLabel(f)}
             </span>
             <div className="flex min-w-0 flex-col gap-1.5 @max-[46rem]:max-w-64 @max-[46rem]:items-end @min-[46rem]:w-full @min-[46rem]:max-w-72">
               {cells[i] ?? <span className="text-sm text-muted-foreground">–</span>}
@@ -123,7 +123,7 @@ export function BandTable<T extends Band>({
           return (
             <div key={f.radio} className={cn('min-w-0', why === undefined && forms.length > 1 && '@max-[46rem]:sr-only')}>
               <h3 id={`${f.radio}-${topic}-band`} className="text-xs font-medium text-muted-foreground">
-                {NAMES[f.band] ?? f.band}
+                {radioLabel(f)}
               </h3>
               {why !== undefined && <p className="mt-0.5 text-xs text-muted-foreground">{why}</p>}
             </div>

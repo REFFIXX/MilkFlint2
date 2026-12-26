@@ -7,6 +7,7 @@
  *   node scripts/mock-openwrt-ubus.mjs
  *   MILKFLINT_VM=http://127.0.0.1:8088 pnpm exec vite
  */
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import { randomBytes } from 'node:crypto';
 
@@ -2320,6 +2321,34 @@ function handleCall(session, object, method, params = {}) {
       'aa:bb:cc:11:22:33': { name: 'phone-sim', ipaddrs: ['192.168.1.120'] },
       'aa:bb:cc:44:55:66': { name: 'laptop-sim', ipaddrs: ['192.168.1.121'] },
       'aa:bb:cc:77:88:99': { name: 'iot-plug', ipaddrs: ['192.168.9.120'] },
+    });
+  }
+  if (object === 'milkflint.device' && method === 'describe') {
+    const own = JSON.parse(
+      readFileSync(
+        new URL('../../../package/milkflint/milkflint-ui/files/boards/glinet,gl-mt6000.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    return ok({
+      model: own.name,
+      board: 'glinet,gl-mt6000',
+      switching: 'dsa',
+      ports: own.ports.map((p) => ({ ...p, role: p.device === 'wan' ? 'wan' : 'lan', kind: 'dsa', present: true })),
+      internet: 'port',
+      radios: ['2g', '5g', '6g'].map((band, radio) => ({
+        phy: 'phy0',
+        radio,
+        bands: [{ band, generation: 7, width: [40, 160, 320][radio] }],
+      })),
+      memory: 2 ** 31,
+      storage: { total: 7e9, free: 6e9 },
+      sensors: { temperature: true, fan: true },
+      display: true,
+      usb: true,
+      wpad: { installed: true, sae: true, owe: true, mesh: true, '11r': true, '11ax': true, '11be': true },
+      packages: { burrow: true },
+      quirks: own.quirks,
     });
   }
   if (object === 'luci' && method === 'getBuiltinEthernetPorts') {
