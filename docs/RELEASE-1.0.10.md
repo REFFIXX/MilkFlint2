@@ -49,6 +49,11 @@ Say hello to the drop. It is half full of milk, it smiles, and it wears the numb
 - **Router Access** opens when the certificate for HTTPS is damaged. Before, the whole page stopped, also the part for the password.
 - A link to a device that was cut off no longer stops **Device Control** or **Data usage**.
 
+### Other pages
+
+- **Weekly Report**: a report that you clear while the router counts stays cleared.
+- **USB sharing** no longer asks the router without a pause when a format of a disk ends in an odd way.
+
 ### Safer
 
 - A name with a second line in it could run a command, for someone who was logged in. All checks of names now look at the whole text.
