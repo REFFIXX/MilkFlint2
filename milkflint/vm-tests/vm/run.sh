@@ -1,10 +1,10 @@
 #!/bin/sh
-# run.sh setup|on|check|defaults|mode|undo: on the router in the VM, from ../run.py.
+# run.sh setup|on [FEATURE]|check|defaults|mode|undo: on the router in the VM, from ../run.py.
 cd /tmp/vm || exit 1
 . ./lib.sh
 
 each() {
-	for file in features/*.sh; do
+	for file in features/${2:-*}.sh; do
 		(
 			feature=$(basename "$file" .sh)
 			on() { :; }
@@ -49,7 +49,7 @@ setup)
 	/etc/init.d/firewall reload >/dev/null 2>&1
 	want "the client at home reaches the internet" '[ "$(seen_as)" = 203.0.113.1 ]'
 	;;
-on) each on ;;
+on) each on "${2:-*}" ;;
 check) sh ./network.sh; each check ;;
 defaults) . ./defaults.sh ;;
 mode) . ./mode.sh ;;

@@ -202,6 +202,9 @@ def upgrade(router: Router, new: Path, pages: bool) -> None:
     router.run("setup")
     router.run("on", counts=False)
     router.run("check old", counts=False)
+    # 1.0.3 and before have another USB Sharing. Its shares do not come over, and the release notes
+    # say to make them again, so that is what happens here too.
+    new_shares = "share_save" not in router.text("ubus -v list milkflint.usb")
     router.say("--- upgrade with Keep settings")
     router.ssh("cat >/tmp/firmware.bin", new.read_bytes(), timeout=300)
     # as the Firmware page does it
@@ -209,6 +212,8 @@ def upgrade(router: Router, new: Path, pages: bool) -> None:
         raise Broken("the last release does not accept the new image")
     router.text("ubus call milkflint.upgrade start '{\"keep\":true}'")
     router.wait(not_boot=boot, seconds=300)
+    if new_shares:
+        router.run("on usb-share")
     router.run("check")
     if pages:
         router.pages()
