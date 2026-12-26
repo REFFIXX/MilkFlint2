@@ -31,6 +31,8 @@
   "skip": [
     "milkflint/milkflint4-sync.json",
     "milkflint/logo.svg",
+    "milkflint/milkui",
+    ".github/workflows/milkui.yml",
     "milkflint/ui/src/features/lcd-setup",
     "milkflint/ui/tests/lcd-setup*",
     "milkflint/ui/src/features/wifi/mlo-card.tsx",
