@@ -128,6 +128,10 @@ def main() -> int:
 
     state = json.loads(STATE.read_text())
     git("fetch", "-q", "--no-tags", options.source, "+refs/tags/v*:refs/milkflint4/tags/v*", "+refs/heads/main:refs/milkflint4/main")
+    if options.to != "main" and not re.fullmatch(r"v[\d.]+", options.to):
+        # a branch or commit that is not on main yet
+        git("fetch", "-q", "--no-tags", options.source, f"+{options.to}:refs/milkflint4/other")
+        options.to = "refs/milkflint4/other"
     def resolve(name: str) -> str:
         ref = f"refs/milkflint4/tags/{name}" if re.fullmatch(r"v[\d.]+", name) else "refs/milkflint4/main" if name == "main" else name
         return git("rev-parse", "--verify", f"{ref}^{{commit}}").decode().strip()
