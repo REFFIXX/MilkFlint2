@@ -9,6 +9,7 @@ import {
   bandAnswer,
   blockLabel,
   canUseBlock,
+  hasOwnName,
   howLong,
   quietestLabel,
   type Radio,
@@ -28,6 +29,7 @@ const radio = (over: Partial<Radio> = {}): Radio => ({
   span: [2427, 2447],
   width: 20,
   country: 'GB',
+  ssids: ['Home'],
   ...over,
 });
 
@@ -235,4 +237,18 @@ test('regulatory max_bw and auto_bw prevent unbootable 160 MHz recommendations',
   ];
   const allowed = bandAnswer(r, [heard('5g', 36, -50, 80, 5210)], withAutoBw, true);
   assert.deepEqual(allowed.best?.channels, [36, 40, 44, 48, 52, 56, 60, 64]);
+});
+
+test('a network with one of this router’s Wi-Fi names is told apart, on any band', () => {
+  const two = radio({ ssids: ['Home', 'Home IoT'] });
+  const five = fiveG({ ssids: ['Home 5G'] });
+  const own = { ...heard('2g', 6, -50), ssid: 'Home 5G' };
+  const other = heard('2g', 6, -60);
+  assert.equal(hasOwnName(own, [two, five]), true);
+  assert.equal(hasOwnName(other, [two, five]), false);
+  assert.equal(hasOwnName({ ...other, ssid: null }, [radio({ ssids: [''] })]), false);
+  const a = bandAnswer(two, [own, other], undefined, true, [two, five]);
+  // it still shares the air, so it counts there too
+  assert.equal(a.sharing, 2);
+  assert.equal(a.sameName, 1);
 });
