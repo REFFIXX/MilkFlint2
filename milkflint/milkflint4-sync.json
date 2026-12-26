@@ -1,0 +1,32 @@
+{
+  "commit": "v3.2.4",
+  "words": [
+    ["MilkFlint4", "MilkFlint2"],
+    ["milkflint4", "milkflint2"],
+    ["MILKFLINT4", "MILKFLINT2"],
+    ["GL-BE14000", "GL-MT6000"],
+    ["gl-be14000", "gl-mt6000"],
+    ["Flint 4", "Flint 2"],
+    ["MT7988A", "MT7986A"],
+    ["MT7988", "MT7986"],
+    ["mt7988", "mt7986"],
+    ["mt7996e", "mt7915e"]
+  ],
+  "paths": ["milkflint", "package/milkflint", "scripts", ".github", "feeds.conf.default", "package/system/uci/patches", "target/linux/mediatek/patches-6.18/995-net-ethernet-mtk_ppe-keep-counters-of-rebound-flows.patch", ".gitignore"],
+  "skip": [
+    "milkflint/milkflint4-sync.json",
+    "milkflint/logo.svg",
+    "milkflint/ui/src/features/lcd-setup",
+    "milkflint/ui/tests/lcd-setup*",
+    "milkflint/ui/src/features/wifi/mlo-card.tsx",
+    "milkflint/ui/tests/browser/wifi-mlo-card.test.tsx",
+    "milkflint/ui/tests/wifi-mlo-consumers.test.ts",
+    "package/milkflint/milkflint-ui/htdocs",
+    "package/milkflint/milkflint-ui/files/features/lcd-setup",
+    "package/milkflint/milkflint2-lcd-control",
+    "package/milkflint/patches/feeds-packages/glinet-panel-ui",
+    "package/milkflint/patches/feeds-packages/ucode-mod-lvgl",
+    "scripts/sync-milkflint2-plugin.sh",
+    ".github/FUNDING.yml"
+  ]
+}
