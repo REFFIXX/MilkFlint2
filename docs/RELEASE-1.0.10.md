@@ -16,7 +16,7 @@ A new logo, and the bug round: what you told us, and what a lot of random testin
 
 ## A new logo
 
-<img src="https://github.com/REFFIXX/MilkFlint2/raw/main/milkflint/logo.svg" width="120" align="right" alt="The new logo: a smiling milk drop with a 2 in it">
+<p align="center"><img src="https://github.com/REFFIXX/MilkFlint2/raw/main/docs/media/readme/logo.svg" height="150" alt="The new logo: a smiling milk drop with a 2 in it"></p>
 
 Say hello to the drop. It is half full of milk, it smiles, and it wears the number of your router. You see it in the menu, on the login page, and on the tab of your browser.
 
