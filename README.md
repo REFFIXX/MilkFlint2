@@ -36,7 +36,6 @@ Have a **Flint 4**? Its sister is **[MilkFlint4](https://github.com/REFFIXX/Milk
 > [!IMPORTANT]
 > **From an earlier MilkFlint2:** leave **Keep settings** on.
 > **From GL.iNet stock or official OpenWrt:** turn **Keep settings** off (or run `sysupgrade -n`).
-> Real GL-MT6000 hardware verification is still pending.
 
 <h2><img src="https://img.shields.io/badge/%E2%97%8F-a9dc76?style=flat-square" alt=""> Live demo</h2>
 
