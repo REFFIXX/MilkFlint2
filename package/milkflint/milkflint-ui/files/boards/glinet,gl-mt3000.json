@@ -1,0 +1,7 @@
+{
+	"name": "GL.iNet Beryl AX (GL-MT3000)",
+	"ports": [
+		{ "device": "eth0", "case": 1, "label": "WAN", "max": 2500, "chip": "Own 2.5G PHY" },
+		{ "device": "eth1", "case": 2, "label": "LAN", "max": 1000, "chip": "Built-in PHY" }
+	]
+}

@@ -158,12 +158,13 @@ jobs:
           mkdir -p files/usr/share/milkflint/geoip
           cur_ym="$(date -u +%Y-%m)"
           prev_ym="$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m)"
+          # the marker is in every whole database, near its end
           fetch_dbip() {
             local kind="$1" dest="$2"
             for ym in "$cur_ym" "$prev_ym"; do
               local url="https://download.db-ip.com/free/dbip-${kind}-lite-${ym}.mmdb.gz"
               echo "Trying ${url}"
-              if curl -fsSL --retry 3 --retry-delay 2 "$url" | gzip -dc > "${dest}.tmp" && [ -s "${dest}.tmp" ]; then
+              if curl -fsSL --retry 3 --retry-delay 2 "$url" | gzip -dc > "${dest}.tmp" && tail -c 131072 "${dest}.tmp" | grep -qaF 'MaxMind.com'; then
                 mv "${dest}.tmp" "$dest"
                 chmod 0644 "$dest"
                 ls -lh "$dest"
