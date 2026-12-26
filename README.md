@@ -28,7 +28,7 @@
   <sub><b>Live Traffic</b>, from the demo. Turn the globe, click a country, or replay the last 10 minutes.</sub>
 </p>
 
-**MilkFlint2 1.0.8** is open-source firmware for the **GL.iNet Flint 2 (`GL-MT6000`)**, and only for that router. It is **OpenWrt `main`** with open Wi‑Fi drivers and a fast web UI for everything you do every day.
+**MilkFlint2 1.0.9** is open-source firmware for the **GL.iNet Flint 2 (`GL-MT6000`)**, and only for that router. It is **OpenWrt `main`** with open Wi‑Fi drivers and a fast web UI for everything you do every day.
 
 > [!IMPORTANT]
 > **From an earlier MilkFlint2:** leave **Keep settings** on.
@@ -237,6 +237,10 @@ A release goes out only after it passes all of these:
 - **The image itself**, to see that no package is missing.
 
 ## ![](https://img.shields.io/badge/%E2%97%8F-ffd866?style=flat-square) Releases
+
+### 1.0.9
+
+**New:** **Mesh** works with or without a cable, and a **live map** shows your routers and how strong each link is. **Wi-Fi Roaming** moves a phone with a weak signal, and the phone stays online. The whole UI is **calmer**: names and controls first, explanations behind a small **?**, and **Wi-Fi Driver** is new from the ground up. The **packages** that you installed come back after an upgrade, from the next one on. **Languages** for LuCI. **Keep settings from 1.0.0 through 1.0.8.** See the [1.0.9 release notes](docs/RELEASE-1.0.9.md).
 
 ### 1.0.8
 
