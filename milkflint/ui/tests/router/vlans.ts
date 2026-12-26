@@ -129,11 +129,7 @@ test('all of it is there after a power cut', async () => {
 test('deleted: the port and its device are back in the home network', async () => {
   let before = await loadVlans();
   await router.save(deleteVlanChanges(network(before, 'vlan20'), before));
-  // without a tag again: a port that had only tags is in no network after its last VLAN is deleted
-  before = await loadVlans();
-  const ten = { ...draftFromVlan(network(before, 'vlan10'), before), untaggedPorts: ['lan1'], taggedPorts: [] };
-  assert.deepEqual(validateVlanDraft(ten, before), {});
-  await router.save(saveVlanChanges(ten, before));
+  // the port has only a tag left, of its last VLAN: it has to come home as well
   before = await loadVlans();
   await router.save(deleteVlanChanges(network(before, 'vlan10'), before));
   router.sh('for n in 10 20; do ip -n phone link del eth0.$n 2>/dev/null; done; true');

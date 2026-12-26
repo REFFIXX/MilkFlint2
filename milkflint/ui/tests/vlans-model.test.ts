@@ -745,3 +745,45 @@ test('the port of a second internet line can’t be put in a VLAN', () => {
   assert.equal(state.ports.find((p) => p.device === 'lan4')?.isWan, false);
   assert.ok(validateVlanDraft({ ...newVlanDraft(state), untaggedPorts: ['lan3'] }, state).untaggedPorts !== undefined);
 });
+
+test('a port that leaves its last VLAN goes back to the Main Network, one with another VLAN stays', () => {
+  const bridge = (vid: string, ports: string[]) => [
+    section('device', `br_vlan${vid}`, { type: 'bridge', name: `br-vlan${vid}`, ports }),
+    section('interface', `vlan${vid}`, {
+      proto: 'static',
+      device: `br-vlan${vid}`,
+      ipaddr: `192.168.${vid}.1`,
+      netmask: '255.255.255.0',
+    }),
+  ];
+  const inputs = baseInputs();
+  inputs.network = [
+    section('interface', 'wan', { proto: 'dhcp', device: 'wan' }),
+    section('device', 'br_lan', { type: 'bridge', name: 'br-lan', ports: ['lan2'] }),
+    section('interface', 'lan', { proto: 'static', device: 'br-lan', ipaddr: '192.168.8.1', netmask: '255.255.255.0' }),
+    ...bridge('44', ['lan3', 'lan5.44', 'lan6.44']),
+    ...bridge('45', ['lan6.45']),
+  ];
+  inputs.milkflint.push(section('vlan', 'vlan44', { vid: '44' }), section('vlan', 'vlan45', { vid: '45' }));
+  const state = parseVlanState(inputs);
+  const net44 = state.networks.find((n) => n.id === 'vlan44');
+  assert.ok(net44 !== undefined);
+  const home = (changes: ReturnType<typeof deleteVlanChanges>): unknown => {
+    const all = changes.filter((c) => c.op === 'set' && c.section === 'br_lan');
+    assert.equal(all.length, 1);
+    return all[0]?.op === 'set' ? all[0].values['ports'] : undefined;
+  };
+  // deleted: lan5 had only this VLAN, lan6 is still in vlan45
+  assert.deepEqual(home(deleteVlanChanges(net44, state)), ['lan2', 'lan3', 'lan5']);
+  // edited: the same for ports that are switched off in the dialog
+  assert.deepEqual(home(saveVlanChanges({ ...draftFromVlan(net44, state), untaggedPorts: [], taggedPorts: [] }, state)), [
+    'lan2',
+    'lan3',
+    'lan5',
+  ]);
+  // another port claimed at the same time is one change of the home bridge
+  assert.deepEqual(home(saveVlanChanges({ ...draftFromVlan(net44, state), untaggedPorts: ['lan2'], taggedPorts: [] }, state)), [
+    'lan3',
+    'lan5',
+  ]);
+});

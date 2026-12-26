@@ -108,9 +108,11 @@ test('custom CSS: only the custom themes, no :root, every colour', () => {
   );
   const css = themeCss([t], { root: false });
   assert.ok(!css.includes(':root'));
-  assert.ok(css.includes("[data-theme='custom-sea'] {"));
+  // named twice: it wins from the stylesheet's :root, wherever it sits in the page
+  assert.ok(css.includes("[data-theme='custom-sea'][data-theme='custom-sea'] {"));
   assert.ok(css.includes('--primary: #0a5f8e;'));
-  assert.ok(!css.includes('prefers-reduced-motion'));
+  // stronger than the stylesheet's rule for reduced motion, so it has its own
+  assert.ok(css.includes('prefers-reduced-motion'));
 });
 
 test('picking the accent brings its hover, tints, focus rings and ramp; a pick back to the base is no change', () => {

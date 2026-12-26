@@ -12,6 +12,7 @@ import {
   isCleared,
   matches,
   nameError,
+  startName,
   reservedIp,
   reserveError,
   UNNAMED_DEVICE,
@@ -141,6 +142,13 @@ test('a name and a reserved address are checked before saving', () => {
   assert.equal(nameError(''), undefined);
   assert.equal(nameError('living-room-tv'), undefined);
   assert.ok(nameError('living room') !== undefined);
+  assert.equal(nameError('LG_Smart_Fridge2_open'), undefined);
+  assert.ok(nameError('-tv') !== undefined);
+  assert.ok(nameError('_tv') !== undefined);
+  // what the sheet starts with never blocks its own Save
+  for (const own of ['LG_Smart_Fridge2_open', "Anna's iPhone", 'Køkken TV', '_dash-', '電視', undefined, 'x'.repeat(80) + '!'])
+    assert.equal(nameError(startName(own)), undefined, own);
+  assert.equal(startName("Anna's iPhone"), 'Anna-s-iPhone');
   const data = {
     devices: [device({ mac: 'aa:bb:cc:dd:ee:02', name: 'nas', reservation: section('host', 'cfg01', { ip: '192.168.1.20' }) })],
     routerIp: '192.168.1.1',
