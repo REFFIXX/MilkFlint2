@@ -34,8 +34,8 @@ import {
 import { getMeshLinks } from '../clients/mesh';
 import { deviceName } from '../clients/model';
 import { directionsOf, type DirectionSummary, summarize } from '../sqm/cake';
-import { wiredDevices } from './model';
-import { type Port, portList, portsOf } from './ports';
+import { larger, sumKnown, wiredDevices } from './model';
+import { type Port, portList, portsOf, portUnder } from './ports';
 
 export const POLL_MS = 2000;
 export const HISTORY = 60; // samples: 2 minutes
@@ -440,17 +440,18 @@ export function useDashboard(): ReturnType<typeof usePoll<Dashboard>> {
     };
 
     const wanDev = wan?.l3_device ?? wan?.device;
+    const wanPort = portUnder(wan?.device ?? wan?.l3_device, devices);
     const memory = memoryInUse(info.memory) / info.memory.total;
     const sample: Sample = {
       t: Date.now() / 1000,
       cpu,
       memory,
       // The router's WAN rx is the household's download.
-      wanDown: rateOf(wanDev, 'rx'),
-      wanUp: rateOf(wanDev, 'tx'),
+      wanDown: larger(rateOf(wanDev, 'rx'), rateOf(wanPort, 'rx')),
+      wanUp: larger(rateOf(wanDev, 'tx'), rateOf(wanPort, 'tx')),
       // An access point's tx is what clients download.
-      wifiDown: sum(live.map((ap) => rateOf(ap.ifname, 'tx'))),
-      wifiUp: sum(live.map((ap) => rateOf(ap.ifname, 'rx'))),
+      wifiDown: larger(sum(live.map((ap) => rateOf(ap.ifname, 'tx'))), sumKnown(uniqueClients.map((c) => c.down))),
+      wifiUp: larger(sum(live.map((ap) => rateOf(ap.ifname, 'rx'))), sumKnown(uniqueClients.map((c) => c.up))),
       devices: uniqueClients.length + (wired ?? 0),
     };
     history.current = [...history.current, sample].slice(-HISTORY);

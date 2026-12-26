@@ -11,6 +11,22 @@ import { possibleSamples, possibleTime } from '../network-quality/plausible';
 import { type ProbeSummary, summarize } from '../network-quality/score';
 
 /**
+ * The larger of two measures of the same traffic. Hardware offload moves
+ * traffic past some counters: past a VLAN's and PPPoE's, but not past the port
+ * under them, and past an access point's, but not past those of its devices.
+ */
+export function larger(a: number | undefined, b: number | undefined): number | undefined {
+  if (a === undefined || b === undefined) return a ?? b;
+  return Math.max(a, b);
+}
+
+/** The sum of the devices that have a number. One on another mesh node has none. */
+export function sumKnown(values: readonly (number | undefined)[]): number | undefined {
+  const known = values.filter((v) => v !== undefined);
+  return known.length === 0 ? undefined : known.reduce((a, b) => a + b, 0);
+}
+
+/**
  * Wired devices online: neighbours on a local subnet (LAN, guest, another
  * VLAN) that the kernel can still reach, and that aren't on the Wi-Fi.
  * Counted as All devices counts them. Undefined when the router can't say
