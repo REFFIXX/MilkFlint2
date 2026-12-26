@@ -29,11 +29,20 @@ export function Logo({ className, ...props }: ComponentProps<'svg'>): ReactEleme
         <path d={DROP} />
       </clipPath>
       <path d={DROP} strokeWidth="1.8" strokeLinejoin="round" className="fill-brand-stone stroke-brand-stone" />
+      {/* darker inside than its edge, or the number is hard to read on a dark page */}
+      <path d={DROP} className="fill-black/55" />
       <path d={MILK} className="fill-brand-milk" clipPath={`url(#${clip})`} />
-      <circle cx="25.6" cy="46.2" r="2" className="fill-brand-stone" />
-      <circle cx="38.4" cy="46.2" r="2" className="fill-brand-stone" />
+      <circle cx="25.6" cy="46.2" r="2" className="fill-black/85" />
+      <circle cx="38.4" cy="46.2" r="2" className="fill-black/85" />
       <path d={SMILE} fill="none" strokeWidth="2.8" strokeLinecap="round" className="stroke-primary" />
-      <path d={NUMBER} fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="stroke-primary" />
+      <path
+        d={NUMBER}
+        fill="none"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="stroke-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-brand-milk))]"
+      />
     </svg>
   );
 }
