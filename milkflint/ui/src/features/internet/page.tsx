@@ -23,6 +23,7 @@ import { bool, getConfig, list, str } from '@/lib/api/uci';
 import { formatDuration } from '@/lib/format';
 import { href } from '@/lib/router';
 import { cn } from '@/lib/utils';
+import { UsbModemCard } from '../modem/card';
 import { internetQueue } from '../sqm/model';
 import { withSqmSync } from '../sqm/sync';
 import { explain } from '@/components/explain';
@@ -40,6 +41,7 @@ import {
   wanPort,
 } from './model';
 import { InternetPorts } from './ports-card';
+import { boardPort } from '../dashboard/ports';
 
 async function loadInternet(): Promise<InternetForm> {
   const [sections, sqm] = await Promise.all([getConfig('network'), getConfig('sqm').catch(() => undefined)]);
@@ -121,6 +123,9 @@ function InternetAnswer({
   const { data, error, refresh } = usePoll(loadConnection, 5000);
   const wan = data?.interfaces.find((i) => i.interface === 'wan');
   const link = wanLink(wan, data?.devices ?? {});
+  const base = (wan?.device ?? wan?.l3_device ?? 'eth1').replace(/\.\d+$/, '');
+  const face = boardPort(base);
+  const portName = face === undefined ? `${base}.` : `Port ${String(face.casePort).padStart(2, '0')}, ${face.face}.`;
   // pppd keeps looking for a server without reporting anything, and a stop
   // (USER_REQUEST) leaves its code behind: neither says what's wrong
   const code = wan?.up === true || proto !== 'pppoe' ? undefined : wan?.errors?.[0]?.code;
@@ -205,9 +210,11 @@ function InternetAnswer({
           <span className={cn('flex flex-col gap-0.5', link.wedged && 'text-foreground')}>
             {link.duplex !== undefined && <span>{link.duplex}.</span>}
             <span>
-              {link.wedged
-                ? 'No speed from the WAN port. A hard wedge of the 2.5G WAN PHY may still need a power cycle.'
-                : 'Negotiated speed of the WAN Ethernet link.'}
+              {!link.wedged
+                ? portName
+                : base === 'eth1'
+                  ? `${portName} It has a link and reports no speed. If the internet doesn’t work, turn the router off and on again: its 2.5G chip sometimes needs that.`
+                  : `${portName} It doesn’t report its speed.`}
             </span>
           </span>
         </AnswerCell>
@@ -276,6 +283,7 @@ export function InternetPage(): ReactElement {
             return true;
           }}
         />
+        <UsbModemCard busy={state.phase === 'applying'} />
         {error !== undefined && data === undefined ? (
           <LoadError error={error} retry={reload} />
         ) : loading || form === undefined ? (
@@ -288,11 +296,12 @@ export function InternetPage(): ReactElement {
                 <Field
                   id="proto"
                   label="Connection type"
-                  {...(queueTo === undefined
-                    ? {}
-                    : explain(`Smart Queue moves to ${queueTo} with it, where CAKE can read your traffic.`, [
-                        'network.wan.proto',
-                      ]))}
+                  {...explain(
+                    queueTo === undefined
+                      ? 'PPPoE when your provider gave you a username and password.'
+                      : `Smart Queue moves to ${queueTo} with it, where CAKE can read your traffic.`,
+                    ['network.wan.proto'],
+                  )}
                 >
                   <Select
                     value={form.proto}
@@ -315,7 +324,12 @@ export function InternetPage(): ReactElement {
                 </Field>
                 {form.proto === 'pppoe' && (
                   <>
-                    <Field id="username" label="Username" error={errors.username}>
+                    <Field
+                      id="username"
+                      label="Username"
+                      {...explain('From your provider, with the password.', ['network.wan.username', 'network.wan.password'])}
+                      error={errors.username}
+                    >
                       <Input
                         id="username"
                         autoComplete="off"
@@ -345,6 +359,13 @@ export function InternetPage(): ReactElement {
                       key={key}
                       id={key}
                       label={key === 'ipaddr' ? 'IP address' : key === 'netmask' ? 'Netmask' : 'Gateway'}
+                      {...(key === 'ipaddr'
+                        ? explain('The fixed address, netmask and gateway your provider gave you.', [
+                            'network.wan.ipaddr',
+                            'network.wan.netmask',
+                            'network.wan.gateway',
+                          ])
+                        : {})}
                       error={errors[key]}
                     >
                       <Input
@@ -372,6 +393,7 @@ export function InternetPage(): ReactElement {
                         .
                       </>
                     }
+                    why={explain('', ['network.wan.dns', 'network.wan.peerdns']).why}
                     error={errors.staticDns}
                   >
                     <Input
@@ -389,15 +411,17 @@ export function InternetPage(): ReactElement {
                 <Field
                   id="ipv6"
                   label="IPv6"
-                  status={
-                    <>
+                  {...explain(
+                    'Gets IPv6 from your provider automatically when it offers it.',
+                    form.proto === 'pppoe' ? ['network.wan6.disabled', 'network.wan.ipv6'] : ['network.wan6.disabled'],
+                    <p>
                       How your devices get IPv6 addresses is on the{' '}
-                      <a href={href('ipv6')} className="font-medium text-foreground underline underline-offset-2">
+                      <a href={href('ipv6')} className="font-medium underline underline-offset-2">
                         IPv6 page
                       </a>
                       .
-                    </>
-                  }
+                    </p>,
+                  )}
                 >
                   <Switch
                     id="ipv6"
@@ -483,7 +507,15 @@ export function InternetPage(): ReactElement {
                     }}
                   />
                 </Field>
-                <Field id="wan-macaddr" label="Custom MAC address" error={errors.macaddr}>
+                <Field
+                  id="wan-macaddr"
+                  label="Custom MAC address"
+                  {...explain(
+                    'Override the hardware MAC address the router presents to your ISP modem/ONT. Leave blank to keep the factory MAC.',
+                    [`network.${form.vlan !== '' ? (form.vlanSection ?? 'wan_vlan') : (form.devSection ?? 'wan_dev')}.macaddr`],
+                  )}
+                  error={errors.macaddr}
+                >
                   <div className="flex flex-wrap gap-2">
                     <Input
                       id="wan-macaddr"
@@ -543,7 +575,15 @@ export function InternetPage(): ReactElement {
                   />
                 </Field>
                 {form.proto === 'dhcp' && (
-                  <Field id="wan-dhcp-hostname" label="Hostname sent with DHCP" error={errors.dhcpHostname}>
+                  <Field
+                    id="wan-dhcp-hostname"
+                    label="Hostname sent with DHCP"
+                    {...explain(
+                      'Optional hostname included in DHCP requests to your internet provider (option 12). Leave blank for none.',
+                      ['network.wan.hostname'],
+                    )}
+                    error={errors.dhcpHostname}
+                  >
                     <Input
                       id="wan-dhcp-hostname"
                       className="max-w-64"

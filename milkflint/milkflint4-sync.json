@@ -1,5 +1,5 @@
 {
-  "commit": "v3.2.4",
+  "commit": "v3.2.7",
   "words": [
     ["MilkFlint4", "MilkFlint2"],
     ["milkflint4", "milkflint2"],
@@ -12,7 +12,17 @@
     ["mt7988", "mt7986"],
     ["mt7996e", "mt7915e"]
   ],
-  "paths": ["milkflint", "package/milkflint", "scripts", ".github", "feeds.conf.default", "package/system/uci/patches", "target/linux/mediatek/patches-6.18/995-net-ethernet-mtk_ppe-keep-counters-of-rebound-flows.patch", ".gitignore"],
+  "paths": [
+    "milkflint",
+    "package/milkflint",
+    ".github",
+    "scripts/check-image.py",
+    "scripts/check-milkflint.py",
+    "scripts/release-prep.py",
+    "scripts/require-green-check.py",
+    "scripts/upstream-watch.py",
+    "scripts/workflow-step.py"
+  ],
   "skip": [
     "milkflint/milkflint4-sync.json",
     "milkflint/logo.svg",
@@ -26,7 +36,13 @@
     "package/milkflint/milkflint2-lcd-control",
     "package/milkflint/patches/feeds-packages/glinet-panel-ui",
     "package/milkflint/patches/feeds-packages/ucode-mod-lvgl",
-    "scripts/sync-milkflint2-plugin.sh",
-    ".github/FUNDING.yml"
+    ".github/FUNDING.yml",
+    "docs",
+    "README.md",
+    "AGENTS.md",
+    ".cursor",
+    ".superpowers",
+    "milkflint/docs",
+    "scripts/sync-milkflint4-plugin.sh"
   ]
 }

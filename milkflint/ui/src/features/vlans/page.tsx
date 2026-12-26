@@ -228,7 +228,7 @@ export function VlansPage(): ReactElement {
   return (
     <>
       <PageHeader
-        title="VLANs & ports"
+        title="VLANs & Ports"
         description="Isolate networks with VLANs and assign physical Ethernet ports and Wi-Fi SSIDs to each network."
         actions={
           <Button
@@ -364,7 +364,7 @@ export function VlansPage(): ReactElement {
                           <div className="mt-1.5 flex flex-wrap items-center gap-2">
                             <Badge variant={isMain ? 'default' : 'warning'} className="font-mono tabular">
                               <LayersIcon className="size-3" />
-                              <span>{net.vid !== null ? `VLAN ID : ${String(net.vid)}` : net.bridgeName}</span>
+                              <span>{net.vid !== null ? `VLAN ID: ${String(net.vid)}` : net.bridgeName}</span>
                             </Badge>
                           </div>
                         </div>
@@ -437,7 +437,7 @@ export function VlansPage(): ReactElement {
                               return (
                                 <span
                                   key={p.device}
-                                  title="Active Internet (WAN) port — move it under Internet first"
+                                  title="In use for an internet connection. Move that to another port first."
                                   className="inline-flex items-center gap-1 rounded-md border border-dashed bg-muted/30 px-2 py-1 text-xs text-muted-foreground"
                                 >
                                   <LockIcon className="size-3" />
@@ -628,7 +628,7 @@ export function VlansPage(): ReactElement {
                         <>
                           {' '}
                           <span className="font-medium text-warning">
-                            Note: this VLAN is currently routed through Send through a VPN; deleting it removes its VPN routing
+                            Note: this VLAN is currently routed through Send Through a VPN; deleting it removes its VPN routing
                             rules too.
                           </span>
                         </>
@@ -638,7 +638,7 @@ export function VlansPage(): ReactElement {
                           {' '}
                           <span className="font-medium text-warning">
                             Warning: {deleteStaticRoutes} static route{deleteStaticRoutes === 1 ? '' : 's'} reference this VLAN —
-                            review Static routes after deleting.
+                            review Static Routes after deleting.
                           </span>
                         </>
                       )}

@@ -21,14 +21,14 @@
 
 ---
 
-**MilkFlint2 1.0.2** is open-source, stock-based **OpenWrt `main`** firmware tuned specifically for the **GL.iNet Flint 2 (`GL-MT6000`)** — pairing kernel **6.18**, upstream **`mt7915e`** Wi‑Fi 6 (2.4 GHz + 5 GHz), dual 2.5G ports (`eth1` WAN, `lan1` LAN), and four 1G LAN ports (`lan2`–`lan5`) with a fast **Monokai milk** web UI.
+**MilkFlint2 1.0.7** is open-source, stock-based **OpenWrt `main`** firmware tuned specifically for the **GL.iNet Flint 2 (`GL-MT6000`)** — pairing kernel **6.18**, upstream **`mt7915e`** Wi‑Fi 6 (2.4 GHz + 5 GHz), dual 2.5G ports (`eth1` WAN, `lan1` LAN), and four 1G LAN ports (`lan2`–`lan5`) with a fast **Monokai milk** web UI.
 
 - **Pure Flint 2 focus:** GL-MT6000 only, clean OpenWrt `main` drivers, no closed `mt_wifi` blobs, no ported sysctl hacks, and no BE14000-only hardware packages.
 - **Everyday power-user UI:** Dedicated **VLANs & ports**, live **2.5G WAN / PHY** health, native **Software & Packages (`apk`)**, **Performance tuning** with live readback, **USB 3.0 storage & sharing**, and an opt-in **LuCI App Launcher** when you need it.
 - **Built-in stack:** Persistent **AdGuard Home**, **Burrow VPN** (AirVPN, ProtonVPN, IVPN, Mullvad, NordVPN, WireGuard), **Tailscale**, **banIP**, **Live traffic** (3D globe & pipeline), **Wi‑Fi Radar & Mesh**, **Smart Queue (CAKE)**, and **TProxy / BBR** kernel modules ready to go.
 
 > [!IMPORTANT]
-> **Upgrading from MilkFlint2 1.0.0?** Leave **Keep settings ON**.  
+> **Upgrading from an earlier MilkFlint2?** Leave **Keep settings ON**.  
 > **Coming from GL.iNet stock, official OpenWrt, or older MilkFlint builds?** Leave **Keep settings OFF** (or run `sysupgrade -n`).  
 > Real GL-MT6000 hardware verification is still pending; do not assume RF/PHY/sysupgrade behavior is hardware-validated until tested on a router.
 
@@ -72,7 +72,7 @@
 <table>
   <tr>
     <td width="170" align="center" valign="middle"><b>Base</b></td>
-    <td>Stock upstream <b>OpenWrt <code>main</code></b> (<code>dad8b7a1014e</code>, kernel <b>6.18</b>, <code>glinet_gl-mt6000</code>) — MT7986A, <code>mt7915e</code> + <code>mt7986-wo-firmware</code>, <code>eth1</code> 2.5G WAN, <code>lan1</code> 2.5G LAN, <code>lan2</code>–<code>lan5</code> 1G LAN, no default SQM</td>
+    <td>Stock upstream <b>OpenWrt <code>main</code></b> (<code>204b548ec5</code>, kernel <b>6.18</b>, <code>glinet_gl-mt6000</code>) — MT7986A, <code>mt7915e</code> + <code>mt7986-wo-firmware</code>, <code>eth1</code> 2.5G WAN, <code>lan1</code> 2.5G LAN, <code>lan2</code>–<code>lan5</code> 1G LAN, no default SQM</td>
   </tr>
   <tr>
     <td width="170" align="center" valign="middle"><b>UI &amp; Theme</b></td>
@@ -92,15 +92,19 @@
   </tr>
   <tr>
     <td width="170" align="center" valign="middle"><b>Burrow VPN &amp; Remote</b></td>
-    <td><code>burrow</code> (upstream <code>v0.4.0</code>, pin <code>9a76828</code>), <code>burrow-airvpn</code>, <code>burrow-proton</code>, <code>burrow-ivpn</code>, <code>burrow-mullvad</code>, <code>burrow-nord</code>, <code>burrow-wireguard</code>, <code>kmod-wireguard</code>, <code>tailscale</code> (<code>kmod-tun</code>)</td>
+    <td><code>burrow</code> (upstream <code>v0.4.1</code>), <code>burrow-airvpn</code>, <code>burrow-proton</code>, <code>burrow-ivpn</code>, <code>burrow-mullvad</code>, <code>burrow-nord</code>, <code>burrow-wireguard</code>, <code>kmod-wireguard</code>, <code>kmod-amneziawg</code>, <code>tailscale</code> (<code>kmod-tun</code>)</td>
   </tr>
   <tr>
     <td width="170" align="center" valign="middle"><b>USB 3.0 &amp; Sharing</b></td>
-    <td><code>kmod-usb3</code>, <code>kmod-usb-storage</code>, <code>kmod-usb-storage-uas</code>, <code>block-mount</code>, ext4/exFAT/NTFS3/vfat, <code>samba4-server</code>, <code>minidlna</code>, <code>wsdd2</code>, <code>nfs-kernel-server</code> (services off until enabled)</td>
+    <td><code>kmod-usb3</code>, <code>kmod-usb-storage</code>, <code>kmod-usb-storage-uas</code>, <code>block-mount</code>, ext4/exFAT/NTFS3/vfat, <code>samba4-server</code>, <code>minidlna</code>, <code>wsdd2</code> (services off until enabled)</td>
   </tr>
 </table>
 
 <h2><img src="https://img.shields.io/badge/%E2%97%8F-ffd866?style=flat-square" alt=""> Releases</h2>
+
+### 1.0.7
+
+Everything from **MilkFlint4 3.2.7** that the Flint 2 has the hardware for: undo by itself, a page and a speed limit for each device, alerts and a Weekly Report, a Smart Queue that measures your line, the new USB Sharing, a USB modem as backup, Cloudflare Tunnel, AmneziaWG, banIP 2.0.1, and fixes for the VPN kill switch and Data Usage. **Keep settings: ON** from `1.0.0`–`1.0.3`; **OFF** (`sysupgrade -n`) from GL.iNet stock and official OpenWrt. See [`docs/RELEASE-1.0.7.md`](docs/RELEASE-1.0.7.md).
 
 ### 1.0.3
 
@@ -132,7 +136,7 @@ Do **not** flash a factory / preloader image through GL.iNet recovery — leave 
 
 ### 2. Flash (web UI — easiest)
 
-**Keep settings: ON** from MilkFlint2 `1.0.0` or `1.0.1`. **Keep settings: OFF** when flashing **MilkFlint2 1.0.2** from GL.iNet stock, official OpenWrt, or older MilkFlint builds.
+**Keep settings: ON** from an earlier MilkFlint2. **Keep settings: OFF** when flashing from GL.iNet stock, official OpenWrt, or older MilkFlint builds.
 
 | You’re on | Open | What to do |
 |---|---|---|

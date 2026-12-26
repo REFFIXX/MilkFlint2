@@ -221,7 +221,7 @@ export function VlanDialog({
           </div>
           {mainNotStatic && (
             <p className="-mt-3 text-xs text-muted-foreground">
-              Main Network uses {current.proto} addressing (Access Point mode). Edit addressing on the Operating mode page.
+              Main Network uses {current.proto} addressing (Access Point mode). Edit addressing on the Operating Mode page.
             </p>
           )}
 
@@ -247,7 +247,7 @@ export function VlanDialog({
                     aria-pressed={mode !== 'off'}
                     title={
                       p.isWan
-                        ? 'Used as Internet (WAN). Move it on the Internet page first.'
+                        ? 'In use for an internet connection. Move that to another port first.'
                         : owner !== undefined
                           ? `Currently on ${owner.label} — click to move here`
                           : p.label
@@ -405,24 +405,25 @@ export function VlanDialog({
                     </SelectContent>
                   </Select>
                 </Field>
-                <Field
-                  id="vlan-dns"
-                  label="DNS servers for this network"
-                  hint="Optional IPv4 addresses, separated by commas. A server on another subnet works when routes and firewall rules allow DNS (TCP/UDP 53)."
-                  error={errors.dnsServers}
-                  className="sm:col-span-3"
-                >
-                  <Input
+                {!isMain && (
+                  <Field
                     id="vlan-dns"
-                    className="font-mono tabular"
-                    placeholder="192.168.44.53, 1.1.1.1"
-                    value={draft.dnsServers}
-                    aria-invalid={errors.dnsServers !== undefined}
-                    onChange={(e) => {
-                      set('dnsServers', e.target.value);
-                    }}
-                  />
-                </Field>
+                    label="DNS servers for this VLAN"
+                    hint="Optional IPv4 DNS addresses, separated by commas. Devices on this VLAN will use these instead of the router. A server on another network of this router works too: the firewall then lets this VLAN reach only port 53 of that server. The DNS page then does not catch this VLAN’s lookups."
+                    error={errors.dnsServers}
+                  >
+                    <Input
+                      id="vlan-dns"
+                      className="font-mono tabular"
+                      placeholder="192.168.44.153, 1.1.1.1"
+                      value={draft.dnsServers}
+                      aria-invalid={errors.dnsServers !== undefined}
+                      onChange={(e) => {
+                        set('dnsServers', e.target.value);
+                      }}
+                    />
+                  </Field>
+                )}
               </div>
             )}
 

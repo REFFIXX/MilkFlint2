@@ -89,7 +89,12 @@ function InterfaceDialogBody({
       </DialogHeader>
       <div className="divide-y">
         {d.isNew && (
-          <Field id="mwan-if-name" label="Logical interface" hint="Interface name, e.g. wan, wanb, or wwan." error={errors.name}>
+          <Field
+            id="mwan-if-name"
+            label="Logical interface"
+            {...explain('Logical interface name (e.g. wan, wanb, wwan).', ['mwan3.<iface>'])}
+            error={errors.name}
+          >
             <Input
               id="mwan-if-name"
               list="mwan-net-ifaces"
@@ -136,7 +141,9 @@ function InterfaceDialogBody({
         <Field
           id="mwan-if-track"
           label="Tracking hosts"
-          hint="External IPs pinged to check link reachability."
+          {...explain('Reliable external IP addresses pinged through this WAN interface to verify internet reachability.', [
+            `mwan3.${d.name !== '' ? d.name : 'wan'}.track_ip`,
+          ])}
           error={errors.trackIpsText}
         >
           <Input
@@ -205,7 +212,14 @@ function InterfaceDialogBody({
             }}
           />
         </Field>
-        <Field id="mwan-if-down" label="Failover after (failures)" error={errors.down}>
+        <Field
+          id="mwan-if-down"
+          label="Failover after (failures)"
+          {...explain('Consecutive failed checks before marking this interface offline.', [
+            `mwan3.${d.name !== '' ? d.name : 'wan'}.down`,
+          ])}
+          error={errors.down}
+        >
           <Input
             id="mwan-if-down"
             className="max-w-32 tabular"
@@ -217,7 +231,14 @@ function InterfaceDialogBody({
             }}
           />
         </Field>
-        <Field id="mwan-if-up" label="Recover after (successes)" error={errors.up}>
+        <Field
+          id="mwan-if-up"
+          label="Recover after (successes)"
+          {...explain('Consecutive successful checks before marking a down interface online again.', [
+            `mwan3.${d.name !== '' ? d.name : 'wan'}.up`,
+          ])}
+          error={errors.up}
+        >
           <Input
             id="mwan-if-up"
             className="max-w-32 tabular"
@@ -522,7 +543,13 @@ function PolicyDialogBody({
             })}
           </div>
         </Field>
-        <Field id="mwan-pol-resort" label="Last resort" hint="Fallback when every member is offline.">
+        <Field
+          id="mwan-pol-resort"
+          label="Last resort"
+          {...explain('Action taken when every member in this policy is offline.', [
+            `mwan3.${d.name !== '' ? d.name : 'policy'}.last_resort`,
+          ])}
+        >
           <Select
             value={d.lastResort}
             onValueChange={(v) => {

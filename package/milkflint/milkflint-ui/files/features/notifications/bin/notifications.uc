@@ -1,12 +1,15 @@
-// ntfy delivery for the Notifications page and the DHCP/iface hotplug hooks.
+// ntfy delivery for the Notifications page and the watch service.
 'use strict';
 
 import { chmod, mkdir, mkdtemp, open, readfile, rename, rmdir, unlink } from 'fs';
 
 export const CONFIG = '/etc/milkflint/notifications.json';
 
+// Each alert, by its option in the settings, and if it is on for a new router.
+export const ALERTS = { new_device: true, internet_down: true, firmware: true, attack: true, weekly: true, interface_down: false };
+
 export function defaults() {
-	return { enabled: false, server: 'https://ntfy.sh', topic: '', token: '', new_device: true, interface_down: true };
+	return { enabled: false, server: 'https://ntfy.sh', topic: '', token: '', ...ALERTS };
 };
 
 export function load() {
@@ -27,6 +30,7 @@ export function save(c) {
 	if (!valid(c))
 		return false;
 	mkdir('/etc/milkflint', 0o700);
+	chmod('/etc/milkflint', 0o700);
 	const dir = mkdtemp('/etc/milkflint/.notifications.XXXXXX');
 	if (!dir || !chmod(dir, 0o700))
 		return false;
@@ -36,9 +40,11 @@ export function save(c) {
 		rmdir(dir);
 		return false;
 	}
-	f.write(sprintf('%J\n', c));
-	f.close();
-	const saved = rename(tmp, CONFIG);
+	const text = sprintf('%J\n', c);
+	const all = f.write(text) == length(text);
+	const closed = f.close() == true;
+	system([ 'fsync', tmp ]);
+	const saved = closed && all && rename(tmp, CONFIG);
 	unlink(tmp);
 	rmdir(dir);
 	return saved;
@@ -80,6 +86,8 @@ export function publish(c, title, body) {
 	return rc == 0;
 };
 
+// event: an alert's name with hyphens, as "new-device"
 export function event_enabled(c, event) {
-	return c.enabled && (event == 'new-device' ? c.new_device : event == 'interface-down' ? c.interface_down : false);
+	const option = replace(event, /-/g, '_');
+	return !!c.enabled && ALERTS[option] != null && !!c[option];
 };

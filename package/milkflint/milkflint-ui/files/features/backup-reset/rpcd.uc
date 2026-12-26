@@ -4,6 +4,7 @@
 'use strict';
 
 import { chmod, lsdir, mkdir, popen, readfile, rename, stat, unlink, writefile } from 'fs';
+import * as undo from '/usr/libexec/milkflint/undo.uc';
 
 const BACKUP = '/tmp/milkflint-restore.tar.gz';
 const MAX_BACKUP_SIZE = 33554432;
@@ -49,6 +50,7 @@ function write_index(items) {
 		return false;
 	}
 	chmod(tmp, 0o600);
+	system([ 'fsync', tmp ]);
 	if (!rename(tmp, SNAP_INDEX)) {
 		unlink(tmp);
 		return false;
@@ -102,7 +104,8 @@ function save_snapshot(raw_label) {
 		return { error: tout != '' ? tout : 'Could not create configuration snapshot.' };
 	}
 	chmod(target, 0o600);
-	const prev = map(list_snapshots(), (s) => ({ id: s.id, label: s.label, created: s.created }));
+	// without an index yet, the list comes from the files: the new one is there already
+	const prev = map(filter(list_snapshots(), (s) => s.id != id), (s) => ({ id: s.id, label: s.label, created: s.created }));
 	const items = [ { id, label: label != '' ? label : 'Manual checkpoint', created: now }, ...prev ];
 	const evicted = [];
 	while (length(items) > MAX_SNAPSHOTS)
@@ -185,6 +188,8 @@ function restore_snapshot(id) {
 		system(`[ -d /etc/config.mf_old ] && { rm -rf /etc/config; mv /etc/config.mf_old /etc/config; }; rm -rf '${stage}'`);
 		return { error: 'Failed to swap restored /etc/config directory.' };
 	}
+	// a change that waits for its automatic undo must not come over the restored settings
+	undo.clear();
 	system('(sleep 2; /sbin/reboot) > /dev/null 2>&1 &');
 	return { scheduled: true };
 }
@@ -198,12 +203,32 @@ function delete_snapshot(id) {
 	return { ok: true, snapshots: next };
 }
 
+// what's wrong with an uploaded backup, or null. Read to its end first:
+// sysupgrade unpacks straight over the live settings, so a file that was cut
+// off would leave half of them changed.
+function backup_error(file) {
+	if (system(`gzip -t '${file}' > /dev/null 2>&1`) != 0)
+		return 'This file is damaged or is not a backup. Nothing was changed.';
+	const fd = popen(`tar -tzf '${file}' 2>/dev/null`, 'r');
+	const names = split(fd?.read('all') ?? '', '\n');
+	if (fd?.close() !== 0)
+		return 'This file is damaged or is not a backup. Nothing was changed.';
+	if (!length(filter(names, (n) => match(n, /^(\.?\/)?etc\/config\/[^\/]+$/) != null)))
+		return 'This file is not a router backup: it has no settings in it. Nothing was changed.';
+	return null;
+}
+
 function restore() {
 	const st = stat(BACKUP);
 	if (!st || st.size <= 0)
 		return { error: 'Choose a configuration backup before restoring.' };
 	if (st.size > MAX_BACKUP_SIZE)
 		return { error: 'The backup is larger than 32 MB. Choose a smaller configuration backup.' };
+	const wrong = backup_error(BACKUP);
+	if (wrong != null) {
+		unlink(BACKUP);
+		return { error: wrong };
+	}
 
 	const fd = popen(`/sbin/sysupgrade -r ${BACKUP} 2>&1`, 'r');
 	if (!fd)
@@ -216,6 +241,8 @@ function restore() {
 	}
 
 	unlink(BACKUP);
+	// a change that waits for its automatic undo must not come over the restored settings
+	undo.clear();
 	system('(sleep 2; /sbin/reboot) > /dev/null 2>&1 &');
 	return { scheduled: true };
 }

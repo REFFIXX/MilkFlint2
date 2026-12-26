@@ -123,7 +123,12 @@ function CredsFields({
   const security = securityOptions.find((o) => o.value === creds.encryption);
   return (
     <>
-      <Field id={`${at}-ssid`} label="Wi-Fi name" error={ssidError}>
+      <Field
+        id={`${at}-ssid`}
+        label="Wi-Fi name"
+        error={ssidError}
+        {...explain('The name devices see in their list of Wi-Fi networks. 1 to 32 characters.', options(aps, 'ssid'))}
+      >
         <Input
           id={`${at}-ssid`}
           value={creds.ssid}
@@ -136,7 +141,15 @@ function CredsFields({
         />
       </Field>
       {needsPassword(creds.encryption) && (
-        <Field id={`${at}-key`} label="Password" error={keyError} hint="8 to 63 characters.">
+        <Field
+          id={`${at}-key`}
+          label="Password"
+          error={keyError}
+          {...explain(
+            '8 to 63 characters. A new one locks out every device that has the old, until it joins again with the new.',
+            options(aps, 'key'),
+          )}
+        >
           <PasswordInput
             id={`${at}-key`}
             value={creds.key}
@@ -154,7 +167,7 @@ function CredsFields({
         id={`${at}-security`}
         label="Security"
         {...explain(
-          `${security?.hint ?? 'Set outside this page.'}${security === undefined ? '' : ` OpenWrt: ${security.label} (${security.value}).`}`,
+          `${security?.hint ?? 'Set outside this page.'}${security === undefined ? '' : ` In OpenWrt’s terms: ${security.label} (${security.value}).`}`,
           options(aps, 'encryption'),
         )}
       >
@@ -260,15 +273,30 @@ export function NetworkSettings({
   const bandsError = form.enabled ? errors[`${id}-bands`] : undefined;
   const aps = apSections(form, net, data.radios);
   const apOf = (radio: string): string => net.aps[radio]?.['.name'] ?? `${id}_${radio}`;
+  const pool = net.dhcp?.['.name'] ?? id;
   const queue = net.shaper?.['.name'] ?? id;
   const label = labelOf(form);
   const enabledChanged = form.enabled !== net.form.enabled && setUp;
 
   // why it can't be changed here: shown in every theme
   const addressFixed = net.addressFixed ? `Set up differently outside MilkFlint (${id}), so it’s left as it is here.` : undefined;
+  let addressHint: string | undefined;
+  if (range !== undefined && !net.addressFixed)
+    addressHint = `Devices get ${intToIp(Math.floor(range / 256) * 256 + 100)} to ${intToIp(Math.floor(range / 256) * 256 + 249)}, on a network of their own.`;
 
   const bandsField: ReactNode = (
-    <Field id={`${id}-bands`} label="Bands" error={bandsError} hint="Changes restart only this guest network.">
+    <Field
+      id={`${id}-bands`}
+      label="Bands"
+      error={bandsError}
+      {...explain(
+        'Which bands it’s on. Saving restarts its Wi-Fi where it changes: its devices reconnect within a few seconds. Your main network keeps running.',
+        options(
+          data.radios.map((r) => apOf(r.name)),
+          'disabled',
+        ),
+      )}
+    >
       <div className="flex flex-wrap gap-2" role="group" aria-label="Bands">
         {data.radios.map((r) => {
           const on = form.bands[r.name] === true;
@@ -371,7 +399,9 @@ export function NetworkSettings({
             id={`${id}-label`}
             label="What it’s for"
             error={errors[`${id}-label`]}
-            hint="Label shown on this page only, not broadcast."
+            {...explain('What this page calls it, e.g. Guests or Smart home. Devices see the Wi-Fi name, not this.', [
+              `milkflint.${id}.label`,
+            ])}
           >
             <Input
               id={`${id}-label`}
@@ -387,7 +417,10 @@ export function NetworkSettings({
             <Field
               id={`${id}-same`}
               label={data.radios.length === 2 ? 'Same on both bands' : 'Same on every band'}
-              hint="Turn off to give each band its own name and password."
+              {...explain(
+                'One Wi-Fi name, security and password everywhere. Turn it off to give each band its own, e.g. a 2.4 GHz name for devices that can’t use 5 GHz.',
+                [],
+              )}
             >
               <Switch
                 id={`${id}-same`}
@@ -416,9 +449,8 @@ export function NetworkSettings({
             id={`${id}-isolate`}
             label="Keep devices apart"
             {...explain(
-              'Isolates clients from each other and from your main network.',
+              'Devices on it can’t reach each other, on any band. They never reach yours. Recommended: On for guest and IoT networks; Off only when printers or cast devices on this SSID must talk to each other.',
               [...options(aps, 'isolate'), ...options(aps, 'bridge_isolate')],
-              { recommended: 'On for guest/IoT; Off only for local casting or printers' },
             )}
           >
             <Switch
@@ -504,12 +536,8 @@ export function NetworkSettings({
             id={`${id}-ip`}
             label="Router address"
             error={errors[`${id}-ip`]}
-            status={
-              addressFixed ??
-              (range !== undefined
-                ? `DHCP pool: ${intToIp(Math.floor(range / 256) * 256 + 100)}–${intToIp(Math.floor(range / 256) * 256 + 249)}`
-                : undefined)
-            }
+            status={addressFixed}
+            {...explain(addressHint ?? 'The router’s address on this network.', [`network.${id}.ipaddr`])}
           >
             <Input
               id={`${id}-ip`}
@@ -522,7 +550,14 @@ export function NetworkSettings({
               }}
             />
           </Field>
-          <Field id={`${id}-lease`} label="Address lease">
+          <Field
+            id={`${id}-lease`}
+            label="Address lease"
+            {...explain(
+              'How long a device keeps its address before it asks again. Visitors come and go: a short time hands their addresses on sooner.',
+              [`dhcp.${pool}.leasetime`],
+            )}
+          >
             <Select
               value={form.leasetime}
               onValueChange={(v) => {

@@ -97,7 +97,7 @@ function set_keys(req) {
 	chmod(KEYS_DIR, 0o700);
 	const tmp = `${KEYS}.tmp`;
 	const n = writefile(tmp, body);
-	if (n == null || n < length(body) || !chmod(tmp, 0o600) || !rename(tmp, KEYS)) {
+	if (n == null || n < length(body) || !chmod(tmp, 0o600) || system([ 'fsync', tmp ]) != 0 || !rename(tmp, KEYS)) {
 		unlink(tmp);
 		return fail('write');
 	}

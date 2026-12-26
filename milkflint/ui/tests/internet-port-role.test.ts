@@ -244,3 +244,11 @@ test('implicit VLAN transfers explicit legacy wan.macaddr onto the VLAN device i
     macaddr: '02:11:22:33:44:55',
   });
 });
+
+test('a port that carries another connection, such as a second internet line, is left alone', () => {
+  for (const device of ['lan3', 'lan3.7']) {
+    const result = portRoleChanges([...network(), section('interface', 'wanb', { device, proto: 'dhcp' })], 'lan3');
+    assert.ok(!result.ok && result.error.includes('wanb'), device);
+  }
+  assert.ok(portRoleChanges([...network(), section('interface', 'wanb', { device: 'lan2', proto: 'dhcp' })], 'lan3').ok);
+});

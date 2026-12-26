@@ -18,7 +18,7 @@ import {
   Undo2Icon,
   XIcon,
 } from 'lucide-react';
-import { type ReactElement, type ReactNode, useCallback, useId, useRef, useState } from 'react';
+import { Fragment, type ReactElement, type ReactNode, useCallback, useId, useRef, useState } from 'react';
 import { ApplyStatus } from '@/components/apply-status';
 import { CardHeading } from '@/components/card-heading';
 import { explain } from '@/components/explain';
@@ -38,6 +38,7 @@ import { Switch } from '@/components/ui/switch';
 import { useApply } from '@/hooks/use-apply';
 import { useLoad } from '@/hooks/use-load';
 import { usePoll } from '@/hooks/use-poll';
+import { disguiseLines, isDisguised } from '@/lib/api/amneziawg';
 import { getWgStatus, isConnected, parseConf, renewInterface, type WgInterface, type WgPeer } from '@/lib/api/wireguard';
 import { str } from '@/lib/api/uci';
 import { formatDuration } from '@/lib/format';
@@ -53,6 +54,7 @@ import { BYPASS_EXPLAIN } from './bypass';
 import { deadTunnelCopy, isHandshakeStale } from './handshake';
 import {
   activeDnsOf,
+  clientPeer,
   type ClientForm,
   describe,
   type Device,
@@ -568,11 +570,34 @@ function ServerFields({
           }}
         />
       </Field>
+      {isDisguised(form.disguise) && (
+        <Field
+          id="vpn-disguise"
+          label="Disguise (AmneziaWG)"
+          hint="Hides from the network that this is a VPN. From your provider’s config."
+          why={
+            <>
+              The server expects exactly these, so they change only with a new config. They’re the {opt('awg_…')} options on
+              interface {opt(CLIENT)}.
+            </>
+          }
+          error={errors['disguise']}
+        >
+          <dl id="vpn-disguise" className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            {disguiseLines(form.disguise).map((l) => (
+              <Fragment key={l.name}>
+                <dt className="text-muted-foreground">{l.name}</dt>
+                <dd className="font-mono text-xs leading-5 [overflow-wrap:anywhere]">{l.value}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </Field>
+      )}
     </>
   );
 }
 
-const SERVER_ERRORS = ['host', 'port', 'public', 'private', 'psk', 'addresses', 'mtu'];
+const SERVER_ERRORS = ['disguise', 'host', 'port', 'public', 'private', 'psk', 'addresses', 'mtu'];
 
 export function VpnClientPage(): ReactElement {
   const { data, error, loading, reload } = useLoad(loadClient);
@@ -639,6 +664,8 @@ export function VpnClientPage(): ReactElement {
     if (form === undefined) return 'Not loaded yet.';
     const conf = parseConf(text);
     if ('error' in conf) return `That isn’t a WireGuard config this page can use: ${conf.error}`;
+    if (isDisguised(conf.disguise) && data?.amneziawg !== true)
+      return 'That config is for AmneziaWG, which this firmware doesn’t have. Upgrade the firmware, or ask your provider for a plain WireGuard config.';
     // a first config turns it on: that's what it's for
     const next = { ...fromConf(form, conf), enabled: form.enabled || blank };
     const notes: string[] = [];
@@ -688,7 +715,7 @@ export function VpnClientPage(): ReactElement {
   return (
     <>
       <PageHeader
-        title="Send through a VPN"
+        title="Send Through a VPN"
         description="Send chosen devices’ internet traffic through a VPN provider’s WireGuard server, with a kill switch."
       />
       <div className="flex flex-col gap-4">
@@ -1193,7 +1220,8 @@ export function VpnClientPage(): ReactElement {
           const applied = summary(data.exists ? data.form : undefined, form, data);
           const changes = toChanges(form, data);
           renew.current =
-            form.enabled && changes.some((c) => c.config === 'network' && 'section' in c && c.section === data.peerSection);
+            form.enabled &&
+            changes.some((c) => c.config === 'network' && 'section' in c && c.section === clientPeer(form, data).name);
           void (async () => {
             let profilesSaved = true;
             try {

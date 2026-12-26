@@ -4,6 +4,7 @@ import { InfoIcon, LoaderCircleIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } f
 import { type ReactElement, useCallback, useState } from 'react';
 import { ApplyStatus } from '@/components/apply-status';
 import { CardHeading } from '@/components/card-heading';
+import { explain } from '@/components/explain';
 import { Field } from '@/components/field';
 import { Note } from '@/components/note';
 import { FormSkeleton, LoadError } from '@/components/page-states';
@@ -18,12 +19,12 @@ import { cn, errorMessage } from '@/lib/utils';
 import { loadSsh, saveAuthorizedKeys } from './api';
 import { canRemoveKey, fingerprintOf, keyBits, looksLikePrivateKey, parsePublicKeyLine, type SshKey } from './model';
 
-async function keyFromPaste(raw: string): Promise<{ key?: SshKey; error?: string }> {
+function keyFromPaste(raw: string): { key?: SshKey; error?: string } {
   if (looksLikePrivateKey(raw))
     return { error: 'That looks like a private key. Paste the matching .pub line (it starts with ssh-ed25519 or ssh-rsa).' };
   const parsed = parsePublicKeyLine(raw);
   if (parsed === undefined) return { error: 'Paste one OpenSSH public key line, starting with ssh-ed25519 or ssh-rsa.' };
-  const fingerprint = (await fingerprintOf(parsed.blob)) ?? '';
+  const fingerprint = fingerprintOf(parsed.blob) ?? '';
   return {
     key: {
       id: `new-${String(Date.now())}`,
@@ -44,13 +45,24 @@ function MakeAKeyCard(): ReactElement {
         <Field
           id="ssh-tip-mac"
           label="Mac or Linux"
-          hint="Run in Terminal, then paste ~/.ssh/id_ed25519.pub. Keep id_ed25519 private."
+          {...explain(
+            'In Terminal: ssh-keygen -t ed25519 -C "you@home". Press Enter for the defaults. Then open ~/.ssh/id_ed25519.pub and paste that one line here.',
+            [],
+            <p>Keep id_ed25519 private. Only the .pub file goes on the router.</p>,
+          )}
         >
           <code className="block rounded-md bg-muted px-3 py-2 font-mono text-xs break-all">
             ssh-keygen -t ed25519 -C &quot;you@home&quot;
           </code>
         </Field>
-        <Field id="ssh-tip-win" label="Windows" hint="Run in PowerShell, then paste the OpenSSH .pub line (not .ppk).">
+        <Field
+          id="ssh-tip-win"
+          label="Windows"
+          {...explain(
+            'In PowerShell or Windows Terminal, the same ssh-keygen command works. The public key is usually in %USERPROFILE%\\.ssh\\id_ed25519.pub. PuTTYgen users: export the OpenSSH public key line, not the .ppk private file.',
+            [],
+          )}
+        >
           <code className="block rounded-md bg-muted px-3 py-2 font-mono text-xs break-all">
             type %USERPROFILE%\.ssh\id_ed25519.pub
           </code>
@@ -100,7 +112,7 @@ export function SshKeysPanel(): ReactElement {
 
   const add = async (): Promise<void> => {
     setPasteErr(undefined);
-    const { key, error: err } = await keyFromPaste(paste);
+    const { key, error: err } = keyFromPaste(paste);
     if (err !== undefined || key === undefined) {
       setPasteErr(err ?? 'Could not read that key.');
       return;

@@ -2,6 +2,12 @@ name: Check MilkFlint
 
 # Fast gate. The world build stays on tags (build-firmware.yml).
 on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to test. Empty is the commit of the run.
+        default: ""
+        type: string
   pull_request:
   push:
     branches:
@@ -11,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -21,10 +27,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: UI calls, rpcd, ACLs, imports, queues
         run: |
+          python3 scripts/check-milkflint.py --self-test
           python3 scripts/check-milkflint.py
+          python3 scripts/check-image.py --self-test
           python3 scripts/release-prep.py --self-test
           python3 scripts/release-prep.py --check
           python3 scripts/require-green-check.py --self-test
@@ -95,6 +105,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: pnpm
         uses: pnpm/action-setup@v4

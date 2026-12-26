@@ -3,6 +3,7 @@ import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { type ReactElement, useCallback, useState } from 'react';
 import { ApplyStatus } from '@/components/apply-status';
 import { CardHeading } from '@/components/card-heading';
+import { explain } from '@/components/explain';
 import { Field } from '@/components/field';
 import { PageHeader } from '@/components/layout/page-header';
 import { Answer, AnswerCell, Figure, GoLink } from '@/components/page-kit';
@@ -175,7 +176,7 @@ export function StaticRoutesPage(): ReactElement {
   return (
     <>
       <PageHeader
-        title="Static routes"
+        title="Static Routes"
         description="Configure persistent IPv4 and IPv6 routes for downstream routers, VLANs, and custom gateways."
       />
       <div className="flex flex-col gap-4">
@@ -192,7 +193,7 @@ export function StaticRoutesPage(): ReactElement {
               <AnswerCell
                 title="Live table"
                 value={<Badge variant="outline">Inspect</Badge>}
-                action={<GoLink href={href('network-diagnostics')}>Network diagnostics</GoLink>}
+                action={<GoLink href={href('network-diagnostics')}>Network Diagnostics</GoLink>}
               />
             </Answer>
 
@@ -271,7 +272,17 @@ export function StaticRoutesPage(): ReactElement {
                   </SelectContent>
                 </Select>
               </Field>
-              <Field id="route-target" label="Target network / host" error={errors.target}>
+              <Field
+                id="route-target"
+                label="Target network / host"
+                {...explain(
+                  draft.family === 'ipv6'
+                    ? 'IPv6 host or CIDR prefix (e.g. fd00:10::/64).'
+                    : 'IPv4 host or CIDR (e.g. 10.20.0.0/16).',
+                  [],
+                )}
+                error={errors.target}
+              >
                 <Input
                   id="route-target"
                   className="font-mono"

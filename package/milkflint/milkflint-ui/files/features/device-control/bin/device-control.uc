@@ -12,7 +12,7 @@
 // STATE either way.
 'use strict';
 
-import { readfile, writefile, open, rename, mkdir, popen } from 'fs';
+import { chmod, mkdir, open, popen, readfile, rename, unlink, writefile } from 'fs';
 import { cursor } from 'uci';
 
 export const STATE = '/etc/milkflint/device-control.json';
@@ -45,8 +45,15 @@ export function write_atomic(path, data, mode) {
 	const f = open(tmp, 'w', mode ?? 0o644);
 	if (!f)
 		return false;
-	f.write(data);
-	f.close();
+	// a full disk: half a file must not replace the old one
+	const all = f.write(data) == length(data);
+	if (f.close() != true || !all) {
+		unlink(tmp);
+		return false;
+	}
+	// on the flash before the name: a power cut must not leave an empty file
+	if (match(path, /^\/(etc|srv)\//))
+		system([ 'fsync', tmp ]);
 	return rename(tmp, path);
 };
 
@@ -99,6 +106,7 @@ export function load_state(now) {
 
 export function save_state(st) {
 	mkdir('/etc/milkflint', 0o700);
+	chmod('/etc/milkflint', 0o700);
 	return write_atomic(STATE, sprintf('%J\n', { paused: st.paused, extra: st.extra }), 0o600);
 };
 
@@ -393,7 +401,7 @@ function minute_cap(v) {
 export function day_stamp(now, off) {
 	const tm = gmtime(now + off);
 	return sprintf('%04d-%02d-%02d', tm.year, tm.mon, tm.mday);
-}
+};
 
 export function load_usage() {
 	const raw = read_json(USAGE);
@@ -410,6 +418,7 @@ export function load_usage() {
 
 export function save_usage(u) {
 	mkdir('/etc/milkflint', 0o700);
+	chmod('/etc/milkflint', 0o700);
 	const last = +(u.last || 0);
 	return write_atomic(USAGE, sprintf('%J\n', {
 		day: u.day,

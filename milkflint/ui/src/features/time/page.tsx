@@ -22,6 +22,7 @@ import { getTimezones, getUnixtime, setLocaltime } from '@/lib/api/system';
 import { bool, type Change, getConfig, list, str } from '@/lib/api/uci';
 import { href } from '@/lib/router';
 import { errorMessage } from '@/lib/utils';
+import { explain } from '@/components/explain';
 import { withUtc, zoneChosen } from './zone';
 import { monotonicTime, supportedTimeZone } from './clock';
 
@@ -248,8 +249,8 @@ export function TimePage(): ReactElement {
   return (
     <>
       <PageHeader
-        title="Name & time"
-        description="The router’s name, time zone and clock. Scheduled tasks and the logs go by this clock."
+        title="Name & Time"
+        description="The router’s name, time zone and clock. Scheduled Tasks and the logs go by this clock."
       />
       <div className="flex flex-col gap-4">
         <ApplyStatus state={state} />
@@ -262,7 +263,14 @@ export function TimePage(): ReactElement {
           <Card>
             <CardHeading title="Settings" />
             <CardContent className="divide-y">
-              <Field id="hostname" label="Router name" hint="Letters, digits and hyphens." error={errors.hostname}>
+              <Field
+                id="hostname"
+                label="Router name"
+                {...explain('Shown on this page and to devices on your network. Letters, digits and hyphens.', [
+                  'system.@system[0].hostname',
+                ])}
+                error={errors.hostname}
+              >
                 <Input
                   id="hostname"
                   value={form.hostname}
@@ -273,7 +281,14 @@ export function TimePage(): ReactElement {
                   }}
                 />
               </Field>
-              <Field id="zonename" label="Time zone" hint="Search by city, region, or abbreviation (e.g. GMT, CET).">
+              <Field
+                id="zonename"
+                label="Time zone"
+                {...explain(
+                  'Search by city or region, or by an abbreviation like GMT or CET. The zone’s name and its POSIX rule (such as GMT0BST,M3.5.0/1,M10.5.0) are stored together.',
+                  ['system.@system[0].zonename', 'system.@system[0].timezone'],
+                )}
+              >
                 <SearchSelect
                   id="zonename"
                   placeholder="Choose a time zone"
@@ -294,7 +309,11 @@ export function TimePage(): ReactElement {
                   <p className="text-xs text-muted-foreground">None chosen yet, so the router keeps UTC.</p>
                 )}
               </Field>
-              <Field id="ntp" label="Internet time" hint="Syncs the clock with NTP servers.">
+              <Field
+                id="ntp"
+                label="Internet time"
+                {...explain('Keeps the clock right using time servers (NTP). Leave this on.', ['system.ntp.enabled'])}
+              >
                 <Switch
                   id="ntp"
                   checked={form.ntp}
@@ -304,7 +323,12 @@ export function TimePage(): ReactElement {
                 />
               </Field>
               {form.ntp && (
-                <Field id="servers" label="Time servers" hint="One server hostname per line." error={errors.servers}>
+                <Field
+                  id="servers"
+                  label="Time servers"
+                  {...explain('One server name per line.', ['system.ntp.server'])}
+                  error={errors.servers}
+                >
                   <textarea
                     id="servers"
                     rows={4}
@@ -324,7 +348,7 @@ export function TimePage(): ReactElement {
         <p className="text-sm text-muted-foreground">
           Restarts and Wi-Fi times you schedule are on{' '}
           <a href={href('schedules')} className="font-medium link">
-            Scheduled tasks
+            Scheduled Tasks
           </a>
           .
         </p>

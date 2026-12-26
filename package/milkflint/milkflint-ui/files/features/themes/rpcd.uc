@@ -6,7 +6,7 @@
 // colours as #rrggbb, so nothing odd is stored or reaches a page's CSS.
 'use strict';
 
-import { readfile, open, chmod, rename, mkdir, unlink } from 'fs';
+import { readfile, writefile, rename, mkdir } from 'fs';
 
 const DIR = '/etc/milkflint';
 const FILE = `${DIR}/themes.json`;
@@ -84,17 +84,8 @@ function set_themes(req) {
 	if (length(text) > MAX_BYTES)
 		return fail('size');
 	mkdir(DIR, 0o700);
-	chmod(DIR, 0o700);
-	const tmp = `${FILE}.tmp`;
-	const f = open(tmp, 'w', 0o600);
-	if (!f)
+	if (!writefile(`${FILE}.tmp`, text) || system([ 'fsync', `${FILE}.tmp` ]) != 0 || !rename(`${FILE}.tmp`, FILE))
 		return fail('write');
-	const n = f.write(text);
-	f.close();
-	if (n == null || n < length(text) || !chmod(tmp, 0o600) || !rename(tmp, FILE)) {
-		unlink(tmp);
-		return fail('write');
-	}
 	return { saved: true };
 }
 

@@ -180,7 +180,8 @@ export function overlaps(a: number, aPrefix: number, b: number, bPrefix: number)
 }
 
 export function labelOf(f: NetForm): string {
-  return f.label.trim() === '' ? defaultGuestLabel(f.id) : f.label.trim();
+  if (f.label.trim() !== '') return f.label.trim();
+  return f.kind === 'devices' ? kinds.devices.label : defaultGuestLabel(f.id);
 }
 
 export function credsOf(s: Section | undefined, fallback: Creds): Creds {
@@ -339,7 +340,8 @@ export function toChanges(f: NetForm, net: NetData, d: GuestData): Change[] {
   // its label and role, where OpenWrt has none; defaults aren't written unnecessarily
   const label = f.label.trim();
   const prevLabel = str(net.meta, 'label') ?? '';
-  const isDefaultLabel = label === '' || label === defaultGuestLabel(id);
+  const fallbackLabel = f.kind === 'devices' ? kinds.devices.label : defaultGuestLabel(id);
+  const isDefaultLabel = f.kind !== 'devices' && (label === '' || label === fallbackLabel);
   const labelChanged = prevLabel === '' ? !isDefaultLabel : label !== prevLabel;
   const prevKind = str(net.meta, 'kind');
   const shouldPersistKind = f.kind !== undefined && (f.kind === 'devices' || prevKind !== undefined || isIotNetwork(label));
@@ -404,16 +406,15 @@ export function toChanges(f: NetForm, net: NetData, d: GuestData): Change[] {
       config: 'dhcp',
       type: 'dhcp',
       name: id,
+      // without dhcpv4, dnsmasq hands out no addresses
       values: { interface: id, start: '100', limit: '150', leasetime: f.leasetime, ignore: '0', dhcpv4: 'server' },
     });
   } else {
     const dhcpSet: Record<string, string> = {};
     if (f.leasetime !== net.form.leasetime) dhcpSet['leasetime'] = f.leasetime;
-    // A pool left ignored never hands out addresses.
+    // A pool left ignored (LuCI, or an older save) never hands out addresses.
     if (bool(net.dhcp, 'ignore')) dhcpSet['ignore'] = '0';
-    // OpenWrt dnsmasq treats a missing dhcpv4 as disabled, so a pool without
-    // it never hands out leases. Repair that on the next save.
-    if ((str(net.dhcp, 'dhcpv4') ?? '') !== 'server') dhcpSet['dhcpv4'] = 'server';
+    if (str(net.dhcp, 'dhcpv4') !== 'server') dhcpSet['dhcpv4'] = 'server';
     if (Object.keys(dhcpSet).length > 0) {
       changes.push({ op: 'set', config: 'dhcp', section: net.dhcp['.name'], values: dhcpSet });
     }

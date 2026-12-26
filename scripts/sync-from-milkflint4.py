@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Bring what changed in MilkFlint4 over to MilkFlint2.
 
-    python3 scripts/sync-from-milkflint4.py [--from REPO] [--to v3.2.8] [--dry-run]
+    python3 scripts/sync-from-milkflint4.py [--from REPO] [--to v3.2.8] [--release] [--dry-run]
 
 A three-way merge: the MilkFlint4 commit that this tree has already (in
 milkflint/milkflint4-sync.json), the new one, and this tree. What MilkFlint2
 does in its own way stays. Before the merge the names of the Flint 4 become
-those of the Flint 2 ("words"), and what the Flint 2 does not have ("skip") is
-left out of both sides. The result is in the working tree and is not committed.
+those of the Flint 2 ("words") in the files of MilkFlint itself ("paths"). The
+files of OpenWrt come over as they are, so the core is the same in both. What
+the Flint 2 does not have ("skip") is left out of both sides. The result is in the working tree and is not committed.
 Where both changed the same lines, the file has conflict markers and the exit
 status is 1.
 
@@ -40,7 +41,8 @@ def git(*args: str, data: bytes | None = None, env: dict[str, str] | None = None
 
 def rename(text: bytes, words: list[list[str]]) -> bytes:
     for old, new in words:
-        text = text.replace(old.encode(), new.encode())
+        # a link to an issue or a pull request stays a link to MilkFlint4
+        text = re.sub(re.escape(old.encode()) + rb"(?!/(?:issues|pull)/\d)", lambda _: new.encode(), text)
     return text
 
 
@@ -49,19 +51,22 @@ def skipped(path: str, skip: list[str]) -> bool:
 
 
 def flint2_tree(commit: str, state: dict) -> str:
-    """The shared files of a MilkFlint4 commit, with the names of the Flint 2, as a git tree."""
-    entries = []
-    for row in git("ls-tree", "-r", "-z", commit, "--", *state["paths"]).split(b"\0"):
+    """The files of a MilkFlint4 commit, its own ones with the names of the Flint 2, as a git tree."""
+    entries, ours = [], []
+    for row in git("ls-tree", "-r", "-z", commit).split(b"\0"):
         if not row:
             continue
         head, path = row.split(b"\t", 1)
         mode, kind, sha = head.decode().split()
-        name = rename(path, state["words"]).decode()
+        mine = skipped(path.decode(), state["paths"])
+        name = (rename(path, state["words"]) if mine else path).decode()
         if kind == "blob" and not skipped(name, state["skip"]):
-            entries.append((mode, sha, name))
+            (ours if mine else entries).append((mode, sha, name))
+    core = [f"{mode} {sha}\t{name}\n" for mode, sha, name in entries]
+    entries = ours
     # all files in one go: cat-file and fast-import would each need a process per file
     blobs = git("cat-file", "--batch", data="".join(f"{sha}\n" for _, sha, _ in entries).encode())
-    rows, at = [], 0
+    rows, at = core, 0
     with tempfile.TemporaryDirectory() as folder:
         changed = []
         for number, (mode, sha, name) in enumerate(entries):
@@ -70,6 +75,10 @@ def flint2_tree(commit: str, state: dict) -> str:
             text = blobs[end + 1 : end + 1 + size]
             at = end + 2 + size
             new = text if b"\0" in text else rename(text, state["words"])
+            if name == "milkflint/diffconfig":
+                # each firmware has its own version
+                new = re.sub(rb"\d+\.\d+\.\d+(?= build configuration)", b"X", new)
+                new = re.sub(rb'(?m)^CONFIG_VERSION_NUMBER=.*', b'CONFIG_VERSION_NUMBER="X"', new)
             if new != text:
                 (Path(folder) / str(number)).write_bytes(new)
                 changed.append(number)
@@ -87,11 +96,31 @@ def commit_of(tree: str) -> str:
     return git("commit-tree", tree, "-m", "sync", env=who).decode().strip()
 
 
+def prepare_release(tag: str, state: dict) -> None:
+    """The next version, with the notes of MilkFlint4 as a draft of its own notes."""
+    diffconfig, readme = ROOT / "milkflint/diffconfig", ROOT / "README.md"
+    text = diffconfig.read_text()
+    old = re.search(r'^CONFIG_VERSION_NUMBER="([\d.]+)"', text, re.M)[1]
+    major, minor, patch = old.split(".")
+    new = f"{major}.{minor}.{int(patch) + 1}"
+    text = text.replace(f'CONFIG_VERSION_NUMBER="{old}"', f'CONFIG_VERSION_NUMBER="{new}"')
+    diffconfig.write_text(text.replace(f"{old} build configuration", f"{new} build configuration"))
+    notes = rename(git("show", f"refs/milkflint4/tags/{tag}:docs/RELEASE-{tag[1:]}.md"), state["words"]).decode()
+    notes = notes.replace(f"MilkFlint2 {tag[1:]}", f"MilkFlint2 {new}")
+    notes = re.sub(r"Keep settings from 2\.0\.0 up to [\d.]+\. From stock, official OpenWrt, or 1\.x,", f"Keep settings from 1.0.0 up to {old}. From stock or official OpenWrt,", notes)
+    (ROOT / f"docs/RELEASE-{new}.md").write_text(notes)
+    text = readme.read_text().replace(f"**MilkFlint2 {old}**", f"**MilkFlint2 {new}**", 1)
+    entry = f"### {new}\n\nWhat is new in MilkFlint4 {tag[1:]}, for the Flint 2. See [`docs/RELEASE-{new}.md`](docs/RELEASE-{new}.md).\n\n"
+    readme.write_text(text.replace(f"### {old}\n", f"{entry}### {old}\n", 1))
+    print(f"version {old} -> {new}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--from", dest="source", default=REMOTE, help="the MilkFlint4 repository")
     parser.add_argument("--to", default="main", help="the tag or branch to bring over (default: main)")
     parser.add_argument("--dry-run", action="store_true", help="only list the files that would change")
+    parser.add_argument("--release", action="store_true", help="also set the next version, with a draft of its notes")
     options = parser.parse_args()
     if git("status", "--porcelain", "--untracked-files=no").strip():
         raise SystemExit("commit or put away your changes first")
@@ -108,7 +137,7 @@ def main() -> int:
 
     base, theirs = commit_of(flint2_tree(old, state)), commit_of(flint2_tree(new, state))
     changed = git("diff", "--name-status", "--no-renames", base, theirs).decode().splitlines()
-    print(f"{state['commit'][:12]} -> {options.to}: {len(changed)} shared files changed")
+    print(f"{state['commit'][:12]} -> {options.to}: {len(changed)} files changed")
     if options.dry_run:
         print("\n".join(changed))
         return 0
@@ -116,7 +145,9 @@ def main() -> int:
     tree, conflicts = out[0], sorted({path for path in out[1:] if path})
     git("read-tree", "-m", "-u", "HEAD", tree)
     state["commit"] = options.to if options.to.startswith("v") else new
-    STATE.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n")
+    STATE.write_text(re.sub(r'"commit": "[^"]*"', f'"commit": "{state["commit"]}"', STATE.read_text(), count=1))
+    if options.release:
+        prepare_release(options.to, state)
     for path in conflicts:
         print(f"conflict: {path}")
     print("merged; build the UI again" if not conflicts else f"{len(conflicts)} files need a person")

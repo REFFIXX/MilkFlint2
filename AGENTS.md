@@ -4,8 +4,9 @@ OpenWrt firmware for **GL-MT6000 (Flint 2)** · MT7986A · kernel **6.18** · `m
 
 ## Must-know
 
-- **Base OpenWrt `main` SHA:** `dad8b7a1014e362f79dc80c8f76438d6b224a28b`
-- **Version:** `milkflint/diffconfig` → `CONFIG_VERSION_NUMBER` (currently **1.0.0**). Tags: `v*`. Firmware CI: tag push or `workflow_dispatch` only (`.github/workflows/build-firmware.yml`, **Build GL-MT6000 firmware**). A dispatch with input `publish` set creates that version tag and the GitHub release after the build succeeds and **Check MilkFlint** is green on that commit.
+- **MilkFlint4 comes first.** This firmware is MilkFlint4 for the Flint 2: the same code, without what the Flint 2 has no hardware for. A fix or a feature that both can use goes into MilkFlint4, and comes here with its next release. Only what is about this board is changed here. See **Following MilkFlint4**.
+- **Base:** OpenWrt `main` `204b548ec5`, the one of MilkFlint4 3.2.7.
+- **Version:** `milkflint/diffconfig` → `CONFIG_VERSION_NUMBER` (currently **1.0.7**). Tags: `v*`. Firmware CI: `build-openwrt.yml` runs on the owner's self-hosted runner for each push to `main` (artifact) and each `v*` tag (GitHub release). `build-firmware.yml` is the manual build on GitHub's runners; `build-openwrt.yml` runs its steps by name through `scripts/workflow-step.py`.
 - **Release notes:** `docs/RELEASE-*.md`. GitHub release publishes from that workflow after a successful world build.
 - **Pull-request gate** (`.github/workflows/check.yml`, also on push to `main`):
   - `python3 scripts/check-milkflint.py`
@@ -16,7 +17,9 @@ OpenWrt firmware for **GL-MT6000 (Flint 2)** · MT7986A · kernel **6.18** · `m
   - `ucode -c` compile check on router ucode plugins and scripts
   - `cd milkflint/ui && pnpm check` (needs Node ^24.11, pnpm, Playwright Chromium)
   - Committed UI under `package/milkflint/milkflint-ui/htdocs` must match `node scripts/package.ts`
-- **No local WSL world-build path.** Image builds stay on the tag / `workflow_dispatch` workflow. Do not add a WSL or local world-build path.
+- **The runner** is on the owner's PC, next to the one of MilkFlint4, with the label `milkflint2`. It builds in `~/openwrt-build-milkflint2` and `~/openwrt-vm-build-milkflint2`; the downloads and ccache in `~/openwrt-cache` are shared. Do not edit or build there by hand. `scripts/wait-for-pc.sh` lets a job wait while the other runner has one. The repository is public, so never give a workflow with a `pull_request` trigger `runs-on: self-hosted`.
+- **VM test** (`.github/workflows/vm-test.yml`, `milkflint/vm-tests/`): runs on the same PC with KVM. It builds this firmware's packages for a PC and starts them in two virtual machines: an upgrade from the last release with every feature on, and a clean flash with a power cut and a snapshot that is put back. A release waits for it. To test a branch, push it as `vm-test/<name>`. It has no Flint 2 radios, switch, or flash, so it says nothing about those.
+- Every page of the UI has a test in `milkflint/vm-tests/vm/features/<page>.sh`, or a line with the reason in `milkflint/vm-tests/untested.txt`. `scripts/check-image.py` stops the build when a package of `milkflint/diffconfig` is not in the image. Do not loosen a check to make a build pass.
 - **Hardware scope:** GL-MT6000 (Flint 2) **only** — MT7986A, kernel **6.18**, `mt7915e` (`phy0` 2.4 GHz + `phy1` 5 GHz, **Wi-Fi 6 only** — no 6 GHz, no MLO, no Wi-Fi 7).
 - **Explicit prohibitions:**
   - Do not add `gl-be14000` (GL-BE14000) or any other GL.iNet board, image target, DTS, or U-Boot addition.
@@ -25,7 +28,6 @@ OpenWrt firmware for **GL-MT6000 (Flint 2)** · MT7986A · kernel **6.18** · `m
   - Do not add vendor `mt_wifi` SDK blobs.
   - Do not paste another board's packet-steering, WED, CAKE ECN, GRO, or IRQ maps, and do not add PPE/QDMA shaping or other board sysctls as fixes.
   - **Never bounce `eth0`** — it is the MT7531 switch CPU conduit (`gmac0` ↔ `port@6`).
-  - Do not ship a local WSL world-build script or path.
 - **Port contract** (`target/linux/mediatek/dts/mt7986a-glinet-gl-mt6000.dts`):
   - `eth1`: **2.5G WAN** (`gmac1` → `phy1`, `2500base-x`)
   - `lan1`: **2.5G LAN** (MT7531 `port@5` → `phy7`, `2500base-x`)
@@ -36,10 +38,18 @@ OpenWrt firmware for **GL-MT6000 (Flint 2)** · MT7986A · kernel **6.18** · `m
 - **Cloud agents:** prefer `PATH=/usr/local/bin:$PATH` so Node **24.11** wins over `/exec-daemon` Node 22.
 - **Research:** Context.dev for OpenWrt/mt76; Context7 for Vitest/React/Vite; Supermemory for durable project memory.
 
+## Following MilkFlint4
+
+- `scripts/sync-from-milkflint4.py` merges a MilkFlint4 release into this tree. `milkflint/milkflint4-sync.json` says which one it has (`commit`), which names change (`words`), and what stays out (`skip`). OpenWrt's own files, such as `mt76` and the kernel patches, come over unchanged.
+- `sync-milkflint4.yml` does that once a day for a new release: a branch `sync/v*`, a pull request, the checks, and the VM test. The owner merges it. A conflict makes the pull request a draft.
+- After a merge, solve a conflict by taking the MilkFlint4 side and putting back only what is about this board: `eth1` and `lan1`–`lan5`, two radios, 2.5G instead of 10G, no LCD. Then build the UI again (`pnpm exec vite build && node scripts/package.ts`).
+- `mt76`, `hostapd`, `netifd`, `uci`, and `firewall4` are held at the revisions of MilkFlint4 (`HELD_PINS` in `scripts/check-milkflint.py`). They move there first. Never move one here to get past a failed build.
+- Do not reword a text or tidy up a shared file here. Each such change is a conflict in the next merge.
+
 ## Repository architecture
 
-- This repository is the OpenWrt build tree pinned at `dad8b7a1014e362f79dc80c8f76438d6b224a28b`. Flint 2 configuration lives in `milkflint/diffconfig`; boot-enable policy lives in `milkflint/boot-policy.txt`; board DTS lives at `target/linux/mediatek/dts/mt7986a-glinet-gl-mt6000.dts`; MilkFlint packages live under `package/milkflint`; the React UI source lives in `milkflint/ui`.
-- The build uses pinned OpenWrt feeds from `feeds.conf.default` (plus pinned `burrow` `9a76828` and `logviewer` `19c6e87`). Keep kernel modules aligned with this firmware's kernel/configuration; do not install snapshot `kmod-*` packages from openwrt.org.
+- This repository is the OpenWrt build tree. Flint 2 configuration lives in `milkflint/diffconfig`; boot-enable policy lives in `milkflint/boot-policy.txt`; board DTS lives at `target/linux/mediatek/dts/mt7986a-glinet-gl-mt6000.dts`; MilkFlint packages live under `package/milkflint`; the React UI source lives in `milkflint/ui`.
+- Every feed in `feeds.conf.default` is pinned to one commit, the same as in MilkFlint4. Keep kernel modules aligned with this firmware's kernel/configuration; do not install snapshot `kmod-*` packages from openwrt.org.
 - The React UI is the primary everyday management interface. Full LuCI is an **Advanced** opt-in only, from **LuCI access** under Advanced (`milkflint.luci.access`, default `0`). While off, `/cgi-bin/luci/` redirects back to MilkFlint2. Turning it on enables `uhttpd` `ucode_prefix` `/cgi-bin/luci=/usr/share/ucode/luci/uhttpd.uc` (`uhttpd-mod-ucode`) for third-party LuCI apps, with an optional background auto-off maintenance timer (`milkflint.luci.until`).
 - UI theme values belong in the shared theme system under `milkflint/ui/src/theme`; feature pages should follow the existing feature, API, rpcd ACL, UCI, and shared-component patterns.
 
@@ -54,7 +64,7 @@ OpenWrt firmware for **GL-MT6000 (Flint 2)** · MT7986A · kernel **6.18** · `m
 ## Development guardrails
 
 - Check the current GitHub `main`, tags, release notes, and working tree before work. Retain and inspect untracked work before syncing.
-- **Cross-check `MilkFlint4` for shared UI fixes:** Since `MilkFlint2` shares the React UI shell and most features with `MilkFlint4` (`REFFIXX/MilkFlint4` / sibling `/home/m00trix/milkflint4`), check recent `MilkFlint4` commits for UI, UX, and shared backend fixes that also apply here, and port them cleanly when relevant. Never import BE14000-only hardware assumptions (`lcd-setup`, 6 GHz, MLO, Wi-Fi 7, 10G/RTL8261/YT9224, SFP, PWM fan, `mt7996*`, or BE14000 tuning/WED/IRQ maps).
+- Never import BE14000-only hardware assumptions (`lcd-setup`, 6 GHz, MLO, Wi-Fi 7, 10G/RTL8261/YT9224, SFP, PWM fan, `mt7996*`, or BE14000 tuning/WED/IRQ maps).
 - Prefer selective upstream fixes tracked in `milkflint/upstream-accepted.txt`. Do not rebase `mt76` or change kernel architecture without a regression plan and explicit GL-MT6000 hardware validation.
 - Keep explanatory help focused on settings where a wrong choice can cause trouble. Reuse shared UI patterns instead of adding duplicate components or parallel systems.
 - Static + UI checks locally: run the 5 Python scripts above from the repo root, then `cd milkflint/ui && pnpm check`.
@@ -89,7 +99,7 @@ Skills: `firmware-release`, `ui-check`, `openwrt-research`. Command: `/milkflint
 
 ## Learned Workspace Facts
 
-- MilkFlint2 stays on OpenWrt `main` (pinned base `dad8b7a1014e362f79dc80c8f76438d6b224a28b`) / kernel 6.18 / GL-MT6000 (`mt7915e`).
+- MilkFlint2 stays on OpenWrt `main` (the base of MilkFlint4) / kernel 6.18 / GL-MT6000 (`mt7915e`).
 - Theme source of truth: `milkflint/ui/src/theme/themes/monokai-milk.ts` and `DEFAULT_THEME_ID` in `themes/index.ts`.
 - Front-panel LCD features do not exist on GL-MT6000 (`lcd-setup` is intentionally absent).
 
@@ -99,14 +109,15 @@ Shared UCI configs are mutated by multiple features. Before changing one, check 
 
 | Domain | Features | Shared contract / invariant |
 | --- | --- | --- |
-| **WAN & switching** | `internet`, `mode`, `lan`, `ipv6`, `static-routes`, `mwan3`, `network-devices`, `vlans`, `sqm` | Any page writing `sqm` must call `syncSmartQueue` / `afterSqm`. Port roles follow `eth1` (2.5G WAN), `lan1` (2.5G LAN), `lan2`–`lan5` (1G LAN). Never bounce or reassign `eth0` (MT7531 CPU conduit). |
+| **WAN & switching** | `internet`, `mode`, `lan`, `ipv6`, `static-routes`, `mwan3`, `modem`, `network-devices`, `vlans`, `sqm` | Any page writing `sqm` must call `syncSmartQueue` / `afterSqm`. Port roles follow `eth1` (2.5G WAN), `lan1` (2.5G LAN), `lan2`–`lan5` (1G LAN). Never bounce or reassign `eth0` (MT7531 CPU conduit). |
 | **Wi-Fi radio stack** | `wifi`, `wifi-driver`, `wifi-guest`, `wifi-roaming`, `mesh`, `wifi-health`, `wifi-scan`, `radar-scan` | `mt7915e` (`phy0` 2.4 GHz + `phy1` 5 GHz, Wi-Fi 6 only — no 6 GHz / MLO). Always resolve via `resolve_radio()` / `hostapd_state()` in `features/wifi/rpcd.uc` — never hardcode `hostapd-${phy}.conf`. |
 | **DNS & filtering** | `dns`, `adguardhome`, `content-filtering`, `banip`, `firewall-log`, `device-control` | AdGuard Home ships in-image (`PACKAGE_FEED_READY = false`); do not add stale `milkflint-packages.pages.dev` repos or `adguardhome@milkflint` tags. |
-| **VPN & remote** | `burrow-vpn`, `vpn-client`, `remote-access`, `tailscale`, `dynamic-dns`, `ssh` | Burrow settings go through Burrow's ubus API. Secrets under `/etc/milkflint/` use `0o700` dir / `0o600` file mode. |
+| **VPN & remote** | `burrow-vpn`, `vpn-client`, `remote-access`, `tailscale`, `cloudflared`, `dynamic-dns`, `ssh` | Burrow settings go through Burrow's ubus API. Secrets under `/etc/milkflint/` use `0o700` dir / `0o600` file mode. |
 | **Platform & security** | `packages`, `apk-pins`, `upgrade`, `backup-reset`, `logs`, `schedules`, `usb-share`, `luci-access` | History files persisted across reboots must be listed in `keep.d/milkflint`. Only `luci-access` may contain `/cgi-bin/luci` links. No `lcd-setup` on GL-MT6000. |
 
 ## Notes
 
+- **Undo** (`features/undo`, `src/lib/undo.ts`): a save that can lock a person out goes through `useApply` or `withUndo`. **Watch** (`features/watch`) is one daemon for the week and the alerts. **Speed limits** (`features/device-limits`) are `tc` police filters; call `milkflint.sqm sync` after a change to a limit or a queue.
 - `features/ssh` contains panels used by Router Access and is not a standalone feature page.
 - `scripts/check-milkflint.py` enforces multi-radio hostapd lookup, no stale `@milkflint` feed while `PACKAGE_FEED_READY = false`, `rpcd.uc` security hygiene (`writefile` / `0o600` secrets), `keep.d/milkflint` persistence entries, single `/cgi-bin/luci` exit, `SAVE_EVERY >= 300s`, boot-policy init states, and Flint 2-only diffconfig/workflow checks.
 - `scripts/release-prep.py` checks version, `docs/RELEASE-<version>.md` (including the 3 required on-router checks), and `README.md` alignment.

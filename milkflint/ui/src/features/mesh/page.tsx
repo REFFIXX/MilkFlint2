@@ -1,6 +1,7 @@
 // 802.11s mesh via mesh11sd: role, shared identity, live peers, first-boot export.
 import { CheckIcon, CopyIcon, DownloadIcon, RouterIcon, WaypointsIcon } from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { z } from 'zod';
 import { ApplyStatus } from '@/components/apply-status';
 import { CardHeading } from '@/components/card-heading';
 import { explain } from '@/components/explain';
@@ -16,12 +17,14 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useApply } from '@/hooks/use-apply';
 import { useLoad } from '@/hooks/use-load';
 import { usePoll } from '@/hooks/use-poll';
 import { getBoard } from '@/lib/api/system';
 import { getConfig } from '@/lib/api/uci';
 import { href } from '@/lib/router';
+import { call } from '@/lib/ubus';
 import { cn } from '@/lib/utils';
 import { getMeshStatus, reloadMesh } from './api';
 import { supports25RoamingMesh } from './compat';
@@ -33,6 +36,7 @@ import {
   type MeshForm,
   type MeshRole,
   readForm,
+  takesOver,
   toChanges,
   validateForm,
 } from './model';
@@ -107,6 +111,7 @@ export function MeshPage(): ReactElement {
     });
   });
   const status = usePoll(getMeshStatus, 8000, data !== undefined ? 'on' : 'off').data;
+  const [ask, setAsk] = useState(false);
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -158,6 +163,21 @@ export function MeshPage(): ReactElement {
     );
   }
 
+  const save = (): void => {
+    setAsk(false);
+    void apply(toChanges(current, data.mesh, data.milkflint), {
+      after: async () => {
+        const res = await call(
+          'milkflint.mesh',
+          'sync',
+          {},
+          z.object({ enabled: z.boolean(), running: z.boolean(), ok: z.boolean() }),
+        );
+        if (!res.ok) throw new Error('Could not start or stop mesh11sd.');
+      },
+    });
+  };
+
   return (
     <>
       <PageHeader
@@ -179,9 +199,11 @@ export function MeshPage(): ReactElement {
         <Alert variant="warning" className="mb-4">
           <AlertTitle>mesh11sd owns wireless and network</AlertTitle>
           <AlertDescription>
-            With auto-config on, do not hand-edit wireless or network for the mesh. Change role and identity here, then reboot if
-            portal detection does not take effect. Pair with <GoLink href={href('wifi-roaming')}>Wi-Fi roaming</GoLink> on the
-            gate SSIDs so phones roam across APs.
+            <p>
+              It sets this router’s address (192.168.x.1), its name, and its Wi-Fi names and security, so changes on other pages
+              do not last. Turn Auto-config off and restart to get your own settings back. Pair with{' '}
+              <GoLink href={href('wifi-roaming')}>Wi-Fi Roaming</GoLink> on the gate SSIDs so phones roam across APs.
+            </p>
           </AlertDescription>
         </Alert>
       )}
@@ -229,19 +251,22 @@ export function MeshPage(): ReactElement {
               <Alert variant="warning">
                 <AlertTitle>Keep WAN unplugged on this Access point</AlertTitle>
                 <AlertDescription>
-                  MilkFlint stores “Access point” as <code className="font-mono">milkflint.mesh.role=peer</code> while mesh11sd
-                  still uses <code className="font-mono">portal_detect=1</code> (same as Main · auto). That is intentional: code{' '}
-                  <code className="font-mono">5</code> is a specialised TPE trunk peer, not a home AP. With WAN up, mesh11sd may
-                  promote this node to Main — leave WAN empty so it stays a Mesh Peer.
+                  <p>
+                    MilkFlint stores “Access point” as <code className="font-mono">milkflint.mesh.role=peer</code> while mesh11sd
+                    still uses <code className="font-mono">portal_detect=1</code> (same as Main · auto). That is intentional: code{' '}
+                    <code className="font-mono">5</code> is a specialised TPE trunk peer, not a home AP. With WAN up, mesh11sd may
+                    promote this node to Main — leave WAN empty so it stays a Mesh Peer.
+                  </p>
                 </AlertDescription>
               </Alert>
             )}
             <Field
               id={`${id}-auto`}
               label="Auto-config (mesh11sd)"
-              {...explain('Generates wireless and network settings for the mesh automatically.', ['mesh11sd.setup.auto_config'], {
-                recommended: 'Off while validating new nodes, then On',
-              })}
+              {...explain(
+                'When on, mesh11sd takes over this router’s network: it gets another address, and its Wi-Fi gets the names and the security set on this page. Good for an access point that only does mesh. On a router you use every day, keep it off and add a mesh network yourself. To undo it, turn it off and restart the router.',
+                ['mesh11sd.setup.auto_config'],
+              )}
               status={
                 status?.running === true ? (
                   <Badge variant="success">Running</Badge>
@@ -260,7 +285,14 @@ export function MeshPage(): ReactElement {
                 }}
               />
             </Field>
-            <Field id={`${id}-en`} label="mesh11sd daemon" hint="Runs the 802.11s mesh service.">
+            <Field
+              id={`${id}-en`}
+              label="mesh11sd daemon"
+              {...explain(
+                'Master power switch for the mesh11sd service that runs the 802.11s mesh. Recommended: On whenever you want this node in the mesh.',
+                ['mesh11sd.setup.enabled'],
+              )}
+            >
               <Switch
                 id={`${id}-en`}
                 checked={current.enabled}
@@ -282,9 +314,8 @@ export function MeshPage(): ReactElement {
               id={`${id}-mid`}
               label="Mesh ID"
               {...explain(
-                'Shared name hashed into the 802.11s mesh ID. Must match on every node.',
+                'A shared name that becomes the 802.11s mesh ID after hashing. Recommended: one memorable lab name (for example MilkFlintLab) used on every node. Different IDs will not form one mesh.',
                 ['mesh11sd.setup.auto_mesh_id'],
-                { recommended: 'One short name shared across all nodes' },
               )}
             >
               <Input
@@ -299,9 +330,10 @@ export function MeshPage(): ReactElement {
             <Field
               id={`${id}-mkey`}
               label="Mesh key (optional)"
-              {...explain('Extra secret mixed into the mesh SAE backhaul key.', ['mesh11sd.setup.auto_mesh_key'], {
-                recommended: 'Leave blank, or match a strong phrase on every node',
-              })}
+              {...explain(
+                'Optional extra secret mixed into the mesh SAE key. Recommended: leave blank for a simple home mesh, or set the same strong phrase on every node if you want a private backhaul password.',
+                ['mesh11sd.setup.auto_mesh_key'],
+              )}
             >
               <Input
                 id={`${id}-mkey`}
@@ -318,9 +350,8 @@ export function MeshPage(): ReactElement {
               id={`${id}-band`}
               label="Mesh band"
               {...explain(
-                'Radio carrying AP-to-AP backhaul (2.4 GHz or 5 GHz only). Must match on every node.',
+                'Which radio carries the AP-to-AP backhaul (not the band phones use for everyday Wi-Fi). Recommended: 5 GHz when the APs are close and you want speed; 2.4 GHz when walls are thick and you need range. Match this on every node.',
                 ['mesh11sd.setup.auto_mesh_band'],
-                { recommended: '5 GHz for speed, 2.4 GHz through thick walls' },
               )}
             >
               <Select
@@ -342,9 +373,8 @@ export function MeshPage(): ReactElement {
               id={`${id}-ssid`}
               label="Gate SSID base"
               {...explain(
-                'Wi-Fi name broadcast by mesh gate APs; spaces are stripped. Keep under 22 characters if MAC suffix is on.',
+                'The Wi-Fi name guests and phones see on the mesh gate APs. Recommended: your household name (for example MilkFlint). Keep it under 22 characters if the MAC suffix is On; spaces are stripped.',
                 ['mesh11sd.setup.mesh_gate_base_ssid'],
-                { recommended: 'Your household Wi-Fi name' },
               )}
             >
               <Input
@@ -361,9 +391,8 @@ export function MeshPage(): ReactElement {
               id={`${id}-suffix`}
               label="SSID MAC suffix"
               {...explain(
-                'Appends the last four hex digits of each AP’s mesh MAC so nodes stay distinct.',
+                'Appends the last four hex digits of each AP’s mesh MAC to the gate SSID so nodes stay unique while testing. Recommended: On while you bring APs online; Off later if you want one clean SSID everywhere and rely on roaming instead.',
                 ['mesh11sd.setup.ssid_suffix_enable'],
-                { recommended: 'On during setup; Off for one unified SSID' },
               )}
             >
               <Switch
@@ -377,9 +406,10 @@ export function MeshPage(): ReactElement {
             <Field
               id={`${id}-enc`}
               label="Gate encryption"
-              {...explain('Authentication mode for the gate Wi-Fi.', ['mesh11sd.setup.mesh_gate_encryption'], {
-                recommended: 'OWE for open-encrypted gates, or WPA2/WPA3 for a password',
-              })}
+              {...explain(
+                'How phones authenticate to the gate Wi-Fi. Recommended: OWE (Opportunistic Wireless Encryption) for open-looking but encrypted guest-style gates — mesh11sd’s default. Choose WPA2/WPA3 when you want a normal passworded SSID.',
+                ['mesh11sd.setup.mesh_gate_encryption'],
+              )}
             >
               <Select
                 value={current.gateEncryption}
@@ -400,7 +430,14 @@ export function MeshPage(): ReactElement {
               </Select>
             </Field>
             {current.gateEncryption !== '0' && current.gateEncryption !== '4' && (
-              <Field id={`${id}-gkey`} label="Gate key" hint="8+ characters, matching every node.">
+              <Field
+                id={`${id}-gkey`}
+                label="Gate key"
+                {...explain(
+                  'The Wi-Fi password phones type for the gate SSID. Recommended: 8+ characters, same on every node that shares this encryption mode.',
+                  ['mesh11sd.setup.mesh_gate_key'],
+                )}
+              >
                 <Input
                   id={`${id}-gkey`}
                   type="password"
@@ -500,7 +537,7 @@ export function MeshPage(): ReactElement {
                 ). Keep WAN unplugged while enabling mesh auto-configuration on the remote AP.
               </li>
               <li>
-                Then open <GoLink href={href('wifi-roaming')}>Wi-Fi roaming</GoLink> and enable the same Fast Transition options
+                Then open <GoLink href={href('wifi-roaming')}>Wi-Fi Roaming</GoLink> and enable the same Fast Transition options
                 on every gate SSID.
               </li>
             </ol>
@@ -550,13 +587,44 @@ export function MeshPage(): ReactElement {
         invalid={loading || formError !== undefined || !data.compatible}
         onSave={() => {
           if (formError !== undefined || !data.compatible) return;
-          void apply(toChanges(current, data.mesh, data.milkflint));
+          if (takesOver(current, data.form)) setAsk(true);
+          else save();
         }}
         onRevert={() => {
           setForm(undefined);
           reset();
         }}
       />
+
+      <Dialog open={ask} onOpenChange={setAsk}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Let mesh11sd take over this router’s network?</DialogTitle>
+            <DialogDescription asChild>
+              <div className="grid gap-2">
+                <p>
+                  Within a minute, this router gets another address (192.168.x.1) and its Wi-Fi gets the names and the security
+                  from this page. This page stops answering, and your devices have to join again.
+                </p>
+                <p>To undo it: turn Auto-config off, then restart the router. Your own settings come back.</p>
+              </div>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setAsk(false);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={save}>
+              Turn on
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

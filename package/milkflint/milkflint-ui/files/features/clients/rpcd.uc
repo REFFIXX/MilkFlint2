@@ -2,9 +2,11 @@
 // small JSON file that an upgrade and a backup keep (the package's conffiles).
 // `sync` refreshes last-seen for devices that are online now, records first-seen
 // the first time a MAC appears, and forgets anyone not seen for 30 days.
+// `forget` hides offline devices until they connect again. The router can still
+// have a lease or a neighbour entry for them, so the mark has to be kept here.
 'use strict';
 
-import { readfile, open, chmod, rename, mkdir, unlink, access } from 'fs';
+import { readfile, writefile, rename, mkdir, access } from 'fs';
 
 const DIR = '/etc/milkflint';
 const FILE = `${DIR}/devices.json`;
@@ -35,7 +37,7 @@ function load_store() {
 			continue;
 		if (e.first_seen <= 0 || e.last_seen <= 0 || e.last_seen < e.first_seen)
 			continue;
-		out[lc(mac)] = { first_seen: e.first_seen, last_seen: e.last_seen };
+		out[lc(mac)] = { first_seen: e.first_seen, last_seen: e.last_seen, ...(e.hidden == true ? { hidden: true } : {}) };
 	}
 	return out;
 }
@@ -45,24 +47,15 @@ function save_store(devices) {
 	if (length(text) > MAX_BYTES)
 		return { error: 'size' };
 	mkdir(DIR, 0o700);
-	chmod(DIR, 0o700);
-	const tmp = `${FILE}.tmp`;
-	const f = open(tmp, 'w', 0o600);
-	if (!f)
+	if (!writefile(`${FILE}.tmp`, text) || system([ 'fsync', `${FILE}.tmp` ]) != 0 || !rename(`${FILE}.tmp`, FILE))
 		return { error: 'write' };
-	const n = f.write(text);
-	f.close();
-	if (n == null || n < length(text) || !chmod(tmp, 0o600) || !rename(tmp, FILE)) {
-		unlink(tmp);
-		return { error: 'write' };
-	}
 	return null;
 }
 
 function list_of(devices) {
 	const out = [];
 	for (let mac in devices)
-		push(out, { mac, first_seen: devices[mac].first_seen, last_seen: devices[mac].last_seen });
+		push(out, { mac, first_seen: devices[mac].first_seen, last_seen: devices[mac].last_seen, hidden: devices[mac].hidden == true });
 	return out;
 }
 
@@ -82,7 +75,7 @@ function sync(req) {
 			devices[key] = { first_seen: now, last_seen: now };
 			dirty = true;
 		}
-		else if (now - held.last_seen >= 60) {
+		else if (held.hidden || now - held.last_seen >= 60) {
 			devices[key] = { first_seen: held.first_seen, last_seen: now };
 			dirty = true;
 		}
@@ -102,6 +95,24 @@ function sync(req) {
 			return err;
 	}
 	return { now, retain: RETAIN, devices: list_of(kept) };
+}
+
+function forget(req) {
+	const now = time();
+	const macs = req.args?.macs;
+	if (type(macs) != 'array' || length(macs) > MAX_DEVICES)
+		return { ok: false, error: 'macs' };
+	const devices = load_store();
+	for (let mac in macs) {
+		if (!mac_ok(mac))
+			return { ok: false, error: 'mac' };
+		const held = devices[lc(mac)] ?? { first_seen: now, last_seen: now };
+		devices[lc(mac)] = { ...held, hidden: true };
+	}
+	if (length(keys(devices)) > MAX_DEVICES)
+		return { ok: false, error: 'size' };
+	const err = save_store(devices);
+	return err != null ? { ok: false, ...err } : { ok: true };
 }
 
 function get() {
@@ -126,6 +137,7 @@ function get() {
 return {
 	'milkflint.devices': {
 		get: { call: get },
-		sync: { args: { seen: [] }, call: sync }
+		sync: { args: { seen: [] }, call: sync },
+		forget: { args: { macs: [] }, call: forget }
 	}
 };

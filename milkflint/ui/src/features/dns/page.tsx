@@ -36,7 +36,7 @@ import { Switch } from '@/components/ui/switch';
 import { useApply } from '@/hooks/use-apply';
 import { useLoad } from '@/hooks/use-load';
 import { usePoll } from '@/hooks/use-poll';
-import { prefixLength } from '@/lib/api/network';
+import { isUplinkInterface, prefixLength } from '@/lib/api/network';
 import { bool, getConfig, list, type Section, str } from '@/lib/api/uci';
 import { href } from '@/lib/router';
 import { type AdGuardStatus, getAdGuardStatus } from '../adguardhome/api';
@@ -49,9 +49,10 @@ import { type GuestId, isGuestNetwork } from '../wifi-guest/guest';
 import { dnsAnswer, moreSummary, outsideNote } from './answer';
 import { getDnsStatus } from './api';
 import { CacheCard } from './cache-card';
-import { homeDhcp, loops, readDeviceDns } from './device-dns';
-import { customVlanInterceptZones, INTERCEPT, isInterceptSection, interceptOn, interceptSection } from './intercept';
+import { homeDhcp, loops, readDeviceDns, usesOwnDns } from './device-dns';
+import { INTERCEPT, type InterceptZone, isInterceptSection, isInterceptZone, interceptOn, interceptSection } from './intercept';
 import {
+  LAN_SERVER_RULE,
   backupPick,
   backupUseOf,
   cacheRrTypes,
@@ -171,6 +172,28 @@ async function loadDns(): Promise<DnsData> {
   const cache = proxy.find((s) => s['.name'] === 'cache');
   const cacheRr = cacheRrTypes(list(dnsmasq, 'cache_rr'));
   const stale = str(dnsmasq, 'use_stale_cache');
+  const ownDnsZones = firewall.flatMap((s): InterceptZone[] => {
+    const zone = str(s, 'name');
+    if (s['.type'] !== 'zone' || zone === 'lan' || !isInterceptZone(zone)) return [];
+    const pool = dhcp.find((d) => d['.type'] === 'dhcp' && str(d, 'interface') === zone);
+    const iface = network.find((n) => n['.name'] === zone);
+    return usesOwnDns(pool, str(iface, 'ipaddr')?.split('/')[0]) ? [zone] : [];
+  });
+  const zones: InterceptZone[] = [
+    'lan',
+    ...firewall.flatMap((s): GuestId[] => {
+      const name = str(s, 'name');
+      return s['.type'] === 'zone' && isGuestNetwork(name) ? [name] : [];
+    }),
+    ...firewall.flatMap((s): InterceptZone[] => {
+      const name = str(s, 'name');
+      return s['.type'] === 'zone' && name !== undefined && /^vlan\d{1,4}$/.test(name) ? [name as `vlan${number}`] : [];
+    }),
+    // Remote access's zone while it's on (off, the page turns its redirect off with the rest)
+    ...firewall.flatMap((s): (typeof SERVER)[] =>
+      s['.type'] === 'zone' && str(s, 'name') === SERVER && bool(s, 'enabled', true) ? [SERVER] : [],
+    ),
+  ];
   return {
     form: {
       mode: mode === 'static' || mode === 'encrypted' ? mode : 'auto',
@@ -208,25 +231,23 @@ async function loadDns(): Promise<DnsData> {
     intercepts: firewall
       .filter((s) => s['.type'] === 'redirect' && isInterceptSection(s['.name']))
       .map((s) => ({ section: s['.name'], enabled: bool(s, 'enabled', true) })),
-    customVlanIntercepts: customVlanInterceptZones(firewall, milkflint),
-    interceptZones: [
-      'lan',
-      ...firewall.flatMap((s): GuestId[] => {
-        const name = str(s, 'name');
-        return s['.type'] === 'zone' && isGuestNetwork(name) ? [name] : [];
-      }),
-      ...customVlanInterceptZones(firewall, milkflint),
-      // Remote access's zone while it's on (off, the page turns its redirect off with the rest)
-      ...firewall.flatMap((s): (typeof SERVER)[] =>
-        s['.type'] === 'zone' && str(s, 'name') === SERVER && bool(s, 'enabled', true) ? [SERVER] : [],
-      ),
-    ],
+    interceptZones: zones.filter((zone) => !ownDnsZones.includes(zone)),
+    ownDnsZones,
     proxyInstalled: proxy.some((s) => s['.name'] === 'global'),
     proxyEnabled: bool(
       proxy.find((s) => s['.name'] === 'global'),
       'enabled',
     ),
     lanDhcp,
+    otherSubnets: network.flatMap((s) => {
+      const address = list(s, 'ipaddr')[0];
+      const name = s['.name'];
+      if (s['.type'] !== 'interface' || str(s, 'proto') !== 'static' || address === undefined) return [];
+      if (name === 'lan' || name === 'loopback' || isUplinkInterface(name)) return [];
+      const [ip = '', bits] = address.split('/');
+      return [{ name, address: ip, mask: bits === undefined ? prefixLength(str(s, 'netmask')) : Number(bits) }];
+    }),
+    serverRule: firewall.find((s) => s['.name'] === LAN_SERVER_RULE),
     routerIp: ipaddr?.split('/')[0] ?? '192.168.1.1',
     prefix: ipaddr?.includes('/') === true ? Number(ipaddr.split('/')[1]) : prefixLength(str(lan, 'netmask')),
   };
@@ -317,7 +338,7 @@ function ServerSlot({
         {custom
           ? mode === 'static'
             ? 'IPv4 or IPv6 addresses, separated by commas.'
-            : 'DoH (https://), DoT (tls://), DoQ (quic://), or DNS stamp (sdns://).'
+            : 'DoH (https://), DoT (tls://), DoQ (quic://), or a DNS stamp (sdns://) for DNSCrypt.'
           : server === undefined
             ? ''
             : serverHint(server)}
@@ -599,7 +620,9 @@ export function DnsPage(): ReactElement {
                               id="dns-proto"
                               label="Encryption"
                               {...explain(
-                                `${backup === undefined ? '' : 'Used for both servers. '}All three encrypt lookups: DoH blends with HTTPS traffic (hardest to block), DoT uses port 853, and DoQ uses UDP/QUIC for lower handshake latency.`,
+                                backup === undefined
+                                  ? 'All three keep lookups private; DNS over HTTPS is the hardest for a network to block.'
+                                  : 'Used for both servers. All three keep lookups private; DNS over HTTPS is the hardest for a network to block.',
                                 ['milkflint.dns.proto'],
                               )}
                             >
@@ -672,7 +695,7 @@ export function DnsPage(): ReactElement {
                         {
                           value: 'own',
                           label: 'Another server on your network',
-                          hint: 'Such as a Pi-hole or AdGuard Home on this network or another subnet. Routes and firewall rules must allow DNS traffic.',
+                          hint: 'Such as a Pi-hole or AdGuard Home: devices ask it directly, so it sees and filters each device’s lookups.',
                           icon: ServerCogIcon,
                         },
                       ]}
@@ -686,7 +709,10 @@ export function DnsPage(): ReactElement {
                           <Field
                             id="dns-own-ipv4"
                             label="IPv4 address"
-                            hint="Use reserved addresses. Comma-separate two for redundancy. Routes and firewall rules must allow DNS traffic."
+                            {...explain(
+                              'Give the server an address that doesn’t change (a reservation). Two addresses for two servers.',
+                              [`dhcp.${lan}.dhcp_option (6,…)`],
+                            )}
                             error={errors.form.ownIpv4}
                           >
                             <Input
@@ -795,7 +821,7 @@ export function DnsPage(): ReactElement {
                       <Field
                         id="dns-domain"
                         label="Local domain"
-                        hint={`Devices resolve as name.${form.domain}.`}
+                        {...explain(`Devices are reachable as name.${form.domain}.`, [`${DNSMASQ}.domain`, `${DNSMASQ}.local`])}
                         error={errors.form.domain}
                       >
                         <Input

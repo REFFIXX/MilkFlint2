@@ -92,13 +92,12 @@ test('unchanged, nothing is written', () => {
   assert.deepEqual(deviceDnsChanges('lan', before, readDeviceDns(before)), []);
 });
 
-test('addresses: local or routed IPv4 DNS server, not the router, at least one', () => {
+test('addresses: routed servers are accepted, not the router, at least one', () => {
   assert.deepEqual(validateDeviceDns(own('192.168.1.53'), '192.168.1.1'), {});
   assert.deepEqual(validateDeviceDns(own('', 'fd00::53'), '192.168.1.1'), {});
   assert.ok(validateDeviceDns(own(''), '192.168.1.1').ipv4 !== undefined);
   assert.ok(validateDeviceDns(own('192.168.1.1'), '192.168.1.1').ipv4?.includes('router') === true);
-  assert.deepEqual(validateDeviceDns(own('192.168.44.53'), '192.168.1.1'), {});
-  assert.deepEqual(validateDeviceDns(own('8.8.8.8'), '192.168.1.1'), {});
+  assert.deepEqual(validateDeviceDns(own('192.168.44.153'), '192.168.1.1'), {});
   assert.ok(validateDeviceDns(own('192.168.1.300'), '192.168.1.1').ipv4 !== undefined);
   assert.ok(validateDeviceDns(own('192.168.1.53', '192.168.1.54'), '192.168.1.1').ipv6 !== undefined);
   assert.deepEqual(validateDeviceDns(router, '192.168.1.1'), {});

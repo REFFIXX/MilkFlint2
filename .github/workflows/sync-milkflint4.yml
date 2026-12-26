@@ -1,0 +1,166 @@
+name: Bring over a MilkFlint4 release
+
+# MilkFlint4 comes first. Once a day this looks for a new release of it, merges
+# what changed there into a branch (scripts/sync-from-milkflint4.py), opens a
+# pull request, and runs the checks and the VM test on that branch. Nothing goes
+# to main by itself: read the pull request, and merge it.
+#
+# It takes published releases of MilkFlint4 only, because the VM test runs on a
+# person's own PC. The secret SYNC_KEY is a deploy key of this repository that
+# may write. Without it, GitHub refuses a branch that changes a workflow, so
+# those files stay as they are and the pull request lists them.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: MilkFlint4 release to bring over (empty is the newest)
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-milkflint4
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: Merge
+    if: github.repository == 'REFFIXX/MilkFlint2'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      commit: ${{ steps.push.outputs.commit }}
+      pr: ${{ steps.push.outputs.pr }}
+      clean: ${{ steps.merge.outputs.clean }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.SYNC_KEY }}
+
+      - name: Is there something new?
+        id: new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          tag=${TAG:-$(gh release view -R REFFIXX/MilkFlint4 --json tagName -q .tagName)}
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$tag is not a release"; exit 1; }
+          gh release view "$tag" -R REFFIXX/MilkFlint4 --json tagName >/dev/null
+          have=$(python3 -c 'import json; print(json.load(open("milkflint/milkflint4-sync.json"))["commit"])')
+          if [ "$tag" = "$have" ]; then
+            echo "This tree has $tag already."
+          elif git ls-remote --exit-code --heads origin "sync/$tag" >/dev/null; then
+            echo "The branch sync/$tag is there already."
+          else
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Merge
+        if: steps.new.outputs.tag
+        id: merge
+        env:
+          TAG: ${{ steps.new.outputs.tag }}
+        run: |
+          if python3 scripts/sync-from-milkflint4.py --to "$TAG" --release | tee "$RUNNER_TEMP/sync.txt"; [ "${PIPESTATUS[0]}" = 0 ]; then
+            echo "clean=true" >> "$GITHUB_OUTPUT"
+          fi
+          grep -q -E '^(merged|[0-9]+ files need)' "$RUNNER_TEMP/sync.txt"
+
+      - name: pnpm
+        if: steps.merge.outputs.clean
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.12.1
+
+      - name: Node
+        if: steps.merge.outputs.clean
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: milkflint/ui/pnpm-lock.yaml
+
+      - name: Build the UI
+        if: steps.merge.outputs.clean
+        working-directory: milkflint/ui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vite build
+          node scripts/package.ts
+
+      - name: Open the pull request
+        if: steps.new.outputs.tag
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.new.outputs.tag }}
+          CLEAN: ${{ steps.merge.outputs.clean }}
+          HAS_KEY: ${{ secrets.SYNC_KEY != '' }}
+        run: |
+          body="$RUNNER_TEMP/body.md"
+          {
+            echo "What changed in [MilkFlint4 $TAG](https://github.com/REFFIXX/MilkFlint4/releases/tag/$TAG), for the Flint 2."
+            echo
+            echo "The checks and the VM test run in [this run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). The result comes here as a comment."
+            echo
+            echo "Before you merge: read the release notes in \`docs/\`, and take out what the Flint 2 does not have."
+          } > "$body"
+          if [ "$CLEAN" != true ]; then
+            printf '\n**These files need a person.** Both sides changed the same lines:\n\n' >> "$body"
+            sed -n 's/^conflict: \(.*\)/- `\1`/p' "$RUNNER_TEMP/sync.txt" >> "$body"
+          fi
+          git add -A
+          if [ "$HAS_KEY" != true ] && ! git diff --cached --quiet -- .github/workflows; then
+            printf '\n**Workflows are not in this branch**, because there is no `SYNC_KEY`. Take these by hand:\n\n' >> "$body"
+            git diff --cached --name-only -- .github/workflows | sed 's/.*/- `&`/' >> "$body"
+            git restore --staged --worktree --source=HEAD -- .github/workflows
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b "sync/$TAG"
+          git commit -q -m "Bring over MilkFlint4 $TAG."
+          git push -q origin "sync/$TAG"
+          draft=()
+          [ "$CLEAN" = true ] || draft=(--draft)
+          echo "pr=$(gh pr create --base main --head "sync/$TAG" --title "MilkFlint4 $TAG" --body-file "$body" "${draft[@]}")" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  check:
+    name: Check
+    needs: merge
+    if: needs.merge.outputs.clean == 'true'
+    uses: ./.github/workflows/check.yml
+    with:
+      ref: ${{ needs.merge.outputs.commit }}
+
+  vm-test:
+    name: VM test
+    needs: merge
+    if: needs.merge.outputs.clean == 'true'
+    uses: ./.github/workflows/vm-test.yml
+    with:
+      ref: ${{ needs.merge.outputs.commit }}
+
+  result:
+    name: Say how it went
+    needs: [merge, check, vm-test]
+    if: always() && needs.merge.outputs.clean == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.merge.outputs.pr }}
+          CHECK: ${{ needs.check.result }}
+          VM: ${{ needs.vm-test.result }}
+        run: gh pr comment "$PR" --body "Check MilkFlint is $CHECK and the VM test is $VM, on ${{ needs.merge.outputs.commit }}. Details are in [this run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."

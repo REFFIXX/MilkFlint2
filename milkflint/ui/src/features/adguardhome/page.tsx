@@ -128,11 +128,13 @@ function RouterPasswordNote(): ReactElement | null {
       <TriangleAlertIcon />
       <AlertTitle>{old ? 'Your router still uses the default password' : 'Your router has no admin password yet'}</AlertTitle>
       <AlertDescription>
-        Anyone who can sign in here can open AdGuard Home too. {old ? 'Change it' : 'Set one'} on{' '}
-        <a href={href('admin-password')} className={link}>
-          Router access
-        </a>
-        .
+        <p>
+          Anyone who can sign in here can open AdGuard Home too. {old ? 'Change it' : 'Set one'} on{' '}
+          <a href={href('admin-password')} className={link}>
+            Router Access
+          </a>
+          .
+        </p>
       </AlertDescription>
     </Alert>
   );
@@ -477,7 +479,7 @@ function Answer({
             label="AdGuard Home"
             className="py-0"
             {...explain(
-              'Starts the AdGuard Home DNS blocker. Content filter is a separate toggle whose choices stay saved while this is off, letting the router answer lookups directly.',
+              'This starts AdGuard Home, the program that answers DNS lookups. Content filter is a separate switch: it chooses adult sites, ads, SafeSearch and app blocks, and it only applies while this program is running. Turning this off leaves those choices saved, and the router answers lookups itself until AdGuard Home is back. Turning Content filter off leaves AdGuard Home running, including lists you added on its own page.',
               ['adguardhome.config.enabled'],
             )}
           >
@@ -669,7 +671,7 @@ export function AdGuardHomePage(): ReactElement {
                 nothing: it stays off. Run it on that router, or on another server your devices use.
               </p>
               <a href={href('mode')} className={`mt-1 inline-flex items-center gap-0.5 ${link}`}>
-                Operating mode <ChevronRightIcon className="size-4" />
+                Operating Mode <ChevronRightIcon className="size-4" />
               </a>
             </AlertDescription>
           </Alert>

@@ -41,7 +41,16 @@ export function PackageUpdatesCard({
         <Field
           id={`pkg-updates-${apkName}`}
           label="Installed"
-          {...explain(`The version of ${apkName} on this router, as recorded in the local apk database.`, [])}
+          {...explain(
+            `The version of ${apkName} on this router, as apk recorded it.`,
+            [],
+            <>
+              <p>
+                Read from the local apk database. Newer {packageLabel} builds ship inside MilkFlint2 firmware images rather than
+                OpenWrt’s generic feeds.
+              </p>
+            </>,
+          )}
         >
           <p className="text-sm font-medium tabular">{known ? label : 'unknown'}</p>
         </Field>

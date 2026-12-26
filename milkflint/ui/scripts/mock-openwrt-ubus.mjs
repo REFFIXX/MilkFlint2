@@ -411,7 +411,7 @@ let cpuTick = 0;
 let luciOn = false;
 let luciUntil = null;
 let tailscaleOn = false;
-let usbOn = false;
+const tunnel = { installed: false, enabled: false, token: false };
 let adguardOn = false;
 let tuningSteering = '1';
 let tuningGovernor = 'schedutil';
@@ -1820,6 +1820,15 @@ function milkflintStub(object, method, params = {}) {
       return { deleted: true };
     case 'milkflint.netiface action':
       return { ok: true };
+    case 'milkflint.modem status':
+      return {
+        devices: [
+          { netdev: 'usb0', proto: 'dhcp', control: '', maker: 'Google', product: 'Pixel 9', usb_id: '18d1:4eeb' },
+          { netdev: 'wwan0', proto: 'qmi', control: '/dev/cdc-wdm0', maker: 'Quectel', product: 'EG25-G', usb_id: '2c7c:0125' },
+        ],
+        iphone: false,
+        dialers: { qmi: true, mbim: true },
+      };
     case 'milkflint.mwan3 service':
       return { installed: true, enabled: true, running: true };
     case 'milkflint.mwan3 control':
@@ -1965,6 +1974,29 @@ function milkflintStub(object, method, params = {}) {
           { id: 'luci-app-qos-ex', title: 'QoS-Ex', path: 'admin/network/qos-ex', file: 'luci-app-qos-ex.json' },
         ],
       };
+    case 'milkflint.cloudflared status':
+    case 'milkflint.cloudflared set_enabled':
+    case 'milkflint.cloudflared set_token':
+    case 'milkflint.cloudflared install':
+      if (method === 'install') tunnel.installed = true;
+      if (method === 'set_enabled') tunnel.enabled = params.enabled === true;
+      if (method === 'set_token') {
+        tunnel.token = params.token !== '';
+        tunnel.enabled &&= tunnel.token;
+      }
+      return {
+        installed: tunnel.installed,
+        installing: false,
+        install_error: '',
+        enabled: tunnel.enabled,
+        has_token: tunnel.token,
+        tunnel: tunnel.token ? '11111111-2222-3333-4444-555555555555' : '',
+        state: tunnel.enabled ? 'connected' : 'off',
+        connections: tunnel.enabled ? 4 : 0,
+        error_time: 0,
+        error_text: '',
+        refused: '',
+      };
     case 'milkflint.tailscale status':
       return {
         installed: true,
@@ -1987,30 +2019,7 @@ function milkflintStub(object, method, params = {}) {
         url: tailscaleOn ? 'https://login.tailscale.com/a/debug' : '',
       };
     case 'milkflint.usb status':
-      return {
-        enabled: usbOn === true,
-        dlna: false,
-        folders: true,
-        disks: [],
-        shares: [],
-        accounts: [],
-        dlna_path: '',
-        format: { state: 'idle', message: '', mount: '' },
-      };
-    case 'milkflint.usb set_enabled':
-      usbOn = params.enabled === true;
-      return { enabled: usbOn };
-    case 'milkflint.usb folders':
-      return { folders: [] };
-    case 'milkflint.usb format_status':
-      return { state: 'idle', message: '', mount: '' };
-    case 'milkflint.usb format':
-    case 'milkflint.usb save_account':
-    case 'milkflint.usb delete_account':
-    case 'milkflint.usb save_share':
-    case 'milkflint.usb set_dlna':
-    case 'milkflint.usb mount':
-      return { ok: true, started: true, dlna: false, ready: false, mount: '' };
+      return { host: 'MilkFlint2', disks: [], absent: [], shares: [] };
     case 'milkflint.firewalllog status':
       return {
         installed: true,

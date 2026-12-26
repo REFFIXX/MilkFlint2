@@ -224,7 +224,7 @@ export function newDeviceDraft(): DeviceDraft {
     uciSection: undefined,
     name: '',
     uciType: '8021q',
-    ifname: 'wan',
+    ifname: 'eth1',
     vid: '100',
     mode: 'vepa',
     ports: '',

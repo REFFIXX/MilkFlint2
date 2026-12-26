@@ -52,7 +52,7 @@ type TabId = 'installed' | 'search';
 
 const TABS: readonly { id: TabId; label: string }[] = [
   { id: 'installed', label: 'Installed' },
-  { id: 'search', label: 'Install new' },
+  { id: 'search', label: 'Install New' },
 ];
 
 function loadInstalled(): Promise<InstalledPkg[]> {
@@ -145,7 +145,7 @@ export function PackagesPage(): ReactElement {
   return (
     <>
       <PageHeader
-        title="Software & packages"
+        title="Software & Packages"
         description="Manage extra apk packages safely. MilkFlint’s core packages stay pinned and snapshot kernel modules are blocked."
         actions={
           <Button
@@ -166,8 +166,11 @@ export function PackagesPage(): ReactElement {
           <ShieldAlertIcon />
           <AlertTitle>Kernel modules stay built into firmware</AlertTitle>
           <AlertDescription>
-            Kernel packages (<code>kmod-*</code>) from public snapshots do not match MilkFlint2’s kernel 6.18 and are blocked
-            here. Core packages patched by MilkFlint2 ({pinnedCount} pinned) are locked so upgrades cannot break Wi-Fi or the UI.
+            <p>
+              Kernel packages (<code>kmod-*</code>) from public snapshots do not match MilkFlint2’s kernel 6.18 and are blocked
+              here. Core packages patched by MilkFlint2 ({pinnedCount} pinned) are locked so upgrades cannot break Wi-Fi or the
+              UI.
+            </p>
           </AlertDescription>
         </Alert>
 
@@ -294,9 +297,11 @@ export function PackagesPage(): ReactElement {
                   <Field
                     id="pkg-search"
                     label="Package name"
-                    {...explain('Snapshot kernel modules (kmod-*) are blocked so they cannot mismatch kernel 6.18.', [], {
-                      recommended: 'Click Update index before searching on a fresh boot',
-                    })}
+                    {...explain(
+                      'Searches available user-space tools such as tcpdump, htop, or iperf3. Snapshot kernel modules (kmod-*) are shown as blocked so they cannot mismatch kernel 6.18.',
+                      [],
+                      { recommended: 'Click Update index before searching on a fresh boot' },
+                    )}
                     error={searchError !== '' ? searchError : undefined}
                   >
                     <Input

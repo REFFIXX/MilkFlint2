@@ -10,6 +10,12 @@ import { Input } from '@/components/ui/input';
 import { loadLogStatus, setMaxMindKey, updateGeo } from '@/features/firewall-log/api';
 import { useLoad } from '@/hooks/use-load';
 
+const BUSY_STATES = new Set(['running', 'downloading', 'validating', 'applying', 'queued', 'busy']);
+
+function updateBusy(state: string | undefined): boolean {
+  return state !== undefined && BUSY_STATES.has(state);
+}
+
 export function MaxMindKey({ source }: { source: 'ipdeny' | 'maxmind' }): ReactElement {
   const geo = useLoad(() => loadLogStatus().catch(() => null));
   const status = geo.data === null ? undefined : geo.data;
@@ -17,23 +23,29 @@ export function MaxMindKey({ source }: { source: 'ipdeny' | 'maxmind' }): ReactE
   const [licenseKey, setLicenseKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
-  const updateMessage = status?.update_message ?? '';
-
-  const updating =
-    status?.update_state === 'running' ||
-    status?.update_state === 'downloading' ||
-    status?.update_state === 'validating' ||
-    status?.update_state === 'applying';
+  const downloading = updateBusy(status?.update_state);
+  const finished =
+    status?.update_state === 'complete' ||
+    status?.update_state === 'done' ||
+    status?.update_state === 'error' ||
+    status?.update_state === 'failed';
 
   useEffect(() => {
-    if (!updating) return;
+    if (!downloading) return;
     const timer = window.setInterval(() => {
       reload();
-    }, 2000);
+    }, 3000);
     return () => {
       window.clearInterval(timer);
     };
-  }, [reload, updating]);
+  }, [reload, downloading]);
+
+  const statusText =
+    (downloading || finished) && (status?.update_message ?? '') !== ''
+      ? (status?.update_message ?? '')
+      : note !== ''
+        ? note
+        : (status?.update_message ?? '');
 
   return (
     <div className="flex flex-col gap-3">
@@ -89,7 +101,7 @@ export function MaxMindKey({ source }: { source: 'ipdeny' | 'maxmind' }): ReactE
         <Button
           variant="outline"
           size="sm"
-          disabled={busy || updating}
+          disabled={busy || downloading}
           onClick={() => {
             setBusy(true);
             setNote('');
@@ -110,11 +122,7 @@ export function MaxMindKey({ source }: { source: 'ipdeny' | 'maxmind' }): ReactE
         </Button>
       </div>
       {status?.zones === true && <p className="text-xs text-muted-foreground">Database ready.</p>}
-      {(updating || note !== '' || updateMessage !== '') && (
-        <p className="text-xs text-muted-foreground">
-          {updating && updateMessage !== '' ? updateMessage : note !== '' ? note : updateMessage}
-        </p>
-      )}
+      {statusText !== '' && <p className="text-xs text-muted-foreground">{statusText}</p>}
     </div>
   );
 }

@@ -5,9 +5,18 @@
 // This stays 100% compatible with netifd, br-lan, Guest Wi-Fi, Mode switch,
 // Internet move-port, Dashboard port status, and LuCI without enabling
 // br-lan vlan_filtering behind other features' backs.
-import { type BuiltinPort, intToIp, ipToInt, type NetworkDevice, type NetworkInterface, prefixLength } from '@/lib/api/network';
+import {
+  type BuiltinPort,
+  inSubnet,
+  intToIp,
+  ipToInt,
+  type NetworkDevice,
+  type NetworkInterface,
+  prefixLength,
+} from '@/lib/api/network';
 import { bool, type Change, list, type Section, str } from '@/lib/api/uci';
 import { BOARD_PORTS, boardPort, FLINT2_PORTS, linkSpeed, portList, ratedMbit, fastest } from '../dashboard/ports';
+import { dnsServerRuleChanges, isDnsOption, splitAddresses } from '../dns/device-dns';
 import { addIntercept, interceptOn } from '../dns/intercept';
 import { wanPort } from '../internet/model';
 import { GUEST_IDS } from '../wifi-guest/guest';
@@ -22,6 +31,7 @@ export interface PhysicalPortInfo {
   maxMbit: number | undefined;
   linkMbit: number | undefined;
   carrier: boolean;
+  /** the internet port, or one that carries a connection of its own (a second internet line): not for a bridge */
   isWan: boolean;
 }
 
@@ -166,13 +176,28 @@ const CUSTOM_VLAN_RE = /^vlan(\d{1,4})$/;
 const BLOCK_WAN_RULE_PREFIX = 'milkflint_vlan_nowan_';
 const DHCP_RULE_PREFIX = 'milkflint_vlan_dhcp_';
 const DNS_RULE_PREFIX = 'milkflint_vlan_dns_';
-const DNS_FORWARD_RULE_PREFIX = 'milkflint_vlan_forward_dns_';
+/** 1.0.3 wrote its DNS rule under this name. */
+const OLD_DNS_SERVER_RULE_PREFIX = 'milkflint_vlan_forward_dns_';
+/** Lets a VLAN reach its DNS servers on another of the router's networks, and nothing else there. */
+const DNS_SERVER_RULE_PREFIX = 'milkflint_vlan_dnssrv_';
 const FWD_WAN_PREFIX = 'milkflint_vlan_wan_';
 const FWD_LAN_PREFIX = 'milkflint_vlan_lan_';
 const DNS_INT_PREFIX = 'milkflint_dns_intercept_';
 
 const RESERVED_IFACES = new Set(['loopback', 'wan', 'wan6', 'wan_6']);
-const SKIP_PROTO = new Set(['wireguard', 'tailscale', 'dhcp', 'dhcpv6', 'pppoe', 'wwan', 'qmi', 'mbim', 'ncm', 'none']);
+const SKIP_PROTO = new Set([
+  'wireguard',
+  'amneziawg',
+  'tailscale',
+  'dhcp',
+  'dhcpv6',
+  'pppoe',
+  'wwan',
+  'qmi',
+  'mbim',
+  'ncm',
+  'none',
+]);
 
 export function netmaskToPrefix(mask: string): number {
   const n = prefixLength(mask);
@@ -355,6 +380,9 @@ export function parseVlanState(input: RawVlanInputs): VlanState {
   const board = input.builtin.length > 0 ? input.builtin : FLINT2_PORTS;
   const rawList = portList(board, input.devices, wanLiveObj);
 
+  const ownLine = new Set(
+    input.network.filter((s) => s['.type'] === 'interface' && !bool(s, 'disabled')).map((s) => str(s, 'device') ?? ''),
+  );
   const ports: PhysicalPortInfo[] = rawList
     .map((p): PhysicalPortInfo => {
       const dev = input.devices[p.device];
@@ -367,7 +395,7 @@ export function parseVlanState(input: RawVlanInputs): VlanState {
         maxMbit: ratedMbit(p.device, fastest(dev?.['link-supported'])),
         linkMbit: speed?.mbit,
         carrier: dev?.carrier === true,
-        isWan: p.device === liveWan.port,
+        isWan: p.device === liveWan.port || ownLine.has(p.device),
       };
     })
     .sort((a, b) => a.casePort - b.casePort);
@@ -382,7 +410,7 @@ export function parseVlanState(input: RawVlanInputs): VlanState {
         maxMbit: bp.mbit,
         linkMbit: undefined,
         carrier: false,
-        isWan: bp.device === liveWan.port,
+        isWan: bp.device === liveWan.port || ownLine.has(bp.device),
       });
     }
   }
@@ -677,15 +705,15 @@ export function validateVlanDraft(d: VlanDraft, state: VlanState): Partial<Recor
         errors.limit = `Exceeds /${String(prefix)} subnet (${String(Math.max(1, size - 2))} usable hosts).`;
       }
     }
-  }
-  const dnsServers = d.dnsServers.split(/[\s,]+/).filter((ip) => ip !== '');
-  if (dnsServers.some((ip) => ipToInt(ip) === undefined)) {
-    errors.dnsServers = 'Enter IPv4 addresses separated by commas or spaces.';
+    if (!isMain && splitAddresses(d.dnsServers).some((ip) => ipToInt(ip) === undefined))
+      errors.dnsServers = 'Enter IPv4 addresses separated by commas or spaces.';
   }
 
-  const wanClash = [...d.untaggedPorts, ...d.taggedPorts].find((p) => p === state.wanPort);
+  const wanClash = [...d.untaggedPorts, ...d.taggedPorts].find((p) =>
+    state.ports.some((port) => port.device === p && port.isWan),
+  );
   if (wanClash !== undefined) {
-    errors.untaggedPorts = `${wanClash} is currently used as the Internet (WAN) port.`;
+    errors.untaggedPorts = `${wanClash} is in use for an internet connection.`;
   } else {
     for (const p of d.taggedPorts) {
       if (d.untaggedPorts.includes(p)) {
@@ -940,7 +968,12 @@ function ensureFirewallForVlan(d: VlanDraft, id: string, zoneName: string, state
   const existingDns =
     ownedDns ??
     state.firewallSections.find(
-      (s) => s['.type'] === 'rule' && str(s, 'src') === zoneName && isDnsPort(s) && str(s, 'target') === 'ACCEPT',
+      (s) =>
+        s['.type'] === 'rule' &&
+        str(s, 'src') === zoneName &&
+        str(s, 'dest') === undefined &&
+        isDnsPort(s) &&
+        str(s, 'target') === 'ACCEPT',
     );
   if (d.blockRouterAdmin) {
     if (existingDhcp === undefined) {
@@ -989,12 +1022,33 @@ function ensureFirewallForVlan(d: VlanDraft, id: string, zoneName: string, state
     changes.push({ op: 'delete', config: 'firewall', section: blockRuleName });
   }
 
+  // The firewall keeps this VLAN away from the other networks, so a DNS server there needs its own rule.
+  const serverRuleName = `${DNS_SERVER_RULE_PREFIX}${id}`;
+  changes.push(
+    ...dnsServerRuleChanges(
+      { section: serverRuleName, label: d.label.trim(), zone: zoneName },
+      d.dhcpEnabled
+        ? splitAddresses(d.dnsServers).filter((ip) => !inSubnet(ip, d.ipaddr.trim(), prefixLength(d.netmask.trim())))
+        : [],
+      state.networks
+        .filter((n) => n.id !== id && n.ipaddr !== '')
+        .map((n) => ({ name: n.id, address: n.ipaddr, mask: prefixLength(n.netmask) })),
+      state.firewallSections.find((s) => s['.name'] === serverRuleName),
+    ),
+  );
+
   // Mirror DNS intercept redirect if the user enabled DNS interception on the DNS page.
-  if (d.isNew && state.dnsIntercept && (id === 'guest' || id === 'guest2' || id === 'guest3')) {
-    changes.push(addIntercept(id));
-  } else if (d.isNew && state.dnsIntercept) {
-    const intName = `${DNS_INT_PREFIX}${id}`;
-    if (!state.firewallSections.some((s) => s['.name'] === intName)) {
+  // Not for a network with its own DNS server: the redirect would send its lookups back to the router.
+  const intName = `${DNS_INT_PREFIX}${id}`;
+  const hasIntercept = state.firewallSections.some((s) => s['.name'] === intName);
+  const ownDns = d.dhcpEnabled && splitAddresses(d.dnsServers).some((ip) => ip !== d.ipaddr.trim());
+  const hadOwnDns = (state.networks.find((n) => n.id === d.id)?.dnsServers ?? '') !== '';
+  if (ownDns) {
+    if (hasIntercept) changes.push({ op: 'delete', config: 'firewall', section: intName });
+  } else if ((d.isNew || hadOwnDns) && state.dnsIntercept && (id === 'guest' || id === 'guest2' || id === 'guest3')) {
+    if (!hasIntercept) changes.push(addIntercept(id));
+  } else if ((d.isNew || hadOwnDns) && state.dnsIntercept) {
+    if (!hasIntercept) {
       changes.push({
         op: 'add',
         config: 'firewall',
@@ -1013,28 +1067,6 @@ function ensureFirewallForVlan(d: VlanDraft, id: string, zoneName: string, state
   }
 
   return changes;
-}
-
-/** Permit this VLAN to reach only its configured DNS servers on DNS ports. */
-function ensureVlanDnsForwardRule(d: VlanDraft, id: string, zoneName: string, state: VlanState): Change[] {
-  const name = `${DNS_FORWARD_RULE_PREFIX}${id}`;
-  const existing = state.firewallSections.find((s) => s['.type'] === 'rule' && s['.name'] === name);
-  const servers = [...new Set(d.dnsServers.split(/[\s,]+/).filter((ip) => ip !== ''))];
-  if (servers.length === 0)
-    return existing === undefined ? [] : [{ op: 'delete', config: 'firewall', section: existing['.name'] }];
-  const values: Record<string, string | string[]> = {
-    name: `Allow DNS to configured servers (${d.label.trim()})`,
-    src: zoneName,
-    family: 'ipv4',
-    proto: 'tcp udp',
-    dest_port: '53',
-    dest_ip: servers,
-    target: 'ACCEPT',
-    enabled: '1',
-  };
-  return existing === undefined
-    ? [{ op: 'add', config: 'firewall', type: 'rule', name, values }]
-    : [{ op: 'set', config: 'firewall', section: existing['.name'], values }];
 }
 
 export function saveVlanChanges(d: VlanDraft, state: VlanState): Change[] {
@@ -1095,10 +1127,13 @@ export function saveVlanChanges(d: VlanDraft, state: VlanState): Change[] {
       current?.dhcpSection === undefined
         ? undefined
         : state.dhcpSections.find((section) => section['.name'] === current.dhcpSection);
-    const dnsOption = /^\s*(?:6|option:dns-server)\s*,/i;
-    const dhcpOptions = list(existingDhcp, 'dhcp_option').filter((option) => !dnsOption.test(option));
-    const dnsServers = [...new Set(d.dnsServers.split(/[\s,]+/).filter((ip) => ip !== ''))];
-    if (dnsServers.length > 0) dhcpOptions.push(`6,${dnsServers.join(',')}`);
+    // The DNS page sets the server of the main network, for IPv6 devices too. With DHCP off, the
+    // dialog does not show the servers, so what is saved stays.
+    const editsDns = !isMain && d.dhcpEnabled;
+    const savedOptions = list(existingDhcp, 'dhcp_option');
+    const dhcpOptions = editsDns ? savedOptions.filter((option) => !isDnsOption(option)) : savedOptions;
+    const dnsServers = editsDns ? splitAddresses(d.dnsServers) : [];
+    if (dnsServers.length > 0) dhcpOptions.push(`6,${[...new Set(dnsServers)].join(',')}`);
     if (dhcpOptions.length > 0) dhcpValues['dhcp_option'] = dhcpOptions;
     if (current?.dhcpSection !== undefined) {
       changes.push({ op: 'set', config: 'dhcp', section: current.dhcpSection, values: dhcpValues });
@@ -1135,7 +1170,10 @@ export function saveVlanChanges(d: VlanDraft, state: VlanState): Change[] {
     const zoneName = current?.zoneName ?? id;
     changes.push(...ensureFirewallForVlan(d, id, zoneName, state));
   }
-  changes.push(...ensureVlanDnsForwardRule(d, id, current?.zoneName ?? (isMain ? 'lan' : id), state));
+  const oldDnsRule = `${OLD_DNS_SERVER_RULE_PREFIX}${id}`;
+  if (!isMain && state.firewallSections.some((s) => s['.name'] === oldDnsRule)) {
+    changes.push({ op: 'delete', config: 'firewall', section: oldDnsRule });
+  }
 
   return changes;
 }

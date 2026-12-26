@@ -27,6 +27,8 @@ export const STATE = DIR + '/state.json';
 export const DROPS = DIR + '/drops.tsv';
 export const DROPS_OLD = DIR + '/drops.old.tsv';
 export const EVENTS = DIR + '/events.tsv';
+// what survives a restart of the router (banip-monitor)
+export const SAVED = '/root/milkflint-banip';
 export const PROTECTED = DIR + '/protected.json';
 export const LOOKUPS = DIR + '/lookups.json';
 export const INSTALL = DIR + '/install.json';
@@ -77,8 +79,15 @@ export function write_atomic(path, data, mode) {
 	const f = open(tmp, 'w', mode ?? 0o644);
 	if (!f)
 		return false;
-	f.write(data);
-	f.close();
+	// a full disk: half a file must not replace the old one
+	const all = f.write(data) == length(data);
+	if (f.close() != true || !all) {
+		unlink(tmp);
+		return false;
+	}
+	// on the flash before the name: a power cut must not leave an empty file
+	if (match(path, /^\/(etc|srv)\//))
+		system([ 'fsync', tmp ]);
 	return rename(tmp, path);
 };
 
@@ -611,6 +620,15 @@ export function table_loaded() {
 	return system('nft -t list chain inet banIP _reject > /dev/null 2>&1') == 0;
 };
 
+// banIP is on: its rules are there, or a run is making them. Since version 2 its
+// service ends after each run, and its log monitor (a procd instance of its own)
+// runs only with log terms, so neither says whether banIP protects.
+export function running() {
+	if (table_loaded())
+		return true;
+	return ubus_call('service', 'list', { name: 'banip' })?.banip?.instances?.['banip-service']?.running == true;
+};
+
 // the table's sets: [ { name, type } ] (the set types: ipv4_addr, ipv6_addr, or concatenations)
 export function sets() {
 	const out = [];
@@ -803,6 +821,26 @@ export function apply_list(list, before, after) {
 // in RAM (SETS_DIR: "<element>\t<packets>\t<expires>"), and the small sets
 // of the allowlist and blocklist, which change any time, are read as they
 // are now (listing one set reads only that set).
+
+// Whether the country rules MilkFlint adds itself (bin/banip-sync's geo) are
+// loaded, or not asked for.
+export function country_rules_ready() {
+	const c = cursor();
+	const allow = c.get('milkflint', 'banip', 'country_mode') == 'allow';
+	if (c.get('banip', 'global', 'ban_enabled') != '1' || c.get('milkflint', 'mode', 'mode') == 'ap')
+		return true;
+	if (allow ? (c.get('milkflint', 'banip', 'country_allow') ?? '') == '' :
+		(c.get('milkflint', 'banip', 'country_source') != 'maxmind' ||
+			(c.get('banip', 'global', 'ban_country') == null && c.get('banip', 'global', 'ban_region') == null)))
+		return true;
+	return system('nft list tables inet 2> /dev/null | grep -q "table inet milkflint_geo$"') == 0;
+};
+
+export function keep_history() {
+	system(`mkdir -p -m 0700 ${SAVED} && for f in state.json drops.tsv drops.old.tsv events.tsv; do
+		[ ! -f ${DIR}/$f ] || { cp -p ${DIR}/$f ${SAVED}/$f.new && mv ${SAVED}/$f.new ${SAVED}/$f; }
+	done`);
+};
 
 export const SETS_DIR = DIR + '/sets';
 
@@ -1007,7 +1045,7 @@ export function wireguard_ports(c) {
 	c ??= cursor();
 	const out = [];
 	c.foreach('network', 'interface', (s) => {
-		if (s.proto == 'wireguard' && s.disabled != '1' && match(s.listen_port ?? '', /^[0-9]{1,5}$/) && +s.listen_port > 0 && +s.listen_port < 65536)
+		if (s.proto in [ 'wireguard', 'amneziawg' ] && s.disabled != '1' && match(s.listen_port ?? '', /^[0-9]{1,5}$/) && +s.listen_port > 0 && +s.listen_port < 65536)
 			push(out, s.listen_port);
 	});
 	return uniq(out);

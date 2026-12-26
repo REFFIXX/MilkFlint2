@@ -88,8 +88,15 @@ export function write_atomic(path, data, mode) {
 	const f = open(tmp, 'w', mode ?? 0o600);
 	if (!f)
 		return false;
-	f.write(data);
-	f.close();
+	// a full disk: half a file must not replace the old one
+	const all = f.write(data) == length(data);
+	if (f.close() != true || !all) {
+		unlink(tmp);
+		return false;
+	}
+	// on the flash before the name: a power cut must not leave an empty file
+	if (match(path, /^\/(etc|srv)\//))
+		system([ 'fsync', tmp ]);
 	return rename(tmp, path);
 };
 
@@ -823,7 +830,7 @@ export function vpn_devices(c) {
 	if (!c)
 		c = cursor();
 	const iface = c.get_all('network', 'wg_out');
-	if (!iface || iface.disabled == '1' || iface.proto != 'wireguard')
+	if (!iface || iface.disabled == '1' || !(iface.proto in [ 'wireguard', 'amneziawg' ]))
 		return null;
 	const out = { home: null, macs: [], skip: [], guests: [], kill: false };
 	c.foreach('firewall', 'rule', (r) => {

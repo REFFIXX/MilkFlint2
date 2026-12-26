@@ -2,12 +2,12 @@
 // MilkFlint 24 h data-usage history (procd instance on milkflint-data-statistics).
 // Every INTERVAL seconds it snapshots nlbwmon's per-MAC totals for the current
 // accounting period and keeps the last KEEP seconds in /tmp (RAM tmpfs — not
-// flash). Off by default (milkflint.datastats.history); when off the init script
+// flash). On for a new install (milkflint.datastats.history); when off the init script
 // deletes the state file. Samples are absolute counters; the UI diffs them.
 'use strict';
 
 import { cursor } from 'uci';
-import { readfile, writefile, rename, mkdir, popen, unlink, access } from 'fs';
+import { readfile, writefile, rename, mkdir, popen, unlink, access, chmod } from 'fs';
 
 const DIR = '/tmp/milkflint';
 const STATE = DIR + '/usage-history.json';
@@ -80,8 +80,11 @@ function save(samples, persist) {
 	rename(STATE + '.tmp', STATE);
 	if (persist) {
 		mkdir('/etc/milkflint', 0o700);
-		writefile(SAVED_STATE + '.tmp', payload);
-		rename(SAVED_STATE + '.tmp', SAVED_STATE);
+		chmod('/etc/milkflint', 0o700);
+		if (writefile(SAVED_STATE + '.tmp', payload))
+			rename(SAVED_STATE + '.tmp', SAVED_STATE);
+		else
+			unlink(SAVED_STATE + '.tmp');
 	}
 }
 

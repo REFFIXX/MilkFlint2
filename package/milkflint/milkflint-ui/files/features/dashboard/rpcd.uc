@@ -10,7 +10,7 @@
 // removes it, and Home follows the theme's layout again.
 'use strict';
 
-import { readfile, open, chmod, rename, mkdir, unlink, access } from 'fs';
+import { readfile, writefile, rename, mkdir, unlink, access } from 'fs';
 
 const HOME_DIR = '/etc/milkflint';
 const HOME_FILE = `${HOME_DIR}/home.json`;
@@ -65,17 +65,8 @@ function home_set(req) {
 	if (length(text) > HOME_MAX_BYTES)
 		return { error: 'size' };
 	mkdir(HOME_DIR, 0o700);
-	chmod(HOME_DIR, 0o700);
-	const tmp = `${HOME_FILE}.tmp`;
-	const f = open(tmp, 'w', 0o600);
-	if (!f)
+	if (!writefile(`${HOME_FILE}.tmp`, text) || system([ 'fsync', `${HOME_FILE}.tmp` ]) != 0 || !rename(`${HOME_FILE}.tmp`, HOME_FILE))
 		return { error: 'write' };
-	const n = f.write(text);
-	f.close();
-	if (n == null || n < length(text) || !chmod(tmp, 0o600) || !rename(tmp, HOME_FILE)) {
-		unlink(tmp);
-		return { error: 'write' };
-	}
 	return { saved: true };
 }
 

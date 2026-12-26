@@ -1,15 +1,9 @@
 import { z } from 'zod';
 import { applyUnchecked, bool, type Change, getConfig, type Section, stage, str } from '@/lib/api/uci';
+import { withUndo } from '@/lib/undo';
 import { call, exec } from '@/lib/ubus';
 import { type Person, parsePeople } from '../device-control/model';
-import {
-  addIntercept,
-  customVlanInterceptZones,
-  isInterceptSection,
-  isInterceptZone,
-  type InterceptZone,
-  interceptSection,
-} from '../dns/intercept';
+import { addIntercept, isInterceptSection, isInterceptZone, type InterceptZone, interceptSection } from '../dns/intercept';
 import { type GlobalFilterConfig, parseGlobalConfig, parseProfiles, type ProfileFilterConfig } from './model';
 
 const readySchema = z.object({
@@ -139,12 +133,11 @@ export async function loadContentFiltering(): Promise<ContentFilteringData> {
   const profiles = parseProfiles(milkflint);
 
   // Determine which inside zones (incl. custom VLANs) do not yet have an active port-53 DNS intercept rule.
-  const customVlans = new Set(customVlanInterceptZones(firewall, milkflint));
   const interceptZones: InterceptZone[] = [];
   for (const z of firewall) {
     if (z['.type'] !== 'zone') continue;
     const zname = str(z, 'name');
-    if (isInterceptZone(zname, customVlans)) {
+    if (isInterceptZone(zname)) {
       const secName = interceptSection(zname);
       const sec = firewall.find((r) => r['.name'] === secName && r['.type'] === 'redirect');
       const enabled = sec !== undefined && bool(sec, 'enabled', true);
@@ -194,8 +187,10 @@ export async function enableDnsIntercept(zones: readonly InterceptZone[]): Promi
     }
   }
   if (changes.length > 0) {
-    await stage(changes);
-    await applyUnchecked();
+    await withUndo(['firewall'], async () => {
+      await stage(changes);
+      await applyUnchecked();
+    });
     await exec('milkflint.contentfilter', 'sync').catch(() => undefined);
   }
 }
@@ -223,6 +218,8 @@ export async function checkHost(domain: string, personId?: string): Promise<Chec
 export async function fetchBlockedLog(params?: {
   search?: string;
   personId?: string;
+  /** one device's, by all its addresses */
+  mac?: string;
   limit?: number;
 }): Promise<BlockedLogItem[]> {
   const parsed = await call(
@@ -231,6 +228,7 @@ export async function fetchBlockedLog(params?: {
     {
       ...(params?.search !== undefined && params.search !== '' ? { search: params.search } : {}),
       ...(params?.personId !== undefined && params.personId !== '' ? { person_id: params.personId } : {}),
+      ...(params?.mac !== undefined ? { mac: params.mac } : {}),
       limit: params?.limit ?? 60,
     },
     queryLogSchema,

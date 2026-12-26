@@ -12,6 +12,7 @@
 import { type HostHint, hintName, intToIp, ipToInt, type Lease } from '@/lib/api/network';
 import { type Owned, reconcile, type Wanted } from '@/lib/api/owned';
 import { list, type Section } from '@/lib/api/uci';
+import { type Disguise, DISGUISE_FIELDS, disguiseError, isDisguised } from '@/lib/api/amneziawg';
 import { isKey, joinEndpoint, type WgConf } from '@/lib/api/wireguard';
 import { isMac } from '../firewall/model';
 import type { GuestId } from '../wifi-guest/guest';
@@ -28,6 +29,8 @@ import {
   CLIENT_FIREWALL,
   CLIENT_MARK,
   CLIENT_META,
+  CLIENT_AWG_PEER,
+  CLIENT_AWG_PEER_TYPE,
   CLIENT_PEER_TYPE,
   CLIENT_QUEUE,
   CLIENT_RULES,
@@ -54,6 +57,8 @@ export interface ClientForm {
   /** its addresses in the provider's network, e.g. 10.64.12.7/32 and an IPv6 one */
   addresses: string[];
   mtu: string;
+  /** AmneziaWG's fields; empty for plain WireGuard */
+  disguise: Disguise;
   /** the provider's server */
   publicKey: string;
   presharedKey: string;
@@ -126,10 +131,12 @@ export function pickerLabel(d: Device, all: readonly Device[]): string {
 
 export interface ClientData {
   installed: boolean;
+  /** the firmware has AmneziaWG too */
+  amneziawg?: boolean;
   /** network.wg_out exists */
   exists: boolean;
   form: ClientForm;
-  /** the peer's section: wg_out_server, or one LuCI made */
+  /** WireGuard's peer section: wg_out_server, or one LuCI made */
   peerSection: string;
   present: {
     network: Section[];
@@ -170,6 +177,7 @@ export function blankForm(d: Pick<ClientData, 'wanRates' | 'sqm'>): ClientForm {
     privateKey: '',
     addresses: [],
     mtu: '',
+    disguise: {},
     publicKey: '',
     presharedKey: '',
     endpointHost: '',
@@ -213,11 +221,13 @@ export function fromConf(f: ClientForm, c: WgConf): ClientForm {
     privateKey: c.privateKey,
     addresses: c.addresses,
     mtu: c.mtu,
+    disguise: c.disguise,
     publicKey: c.peer.publicKey,
     presharedKey: c.peer.presharedKey,
     endpointHost: c.peer.endpointHost,
     endpointPort: c.peer.endpointPort === '' ? DEFAULT_PORT : c.peer.endpointPort,
-    keepalive: c.peer.keepalive === '' ? DEFAULT_KEEPALIVE : c.peer.keepalive,
+    // AmneziaWG also takes a range (25-35)
+    keepalive: c.peer.keepalive === '' ? DEFAULT_KEEPALIVE : c.peer.keepalive.replace(/^(\d+)-\d+$/, '$1'),
     dns,
     useVpnDns: f.useVpnDns || (dnsOf(f).length === 0 && dns.length > 0),
   };
@@ -271,6 +281,10 @@ export function validate(f: ClientForm, d: ClientData): Errors {
       e['mtu'] = 'From 1280 to 1500, or empty for 1420.';
     if (f.keepalive !== '' && !portOk(f.keepalive, 0)) e['keepalive'] = 'Seconds, or empty.';
   }
+  if (isDisguised(f.disguise)) {
+    if (f.enabled && d.amneziawg !== true) e['disguise'] = 'This config is for AmneziaWG, which this firmware doesn’t have.';
+    else if (disguiseError(f.disguise) !== undefined) e['disguise'] = disguiseError(f.disguise);
+  }
   const dns = dnsOf(f);
   if (dns.some((a) => !isDnsAddress(a))) {
     e['dns'] = 'One or more IP addresses, separated by commas (like 10.64.0.1).';
@@ -312,7 +326,9 @@ function owned(d: ClientData): Owned[] {
   const fwNames = [...new Set([...CLIENT_FIREWALL, ...dynamicVlanFw, ...existingDynamicFw])];
   return [
     { config: 'network', name: CLIENT },
-    ...d.present.network.filter((s) => s['.type'] === CLIENT_PEER_TYPE).map((s) => ({ config: 'network', name: s['.name'] })),
+    ...d.present.network
+      .filter((s) => s['.type'] === CLIENT_PEER_TYPE || s['.type'] === CLIENT_AWG_PEER_TYPE)
+      .map((s) => ({ config: 'network', name: s['.name'] })),
     ...[...CLIENT_RULES, ...CLIENT_RULES6].map((name) => ({ config: 'network', name })),
     ...fwNames.map((name) => ({ config: 'firewall', name })),
     { config: 'dhcp', name: CLIENT_BYPASS_DHCP },
@@ -327,6 +343,13 @@ export function sources(f: ClientForm): SourceZone[] {
 }
 
 /** Every section the settings need, as they need it. */
+/** The server's section: each protocol reads it from a type of its own. */
+export function clientPeer(f: ClientForm, d: ClientData): { type: string; name: string } {
+  if (!isDisguised(f.disguise)) return { type: CLIENT_PEER_TYPE, name: d.peerSection };
+  const there = d.present.network.find((s) => s['.type'] === CLIENT_AWG_PEER_TYPE);
+  return { type: CLIENT_AWG_PEER_TYPE, name: there?.['.name'] ?? CLIENT_AWG_PEER };
+}
+
 export function wanted(f: ClientForm, d: ClientData): Wanted[] {
   const on = f.enabled;
   // fw4's default is on: unset rather than '1', as LuCI does
@@ -353,19 +376,19 @@ export function wanted(f: ClientForm, d: ClientData): Wanted[] {
       type: 'interface',
       name: CLIENT,
       values: {
-        proto: 'wireguard',
+        proto: isDisguised(f.disguise) ? 'amneziawg' : 'wireguard',
         private_key: f.privateKey,
         addresses: addressesOf(f),
         mtu: f.mtu === '' ? undefined : f.mtu,
         ip4table: CLIENT_TABLE,
         ip6table: CLIENT_TABLE,
         disabled,
+        ...Object.fromEntries(DISGUISE_FIELDS.map((x) => [x.option, f.disguise[x.option]])),
       },
     },
     {
       config: 'network',
-      type: CLIENT_PEER_TYPE,
-      name: d.peerSection,
+      ...clientPeer(f, d),
       values: {
         description: f.endpointHost.trim(),
         public_key: f.publicKey,
@@ -377,19 +400,20 @@ export function wanted(f: ClientForm, d: ClientData): Wanted[] {
         persistent_keepalive: f.keepalive === '' ? undefined : f.keepalive,
       },
     },
+    // under 1000: Multi-WAN deletes every rule from 1001 to 3999 when a line comes up.
     // past the main table's own routes, but not its default route
-    rule(`${CLIENT}_main`, 'rule', { lookup: 'main', suppress_prefixlength: '0', priority: '1000' }),
-    rule(`${CLIENT}_via`, 'rule', { lookup: CLIENT_TABLE, priority: '1001' }),
+    rule(`${CLIENT}_main`, 'rule', { lookup: 'main', suppress_prefixlength: '0', priority: '900' }),
+    rule(`${CLIENT}_via`, 'rule', { lookup: CLIENT_TABLE, priority: '901' }),
   ];
-  if (f.killSwitch) w.push(rule(`${CLIENT}_kill`, 'rule', { action: 'unreachable', priority: '1002' }));
+  if (f.killSwitch) w.push(rule(`${CLIENT}_kill`, 'rule', { action: 'unreachable', priority: '902' }));
   if (v6) {
-    w.push(rule(`${CLIENT}_main6`, 'rule6', { lookup: 'main', suppress_prefixlength: '0', priority: '1000' }));
-    w.push(rule(`${CLIENT}_via6`, 'rule6', { lookup: CLIENT_TABLE, priority: '1001' }));
-    if (f.killSwitch) w.push(rule(`${CLIENT}_kill6`, 'rule6', { action: 'unreachable', priority: '1002' }));
+    w.push(rule(`${CLIENT}_main6`, 'rule6', { lookup: 'main', suppress_prefixlength: '0', priority: '900' }));
+    w.push(rule(`${CLIENT}_via6`, 'rule6', { lookup: CLIENT_TABLE, priority: '901' }));
+    if (f.killSwitch) w.push(rule(`${CLIENT}_kill6`, 'rule6', { action: 'unreachable', priority: '902' }));
   } else {
     // a VPN without IPv6: those devices' IPv6 has nowhere to go, rather than going out unprotected
-    w.push(rule(`${CLIENT}_main6`, 'rule6', { lookup: 'main', suppress_prefixlength: '0', priority: '1000' }));
-    w.push(rule(`${CLIENT}_kill6`, 'rule6', { action: 'unreachable', priority: '1002' }));
+    w.push(rule(`${CLIENT}_main6`, 'rule6', { lookup: 'main', suppress_prefixlength: '0', priority: '900' }));
+    w.push(rule(`${CLIENT}_kill6`, 'rule6', { action: 'unreachable', priority: '902' }));
   }
 
   w.push({

@@ -66,10 +66,10 @@ import { ProfileSheet } from './profile-sheet';
 type CfTab = 'network' | 'profiles' | 'activity' | 'enforcement';
 
 const TABS: readonly TabItem<CfTab>[] = [
-  { id: 'network', label: 'Network-wide' },
+  { id: 'network', label: 'Network-Wide' },
   { id: 'profiles', label: 'Profiles' },
-  { id: 'activity', label: 'Blocked activity' },
-  { id: 'enforcement', label: 'Enforcement & lists' },
+  { id: 'activity', label: 'Blocked Activity' },
+  { id: 'enforcement', label: 'Enforcement & Lists' },
 ];
 
 function globalEqual(a: GlobalFilterConfig, b: GlobalFilterConfig): boolean {
@@ -117,6 +117,7 @@ export function ContentFilteringPage(): ReactElement {
   const form = draft ?? data?.global;
 
   const updateForm = (updater: (cur: GlobalFilterConfig) => GlobalFilterConfig): void => {
+    setSaveMsg(undefined);
     setDraft((prev) => {
       const base = prev ?? (data !== undefined ? cloneGlobal(data.global) : undefined);
       return base === undefined ? undefined : updater(base);
@@ -163,7 +164,7 @@ export function ContentFilteringPage(): ReactElement {
       const changes = globalConfigChanges(form, data.milkflint);
       await saveChangesAndSync(changes);
       setDraft(undefined);
-      setSaveMsg({ kind: 'ok', text: 'Content filtering policy applied.' });
+      setSaveMsg({ kind: 'ok', text: 'Content Filtering policy applied.' });
       reload();
     } catch (e) {
       setSaveMsg({ kind: 'err', text: errorMessage(e) });
@@ -257,9 +258,9 @@ export function ContentFilteringPage(): ReactElement {
   return (
     <>
       <PageHeader
-        title="Content filtering"
+        title="Content Filtering"
         description="Block adult sites, malware, gambling, apps and custom domains across your network or per person—while keeping 2.5G and Wi-Fi hardware acceleration active."
-        actions={<GoLink href={href('device-control')}>Device control</GoLink>}
+        actions={<GoLink href={href('device-control')}>Device Control</GoLink>}
       />
 
       <div className="flex flex-col gap-4">
@@ -281,24 +282,26 @@ export function ContentFilteringPage(): ReactElement {
           data !== undefined &&
           form !== undefined && (
             <>
-              <Answer columns={4} label="Content filtering summary">
+              <Answer columns={4} label="Content Filtering summary">
                 <AnswerCell
                   title="Filtering"
                   value={
                     <div className="flex items-center gap-2">
-                      <Figure>{form.enabled ? 'Active' : 'Off'}</Figure>
-                      <Badge variant={form.enabled ? 'success' : 'secondary'}>
+                      <Figure>{!form.enabled ? 'Off' : data.ready.enabled ? 'Active' : 'Not filtering'}</Figure>
+                      <Badge variant={!form.enabled ? 'secondary' : data.ready.enabled ? 'success' : 'warning'}>
                         {form.enabled ? (form.preset === 'custom' ? 'Custom' : form.preset.toUpperCase()) : 'Off'}
                       </Badge>
                     </div>
                   }
                 >
                   {data.ready.enabled
-                    ? 'DNS filtering is on. Flow offload and Smart Queue stay as you set them.'
-                    : 'Needs AdGuard Home enabled'}
+                    ? form.enabled
+                      ? 'DNS filtering is on. Flow offload and Smart Queue stay as you set them.'
+                      : 'Nothing is filtered.'
+                    : 'Nothing is filtered until AdGuard Home is on.'}
                 </AnswerCell>
                 <AnswerCell title="Per-person profiles" value={<Figure>{String(summary?.activeProfiles ?? 0)}</Figure>}>
-                  {`Out of ${String(data.people.length)} Device control group${data.people.length === 1 ? '' : 's'}`}
+                  {`Out of ${String(data.people.length)} Device Control group${data.people.length === 1 ? '' : 's'}`}
                 </AnswerCell>
                 <AnswerCell title="Network app blocks" value={<Figure>{String(summary?.networkServicesCount ?? 0)}</Figure>}>
                   {form.lists.length > 0 && form.enabled
@@ -351,7 +354,7 @@ export function ContentFilteringPage(): ReactElement {
                 </Alert>
               )}
 
-              <Tabs label="Content filtering sections" prefix={tabPrefix} items={TABS} value={tab} onChange={handleTabChange} />
+              <Tabs label="Content Filtering sections" prefix={tabPrefix} items={TABS} value={tab} onChange={handleTabChange} />
 
               <TabPanel prefix={tabPrefix} id="network" value={tab} className="grid gap-4 pt-1">
                 <Card>
@@ -374,9 +377,8 @@ export function ContentFilteringPage(): ReactElement {
                       }}
                       title="Enable network-wide content filtering"
                       {...explain(
-                        'Applies your preset, categories, curated lists and custom domain rules across the network. Turn on after AdGuard Home is running; filters DNS names only and leaves Smart Queue unchanged.',
+                        'Applies your chosen preset, category blocks, curated lists and custom domain rules across the network. Leave this off until AdGuard Home is running. Start with Safe. Choose Family when children use the network. This filters DNS names. It does not use Wireless Ethernet Dispatch, and it does not turn Smart Queue off.',
                         ['milkflint.contentfilter.enabled'],
-                        { recommended: 'Safe (or Family when children use the network)' },
                       )}
                     />
 
@@ -578,7 +580,7 @@ export function ContentFilteringPage(): ReactElement {
                       <CardHeading
                         icon={UsersIcon}
                         title="Per-person profiles"
-                        description="Uses the same people and devices configured in Device control so you never maintain two device lists."
+                        description="Uses the same people and devices configured in Device Control so you never maintain two device lists."
                       />
                       <GoLink href={href('device-control')}>Manage people &amp; bedtimes</GoLink>
                     </div>
@@ -589,7 +591,7 @@ export function ContentFilteringPage(): ReactElement {
                           No people or device groups exist yet. Create a group (for example “Kids iPads” or “Sam”) in Device
                           control to assign custom categories, SafeSearch, or app schedules here.
                         </p>
-                        <GoLink href={href('device-control')}>Add a person in Device control</GoLink>
+                        <GoLink href={href('device-control')}>Add a person in Device Control</GoLink>
                       </div>
                     ) : (
                       <div className="grid gap-3 md:grid-cols-2">
@@ -862,7 +864,7 @@ export function ContentFilteringPage(): ReactElement {
                         {
                           value: 'profiles',
                           label: 'Only filtered person profiles',
-                          hint: 'Restricts port-853 and DoH IP blocks to devices inside an enabled Content filtering profile.',
+                          hint: 'Restricts port-853 and DoH IP blocks to devices inside an enabled Content Filtering profile.',
                         },
                       ]}
                     />

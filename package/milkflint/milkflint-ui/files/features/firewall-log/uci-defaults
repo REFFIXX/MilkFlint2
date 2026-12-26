@@ -1,35 +1,46 @@
 #!/bin/sh
-# The package ships the watch enabled. A clean flash and the first upgrade
-# that adds this package leave it off. A later keep-settings upgrade keeps
-# the choice already saved.
+# Firewall log defaults: on, so the log and the blocked probes on Live traffic
+# work from the first boot. It adds log rules only, with a limit for each
+# address. The lines are kept through a restart, for 7 days and up to 32 MB.
+# Set once: a choice saved on the page stays. The country database also updates itself (milkflint.geoip.auto).
 [ -f /etc/config/milkflint ] || touch /etc/config/milkflint
 if [ -z "$(uci -q get milkflint.defaults.firewall_log)" ]; then
 	if uci -q get infra-port-watch.main >/dev/null; then
-		uci set infra-port-watch.main.enabled='0'
+		uci set infra-port-watch.main.enabled='1'
 		uci -q commit infra-port-watch
 	fi
-	/etc/init.d/infra-port-watch disable >/dev/null 2>&1 || true
-	/etc/init.d/log-viewer-history disable >/dev/null 2>&1 || true
 	uci -q batch <<-UCI
 		set milkflint.defaults=defaults
 		set milkflint.defaults.firewall_log='1'
 		commit milkflint
 	UCI
 fi
-# github.com/raw redirects to raw.githubusercontent.com. uclient-fetch on this
-# image can time out on the first hop, so keep-settings installs move to the
-# direct raw URL once.
-if [ -z "$(uci -q get milkflint.defaults.geoip_raw_url)" ]; then
-	old='https://github.com/P3TERX/GeoLite.mmdb/raw/download'
-	now="$(uci -q get log-viewer.geoip.url)"
-	if [ -z "$now" ] || [ "$now" = "$old" ]; then
-		uci -q set log-viewer.geoip.url='https://raw.githubusercontent.com/P3TERX/GeoLite.mmdb/download'
+if [ -z "$(uci -q get milkflint.defaults.firewall_log_kept)" ]; then
+	if uci -q get log-viewer.history >/dev/null; then
+		uci set log-viewer.history.enabled='1'
 		uci -q commit log-viewer
 	fi
 	uci -q batch <<-UCI
 		set milkflint.defaults=defaults
-		set milkflint.defaults.geoip_raw_url='1'
+		set milkflint.defaults.firewall_log_kept='1'
 		commit milkflint
 	UCI
 fi
+if [ -z "$(uci -q get milkflint.geoip.auto)" ]; then
+	uci -q batch <<-UCI
+		set milkflint.geoip=geoip
+		set milkflint.geoip.auto='1'
+		commit milkflint
+	UCI
+fi
+# github.com/raw 302s to raw.githubusercontent.com; uclient-fetch often
+# times out on that hop. Keep-settings upgrades still have the old URL.
+url=$(uci -q get log-viewer.geoip.url)
+case "$url" in
+	https://github.com/P3TERX/GeoLite.mmdb/raw/download|https://github.com/P3TERX/GeoLite.mmdb/raw/download/)
+		uci set log-viewer.geoip.url='https://raw.githubusercontent.com/P3TERX/GeoLite.mmdb/download'
+		uci -q commit log-viewer
+		;;
+esac
+/etc/init.d/milkflint-firewall-log enable
 exit 0

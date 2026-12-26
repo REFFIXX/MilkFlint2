@@ -49,7 +49,7 @@ async function loadLan(): Promise<LanForm> {
   return {
     ipaddr: ip ?? '192.168.1.1',
     prefix: String(cidr !== undefined ? Number(cidr) : prefixLength(str(lan, 'netmask'))),
-    dhcp: pool !== undefined && !bool(pool, 'ignore'),
+    dhcp: pool !== undefined && !bool(pool, 'ignore') && str(pool, 'dhcpv4') !== 'disabled',
     start: str(pool, 'start') ?? '100',
     limit: str(pool, 'limit') ?? '150',
     leasetime: str(pool, 'leasetime') ?? '12h',
@@ -144,7 +144,12 @@ function SettingsTab({
         />
         <CardContent className="flex flex-col">
           <div className="divide-y border-t">
-            <Field id="ipaddr" label="Router address" hint="Gateway and web UI address." error={errors.ipaddr}>
+            <Field
+              id="ipaddr"
+              label="Router address"
+              {...explain('Where you open this page, and your devices’ gateway.', ['network.lan.ipaddr'])}
+              error={errors.ipaddr}
+            >
               <Input
                 id="ipaddr"
                 className="font-mono"
@@ -155,7 +160,14 @@ function SettingsTab({
                 }}
               />
             </Field>
-            <Field id="dhcp" label="DHCP server" hint="Assigns IP addresses to devices automatically.">
+            <Field
+              id="dhcp"
+              label="DHCP server"
+              {...explain(
+                'Hands out addresses to your devices automatically. Off, each device needs a fixed address, or another DHCP server on the network.',
+                ['dhcp.lan.ignore'],
+              )}
+            >
               <Switch
                 id="dhcp"
                 checked={form.dhcp}
@@ -170,7 +182,7 @@ function SettingsTab({
               id="prefix"
               label="Network size"
               {...explain(
-                'Changing the prefix size shifts the subnet and moves the router address, just like editing the address above.',
+                'How many addresses your network has. A larger one fits more devices; changing it moves the router like a new address does.',
                 [form.cidrStyle ? 'network.lan.ipaddr (as address/prefix)' : 'network.lan.netmask'],
               )}
             >
@@ -217,11 +229,12 @@ function SettingsTab({
                 <Field
                   id="limit"
                   label="How many"
-                  status={
+                  {...explain(
                     r !== undefined && errors.start === undefined && errors.limit === undefined
-                      ? `Pool: ${r.first}–${r.last}`
-                      : undefined
-                  }
+                      ? `Devices get addresses from ${r.first} to ${r.last}.`
+                      : 'How many addresses the router hands out.',
+                    ['dhcp.lan.limit'],
+                  )}
                   error={errors.limit}
                 >
                   <Input
@@ -235,7 +248,11 @@ function SettingsTab({
                     }}
                   />
                 </Field>
-                <Field id="leasetime" label="Lease time">
+                <Field
+                  id="leasetime"
+                  label="Lease time"
+                  {...explain('How long a device keeps its address without checking in.', ['dhcp.lan.leasetime'])}
+                >
                   <Select
                     value={form.leasetime}
                     onValueChange={(v) => {

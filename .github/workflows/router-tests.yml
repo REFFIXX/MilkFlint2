@@ -1,0 +1,86 @@
+name: Router tests
+
+# Runs the real router plugins in OpenWrt in Docker. This is not part of Check
+# MilkFlint, because a release waits for that check, and this one needs an
+# image from Docker Hub and packages from downloads.openwrt.org.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/router-tests.yml
+      - milkflint/router-tests/**
+      - package/milkflint/milkflint-ui/files/**
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/router-tests.yml
+      - milkflint/router-tests/**
+      - package/milkflint/milkflint-ui/files/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: router-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plugins:
+    name: Every plugin answers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Load every plugin in OpenWrt and call what the pages read
+        run: milkflint/router-tests/run-plugins.sh
+
+  usb-share:
+    name: USB sharing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Call the plugin in OpenWrt
+        run: milkflint/router-tests/run.sh
+
+  usb-disk:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - set: format
+            name: USB disk format
+          - set: folders
+            name: Folders on a USB disk
+          - set: shares
+            name: Who can open a USB share
+          - set: people
+            name: USB shares with people, guests and pause
+          - set: eject
+            name: USB eject and restart
+          - set: media
+            name: USB folders for TVs
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Use a disk in OpenWrt
+        run: milkflint/router-tests/run-disk.sh ${{ matrix.set }}
+
+  modem:
+    name: USB modem
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Find the modems in OpenWrt
+        run: milkflint/router-tests/run-modem.sh

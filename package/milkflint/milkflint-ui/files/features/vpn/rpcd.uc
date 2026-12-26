@@ -10,6 +10,7 @@ import { access, chmod, mkdtemp, popen, readfile, writefile, rename, mkdir, rmdi
 import { cursor } from 'uci';
 
 const WG = '/usr/bin/wg';
+const AWG = '/usr/bin/awg';
 const DIR = '/etc/milkflint';
 const PROFILES = `${DIR}/vpn-profiles.json`;
 const MAX_PROFILES = 32;
@@ -100,6 +101,22 @@ function short_str(s, max) {
 	return type(s) == 'string' && length(s) <= max ? s : null;
 }
 
+// AmneziaWG's disguise, as network's options for it (awg_jc, awg_s1 ...):
+// what each may be is checked by the page and by netifd's protocol
+function disguise_ok(d) {
+	if (d == null)
+		return {};
+	if (type(d) != 'object' || length(d) > 25)
+		return null;
+	const out = {};
+	for (let k, v in d) {
+		if (!match(k, /^awg_[a-z0-9_]{2,30}$/) || type(v) != 'string' || length(v) > 8192 || !match(v, /^[A-Za-z0-9<> =+\/-]+$/))
+			return null;
+		out[k] = v;
+	}
+	return out;
+}
+
 function profile_ok(p) {
 	if (type(p) != 'object')
 		return null;
@@ -131,6 +148,9 @@ function profile_ok(p) {
 	for (let d in dns)
 		if (length(d) > 64)
 			return null;
+	const disguise = disguise_ok(p.disguise);
+	if (disguise == null)
+		return null;
 	return {
 		id: p.id,
 		name: p.name,
@@ -142,7 +162,8 @@ function profile_ok(p) {
 		endpoint_host,
 		endpoint_port: endpoint_port == '' ? '51820' : endpoint_port,
 		keepalive: keepalive == '' ? '25' : keepalive,
-		dns
+		dns,
+		disguise
 	};
 }
 
@@ -178,6 +199,7 @@ function save_profiles(active, profiles) {
 	if (!writefile(tmp, text))
 		return { error: 'write' };
 	chmod(tmp, 0o600);
+	system([ 'fsync', tmp ]);
 	if (!rename(tmp, PROFILES)) {
 		unlink(tmp);
 		return { error: 'write' };
@@ -185,17 +207,20 @@ function save_profiles(active, profiles) {
 	return null;
 }
 
+// AmneziaWG's awg prints the same, with its disguise between an interface's
+// port and fwmark
 function wg_dump() {
 	const by_name = {};
 	const order = [];
-	for (let line in split(output(`${WG} show all dump 2>/dev/null`), '\n')) {
+	const text = output(`${WG} show all dump 2>/dev/null`) + (access(AWG, 'x') ? output(`${AWG} show all dump 2>/dev/null`) : '');
+	for (let line in split(text, '\n')) {
 		const f = split(line, '\t');
-		if (length(f) == 5) {
+		if (length(f) == 5 || length(f) > 9) {
 			by_name[f[0]] = {
 				name: f[0],
 				public_key: f[2],
 				listen_port: (+f[3] > 0) ? +f[3] : null,
-				fwmark: (f[4] == 'off') ? null : f[4],
+				fwmark: (f[-1] == 'off') ? null : f[-1],
 				peers: []
 			};
 			push(order, f[0]);
@@ -208,7 +233,8 @@ function wg_dump() {
 				latest_handshake: +f[5],
 				rx_bytes: +f[6],
 				tx_bytes: +f[7],
-				keepalive: (f[8] == 'off') ? null : +f[8]
+				// awg also has ranges (25-35)
+				keepalive: (f[8] == 'off') ? null : +split(f[8], '-')[0]
 			});
 		}
 	}
@@ -218,7 +244,7 @@ function wg_dump() {
 function client_status(now, by_name) {
 	const c = cursor();
 	const iface = c.get_all('network', 'wg_out');
-	const enabled = iface != null && iface.disabled != '1' && iface.proto == 'wireguard';
+	const enabled = iface != null && iface.disabled != '1' && iface.proto in [ 'wireguard', 'amneziawg' ];
 	const kill_switch = c.get('network', 'wg_out_kill') != null && c.get('network', 'wg_out_kill', 'disabled') != '1';
 	const store = load_profiles();
 	let profile = null;
@@ -260,6 +286,7 @@ return {
 				const dump = wg_dump();
 				return {
 					installed: true,
+					amneziawg: access(AWG, 'x') == true,
 					now,
 					interfaces: map(dump.order, (n) => dump.by_name[n]),
 					client: client_status(now, dump.by_name)

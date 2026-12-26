@@ -6,7 +6,8 @@ import type { FeatureId } from './ids';
 
 export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   dashboard: 'overview status dashboard home',
-  internet: 'wan pppoe dhcp vlan provider isp connection link speed duplex 2.5g phy port lan move wan port mt7531 switch',
+  internet:
+    'wan pppoe dhcp vlan provider isp connection link speed duplex 2.5g phy port lan move wan port mt7531 switch usb modem phone tether 4g 5g lte sim apn mobile backup',
   dns: 'resolver nameserver doh dot quad9 cloudflare pi-hole encrypted',
   mode: 'access point ap bridge router mode',
   wifi: 'wireless ssid password network name channel band 2.4 5 ghz radio country transmit power dfs',
@@ -26,12 +27,14 @@ export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   'network-devices': 'interfaces devices mac address macaddr clone override mtu vlan 802.1q bridge ports stp promisc',
   'static-routes': 'static routes routing gateway cidr table metric onlink',
   'remote-access': 'wireguard vpn server preshared key psk phone laptop away from home',
-  'vpn-client': 'wireguard vpn client provider privacy',
+  'vpn-client': 'wireguard amneziawg amnezia vpn client provider privacy disguise censorship blocked',
+  'weekly-report': 'weekly report week summary usage outages downtime blocked threats history',
   'network-quality': 'ping jitter loss latency monitor quality',
   'network-diagnostics': 'diagnostics ping traceroute nslookup dns lookup route table arp ndp neighbour neighbor wan health',
-  notifications: 'notifications ntfy alert event interface down device joined webhook push',
+  notifications: 'notifications ntfy alert phone attack firmware event interface down device joined webhook push',
   'burrow-vpn': 'burrow vpn wireguard mullvad proton nord rotation kill switch provider',
   tailscale: 'tailscale tailnet vpn wireguard login remote mesh subnet',
+  cloudflared: 'cloudflare tunnel cloudflared argo zero trust token remote access expose cgnat',
   'test-bench': 'test speed devices together benchmark',
   'data-statistics': 'bandwidth usage traffic data totals nlbwmon history 24 hours',
   sqm: 'qos sqm cake bufferbloat shaping latency speed limit',
@@ -49,7 +52,7 @@ export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   'wifi-driver':
     'airtime fairness twt target wake time spatial reuse bss colour mu edca mu-mimo mimo ofdma muru downlink uplink multicast dscp qos map beamforming driver',
   tuning: 'flow offload packet steering rps cpu governor performance schedutil',
-  'usb-share': 'usb disk samba nfs smb share mount storage dlna minidlna tizen tv media',
+  'usb-share': 'usb disk samba smb share mount storage dlna minidlna tizen tv media',
   'system-overview': 'hardware model firmware memory storage about',
   startup: 'init services init.d rc.local boot enable disable start stop restart reload daemon',
   'admin-password': 'root login password ssh luci https certificate tls ssl router access',

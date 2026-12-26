@@ -4,6 +4,7 @@
 // knows, to pick from.
 import { getHostHints, getInterfaces, getLeases, ipToInt, type NetworkInterface, prefixLength } from '@/lib/api/network';
 import { bool, getConfig, list, type Section, str } from '@/lib/api/uci';
+import { disguiseOf } from '@/lib/api/amneziawg';
 import { getWgStatus } from '@/lib/api/wireguard';
 import { lanZone, parseFirewall, wanZone } from '../firewall/model';
 import { GUEST_IDS, type GuestId, guestLabels, isGuestNetwork, isGuestShaper } from '../wifi-guest/guest';
@@ -15,6 +16,7 @@ import {
   CLIENT,
   CLIENT_BYPASS_DHCP,
   CLIENT_META,
+  CLIENT_AWG_PEER_TYPE,
   CLIENT_PEER,
   CLIENT_PEER_TYPE,
   CLIENT_QUEUE,
@@ -46,14 +48,15 @@ export async function loadClient(): Promise<ClientPageData> {
     getConfig('dhcp').catch((): Section[] => []),
     getConfig('banip').catch((): Section[] | undefined => undefined),
     getInterfaces().catch((): NetworkInterface[] => []),
-    getWgStatus().catch(() => ({ installed: false, now: 0, interfaces: [], client: undefined })),
+    getWgStatus().catch(() => ({ installed: false, amneziawg: false, now: 0, interfaces: [], client: undefined })),
     getLeases().catch(() => []),
     getHostHints().catch(() => ({})),
     getAdGuardStatus().catch(() => undefined),
   ]);
   const cfg = parseFirewall(firewall);
   const iface = network.find((s) => s['.type'] === 'interface' && s['.name'] === CLIENT);
-  const peer = network.find((s) => s['.type'] === CLIENT_PEER_TYPE);
+  const plainPeer = network.find((s) => s['.type'] === CLIENT_PEER_TYPE);
+  const peer = str(iface, 'proto') === 'amneziawg' ? network.find((s) => s['.type'] === CLIENT_AWG_PEER_TYPE) : plainPeer;
   const on = iface !== undefined && !bool(iface, 'disabled');
   // while it's on, a part turned off elsewhere counts as not there; while it's off, the page turned them all off
   const hasFw = (name: string): boolean => {
@@ -123,9 +126,10 @@ export async function loadClient(): Promise<ClientPageData> {
 
   const data: ClientData = {
     installed: status.installed,
+    amneziawg: status.amneziawg === true,
     exists: iface !== undefined,
     form: blankForm({ wanRates, sqm: sqm !== undefined }),
-    peerSection: peer?.['.name'] ?? CLIENT_PEER,
+    peerSection: plainPeer?.['.name'] ?? CLIENT_PEER,
     present: { network, firewall, sqm, milkflint, ...(banip === undefined ? {} : { banip }) },
     presentDhcp: dhcp,
     wanZone: wanName,
@@ -154,6 +158,7 @@ export async function loadClient(): Promise<ClientPageData> {
       privateKey: str(iface, 'private_key') ?? '',
       addresses: list(iface, 'addresses'),
       mtu: str(iface, 'mtu') ?? '',
+      disguise: str(iface, 'proto') === 'amneziawg' ? disguiseOf(iface) : {},
       publicKey: str(peer, 'public_key') ?? '',
       presharedKey: str(peer, 'preshared_key') ?? '',
       endpointHost: str(peer, 'endpoint_host') ?? '',

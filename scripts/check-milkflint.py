@@ -3,6 +3,10 @@
 
 Catches the misses that compiled and still shipped:
 
+- a feed that is not pinned to a commit, so the same tag could build other packages
+- a ucode module function that is called but not exported (null at runtime)
+- a NUL in a ucode regular expression (throws on every call)
+- an rpcd method that reads an argument it does not declare (rpcd refuses the call)
 - a UI ubus call with no rpcd method, or a method the admin ACL does not grant
 - an fs.* call with no import (ucode compiles that and throws when the line runs)
 - a literal mkdir/writefile whose parent OpenWrt does not ship, and this file
@@ -20,6 +24,9 @@ Catches the misses that compiled and still shipped:
   so a BSSID the radio cannot answer is still beaconed
 - any GL-BE14000 / MilkFlint4 package or identifier leaking into Flint 2 config
   or firmware build workflow
+- a truncated mt76 or hostapd Makefile, a held Wi-Fi or network pin that
+  moved without mac80211, or a firmware diffconfig that drops
+  CONFIG_DEVEL / CONFIG_CCACHE / CONFIG_AUTOREMOVE
 
 The known fixes are locked as source contracts at the bottom.
 """
@@ -410,6 +417,174 @@ def check_fs_imports() -> None:
             fail(f"{path.relative_to(ROOT)}: fs call without import: {', '.join(missing)}")
 
 
+def module_exports(text: str) -> set[str]:
+    names = set(re.findall(r"\bexport\s+(?:function|const|let)\s+([A-Za-z_]\w*)", text))
+    for block in re.findall(r"\bexport\s*\{([^}]*)\}", text):
+        names.update(part.split(" as ")[-1].strip() for part in block.split(",") if part.strip())
+    return names
+
+
+def import_problems(text: str, exports: dict[str, set[str]]) -> list[str]:
+    """Names a script takes from a MilkFlint module that the module does not export."""
+    found: list[str] = []
+    for clause, target in re.findall(
+        r"\bimport\s+(\*\s*as\s+\w+|\{[^}]*\})\s*from\s*'/usr/libexec/milkflint/([^']+)'", text
+    ):
+        if target not in exports:
+            found.append(f"{target} is not in this tree")
+            continue
+        if clause.startswith("*"):
+            alias = clause.split()[-1]
+            used = set(re.findall(rf"(?<![\w./]){re.escape(alias)}\.([A-Za-z_]\w*)", text))
+        else:
+            used = {part.split(" as ")[0].strip() for part in clause.strip("{}").split(",") if part.strip()}
+        found += [f"{target} does not export {name}" for name in sorted(used - exports[target])]
+    return found
+
+
+def ucode_files() -> list[Path]:
+    """Every ucode script, also the ones in bin/ and cgi without the .uc ending."""
+    found = []
+    for path in sorted((ROOT / "package/milkflint").rglob("*")):
+        if "htdocs" in path.parts or not path.is_file():
+            continue
+        if path.suffix == ".uc" or path.read_bytes()[:64].startswith((b"#!/usr/bin/ucode", b"#!/usr/bin/env ucode")):
+            found.append(path)
+    return found
+
+
+def has_nul_regex(line: str) -> bool:
+    bare = re.sub(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"", "''", line)
+    return re.search(r"/[^/]*\\(?:0|x00)[^/]*/", bare) is not None
+
+
+def waits_for_log(text: str) -> bool:
+    """logread waits 11 s when the log service is off, and rpcd with it: it has to ask for the service first."""
+    commands = re.findall(r"""[`'"][^`'"\n]*\blogread\b(?! waits)""", text)
+    return any("ubus list log" not in command for command in commands)
+
+
+def careless_replace(text: str) -> bool:
+    """A file put in place without a look at whether it was written: a full disk leaves an empty one."""
+    closed = re.search(r"^\s*\w+\.close\(\);\s*(?:chmod\([^;]*\);\s*)?(?:return |const \w+ = )?rename\((?:tmp|[^,;]*\.tmp)", text, re.M)
+    written = re.search(r"^\s*writefile\((?:SAVED_\w+|[`'\"]/etc/)[^;]*;\s*rename\(", text, re.M)
+    direct = re.search(r"writefile\([`'\"]/etc/config/\$\{(?!SAVED\})", text)
+    return bool(closed or written or direct)
+
+
+def undeclared_args(text: str) -> list[str]:
+    """Arguments an rpcd method reads and its `args` does not name."""
+    functions = {
+        match.group(1): match.group(0) for match in re.finditer(r"^function\s+(\w+)\s*\(.*?^\}", text, re.M | re.S)
+    }
+    methods = list(
+        re.finditer(r"\b(\w+):\s*\{\s*(?:args:\s*(\{.*?\}|\w+)\s*,\s*)?call:\s*(function\b|\w+)", text, re.S)
+    )
+    found: list[str] = []
+    for index, match in enumerate(methods):
+        name, args, call = match.groups()
+        after = re.match(r"\s*,\s*args:\s*(\{.*?\}|\w+)", text[match.end() :], re.S)
+        if args is None and call != "function" and after:
+            args = after.group(1)
+        if args is not None and not args.startswith("{"):
+            continue  # a shared table
+        if call == "function":
+            end = methods[index + 1].start() if index + 1 < len(methods) else len(text)
+            body = text[match.end() : end]
+        else:
+            body = functions.get(call, "")
+        declared = set(re.findall(r"(\w+)\s*:", args or ""))
+        read = set(re.findall(r"\breq\.args\??\.(\w+)", body))
+        for alias in re.findall(r"\b(?:const|let)\s+(\w+)\s*=\s*req\.args\s*(?:\?\?\s*\{\s*\})?\s*;", body):
+            read |= set(re.findall(rf"(?<![\w.]){alias}\??\.(\w+)", body))
+        missing = sorted(read - declared - {"ubus_rpc_session"})
+        if missing:
+            found.append(f"method {name} reads {', '.join(missing)}, which its args do not name")
+    return found
+
+
+def check_ucode_runtime() -> None:
+    """Mistakes that compile, and throw or are refused only when a page calls the method."""
+    files = {path: strip_comments(path.read_text(errors="replace")) for path in ucode_files()}
+    exports = {path.name: module_exports(text) for path, text in files.items() if path.parent.name == "bin"}
+    for path, text in files.items():
+        rel = path.relative_to(ROOT)
+        for problem in import_problems(text, exports):
+            fail(f"{rel}: {problem}, so it is null when the line runs")
+        for line in text.splitlines():
+            if has_nul_regex(line):
+                fail(f"{rel}: a regular expression with \\0 throws in ucode, use [[:cntrl:]]: {line.strip()}")
+        if careless_replace(text):
+            fail(f"{rel}: replaces a saved file without checking that the new one was written (a full disk empties it)")
+        if path.name == "rpcd.uc":
+            if waits_for_log(text):
+                fail(f"{rel}: logread without `ubus list log >/dev/null 2>&1 && ` holds up every page while the log service is off")
+            for problem in undeclared_args(text):
+                fail(f"{rel}: {problem}, so rpcd refuses the call")
+
+
+def feed_problems(text: str) -> list[str]:
+    found = []
+    for raw in text.splitlines():
+        parts = raw.split("#", 1)[0].split()
+        if parts and re.search(r"\^[0-9a-f]{40}$", parts[-1]) is None:
+            found.append(f"feeds.conf.default: {' '.join(parts[:2])} is not pinned to a commit (url^40-digit-id)")
+    if not found and not text.strip():
+        found.append("feeds.conf.default is empty")
+    return found
+
+
+def check_feed_pins() -> None:
+    for problem in feed_problems((ROOT / "feeds.conf.default").read_text()):
+        fail(problem)
+
+
+def self_test() -> int:
+    """Each guard has to catch the bug it was written for."""
+    exports = {"m.uc": module_exports("function a() {}\nexport function b() {};\nexport { c };")}
+    use = "import * as m from '/usr/libexec/milkflint/m.uc';\n"
+    pin = "src-git x https://example.invalid/x.git"
+    method = "return { 'milkflint.x': { go: { %s call: function(req) { const a = req.args ?? {}; return a.n; } } } };"
+    named = "function go(req) {\n\treturn req.args.n;\n}\nreturn { o: { go: { %s call: go } } };"
+    cases = {
+        "export missing": len(import_problems(use + "m.a(); m.b(); m.c();", exports)) == 1,
+        "export present": not import_problems(use + "m.b();", exports),
+        "named import": len(import_problems("import { a, b } from '/usr/libexec/milkflint/m.uc';", exports)) == 1,
+        "nul regex": has_nul_regex(r"if (match(s, /[\r\n\0]/)) return;"),
+        "plain regex": not has_nul_regex(r"split(s, '\0'); match(s, /[[:cntrl:]]/);"),
+        "args missing": len(undeclared_args(method % "")) == 1 and len(undeclared_args(named % "args: { o: 0 },")) == 1,
+        "args after call": not undeclared_args((named % "").replace("call: go", "call: go, args: { n: 0 }")),
+        "args declared": not undeclared_args(method % "args: { n: 0 },") and not undeclared_args(named % "args: { n: 0 },"),
+        "full disk": careless_replace("\tf.write(data);\n\tf.close();\n\treturn rename(tmp, path);")
+        and careless_replace("\twritefile(SAVED_STATE + '.tmp', x);\n\trename(SAVED_STATE + '.tmp', SAVED_STATE);"),
+        "full disk checked": not careless_replace("\tif (f.close() != true || !all) {\n\t\tunlink(tmp);\n\t}\n\treturn rename(tmp, path);"),
+        "logread waits": waits_for_log("run(`logread -l 5`)") and waits_for_log("const L = 'logread';"),
+        "logread asks": not waits_for_log("run(`ubus list log >/dev/null 2>&1 && logread -l 5`)"),
+        "feed unpinned": len(feed_problems(pin)) == 1 and len(feed_problems(pin + ";main")) == 1,
+        "feed pinned": not feed_problems(f"# note\n{pin}^{'a' * 40}"),
+    }
+    cases |= {
+        "restored": restores("mwan3", '[ -z "$x" ] || restore mwan3') and restores("banip", "system('/etc/init.d/banip enable');"),
+        "not restored": not restores("mwan3", "/etc/init.d/mwan3 disable\n/etc/init.d/mwan3 enabled\nrestore mwan3x"),
+    }
+    test = "check() {\n}\n"
+    gate = "jobs:\n  vm-test:\n    uses: ./.github/workflows/vm-test.yml\n  release:\n    needs: %s\n    runs-on: x\n"
+    cases |= {
+        "page without a VM test": len(vm_test_problems(["a", "b"], {"a": test}, "# note\n")) == 1,
+        "page with a VM test": not vm_test_problems(["a", "b", "c"], {"a": "# Pages: b\n" + test}, "c  to do\n"),
+        "stale untested line": len(vm_test_problems(["a"], {"a": test}, "a  to do\nz  to do\n")) == 2,
+        "untested without a reason": len(vm_test_problems(["a"], {}, "a\n")) == 1,
+        "VM test that checks nothing": len(vm_test_problems(["a"], {"a": "on() {\n}\n"}, "")) == 1,
+        "save without undo": applies_directly("await applyUnchecked();") and applies_directly("exec('uci', 'apply', {})"),
+        "save with undo": not applies_directly("void apply(changes); exec('uci', 'set', x)"),
+        "release without the VM test": release_without_vm(gate % "build") and release_without_vm("jobs:\n"),
+        "release with the VM test": not release_without_vm(gate % "[build, vm-test]"),
+    }
+    bad = [name for name, ok in cases.items() if not ok]
+    print(f"check-milkflint: self-test {'missed ' + ', '.join(bad) if bad else 'ok'}")
+    return 1 if bad else 0
+
+
 def created_dirs(text: str) -> set[str]:
     created = set(STOCK_DIRS)
     for match in re.finditer(r"mkdir(?:\s+-p)?\s+((?:/\S+)+)", text):
@@ -716,6 +891,131 @@ def check_version() -> None:
         fail(f"{notes.relative_to(ROOT)} is missing the on-router checks: {'; '.join(missing)}")
 
 
+def restores(name: str, text: str) -> bool:
+    """Whether a boot script turns on a service that the image leaves disabled."""
+    service = re.escape(name)
+    return re.search(
+        rf"init\.d/{service} (?:enable|start)\b(?!d)|^\s*(?:.*\|\|\s*)?restore {service}\b|^\s*for name in [^\n;]*\b{service}\b",
+        text,
+        re.M,
+    ) is not None
+
+
+def check_restored_after_upgrade() -> None:
+    """A keep-settings upgrade drops /etc/rc.d, so a page's choice needs a boot script to bring it back."""
+    features = PKG / "milkflint-ui" / "files" / "features"
+    scripts = [*features.glob("*/init"), *features.glob("*/uci-defaults*"), *features.glob("*/bin/*")]
+    text = "\n".join(strip_hash_comments(path.read_text(errors="replace")) for path in scripts if path.is_file())
+    for name, mode in sorted(boot_policy().items()):
+        if mode == "off" and not restores(name, text):
+            fail(
+                f"{name} is off in the image, and no init, uci-defaults or bin script of milkflint-ui turns it "
+                "on again after a keep-settings upgrade (see features/startup/uci-defaults-upgrade)"
+            )
+
+
+def check_burrow_http_body() -> None:
+    """Burrow's ctx.http takes the body as an object. It refuses text, and the page only says "connection failed"."""
+    for path in sorted((PKG / "burrow-ivpn").rglob("*.uc")):
+        if re.search(r"\bbody:\s*(?:sprintf\(|['\"`])", strip_comments(path.read_text())):
+            fail(f"{path.relative_to(ROOT)}: ctx.http needs the body as an object, not as text")
+
+
+def check_busybox_flock() -> None:
+    """BusyBox flock has no -w: the call fails at once, so a script never gets its lock."""
+    for path in sorted(PKG.rglob("*")):
+        if not path.is_file() or "htdocs" in path.parts or path.suffix in {".patch", ".md"}:
+            continue
+        for line in strip_hash_comments(path.read_text(errors="replace")).splitlines():
+            if re.search(r"\bflock\s+(?:-\w+\s+)*(?:-\w*w|--timeout|--wait)\b", line):
+                fail(f"{path.relative_to(ROOT)}: BusyBox flock has no -w: {line.strip()[:80]}")
+
+
+def strip_hash_comments(text: str) -> str:
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(("#", "//")))
+
+
+def check_secure_context() -> None:
+    """Browser functions that do not exist on http://192.168.8.1, where most people open the UI."""
+    ui_root = ROOT / "milkflint/ui/src"
+    for path in sorted(ui_root.rglob("*.ts*")):
+        for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+            if re.search(r"crypto\s*\.\s*(subtle\s*\.|randomUUID)", line):
+                fail(f"{path.relative_to(ROOT)}:{number}: crypto.subtle and randomUUID exist only over HTTPS; use lib/sha256 or getRandomValues")
+
+
+def vm_test_problems(pages: list[str], tests: dict[str, str], untested: str) -> list[str]:
+    """Every page of the UI needs a test in the VM, or a line that says why it has none."""
+    tested = set(tests)
+    for text in tests.values():
+        for line in re.findall(r"^# Pages: (.+)$", text, re.M):
+            tested |= set(line.split())
+    listed: dict[str, str] = {}
+    for line in strip_hash_comments(untested).splitlines():
+        if line.strip():
+            name, _, why = line.strip().partition(" ")
+            listed[name] = why.strip()
+    problems = []
+    for page in pages:
+        if page not in tested and page not in listed:
+            problems.append(f"the page {page} has no test in vm/features/ and no line in untested.txt")
+        if page in tested and page in listed:
+            problems.append(f"the page {page} has a test now: delete its line in untested.txt")
+    problems += [f"untested.txt does not say why {name} has no test" for name, why in listed.items() if not why]
+    problems += [f"untested.txt has {name}, which is not a page" for name in sorted(set(listed) - set(pages))]
+    problems += [f"vm/features/{name}.sh has no check()" for name, text in sorted(tests.items()) if not re.search(r"^check\(\)", text, re.M)]
+    return problems
+
+
+def check_vm_tests() -> None:
+    folder = ROOT / "milkflint" / "vm-tests"
+    pages = re.findall(r"^  '([a-z0-9-]+)',", (ROOT / "milkflint/ui/src/features/ids.ts").read_text(), re.M)
+    if len(pages) < 40:
+        fail("milkflint/ui/src/features/ids.ts: the list of pages has a new form")
+        return
+    tests = {path.stem: path.read_text() for path in (folder / "vm" / "features").glob("*.sh")}
+    for problem in vm_test_problems(pages, tests, (folder / "untested.txt").read_text()):
+        fail(f"milkflint/vm-tests: {problem}")
+
+
+def check_release_gate() -> None:
+    """A release has to wait for the test in the VM."""
+    for name, job in {"build-openwrt.yml": "release", "build-firmware.yml": "publish"}.items():
+        if release_without_vm(strip_hash_comments((ROOT / ".github/workflows" / name).read_text()), job):
+            fail(f".github/workflows/{name}: the {job} job must need vm-test, which uses vm-test.yml")
+
+
+def release_without_vm(text: str, job: str = "release") -> bool:
+    release = re.search(rf"^  {job}:\n((?:    .*\n|\n)+)", text, re.M)
+    needs = re.search(r"^    needs: (.+)$", release[1], re.M) if release else None
+    return not needs or "vm-test" not in needs[1] or "uses: ./.github/workflows/vm-test.yml" not in text
+
+
+def applies_directly(text: str) -> bool:
+    return re.search(r"\b(applyUnchecked|applyWithRollback)\b|'uci',\s*'apply'", text) is not None
+
+
+def check_undo() -> None:
+    """A save that goes around use-apply.ts has no automatic undo, and can lock a person out."""
+    ui = ROOT / "milkflint/ui/src"
+    # its firewall save is inside withUndo, and the other writes only /etc/config/milkflint
+    allowed = {"lib/api/uci.ts", "hooks/use-apply.ts", "features/content-filtering/api.ts"}
+    for path in sorted(ui.rglob("*.ts*")):
+        name = path.relative_to(ui).as_posix()
+        if name not in allowed and applies_directly(path.read_text(errors="replace")):
+            fail(f"milkflint/ui/src/{name}: save through useApply, which undoes a change that locks a person out")
+    if "armUndo" not in (ui / "hooks/use-apply.ts").read_text():
+        fail("milkflint/ui/src/hooks/use-apply.ts: a save has no automatic undo")
+
+
+def check_self_hosted_runner() -> None:
+    """The repository is public: a pull request must not run code on the owner's PC."""
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
+        text = strip_hash_comments(path.read_text())
+        if "self-hosted" in text and re.search(r"\bpull_request(_target)?\b", text):
+            fail(f"{path.relative_to(ROOT)}: a pull request must not start a self-hosted runner")
+
+
 def check_boot_policy_rcd() -> None:
     text = (ROOT / ".github/workflows/build-firmware.yml").read_text()
     if "rc.d/*${name}" in text:
@@ -746,14 +1046,10 @@ def check_apk_feeds_and_footstrap() -> None:
     proton_patch = ROOT / "package/milkflint/patches/feeds-burrow/110-proton-error-details.patch"
     if not proton_patch.is_file() or "LoginFailedReason" not in proton_patch.read_text():
         fail("Burrow Proton patch must surface Details.LoginFailedReason on login failures")
-    geoip_patch = ROOT / "package/milkflint/patches/feeds-logviewer/100-geoip-raw-url-and-size.patch"
-    geoip_text = geoip_patch.read_text(errors="replace") if geoip_patch.is_file() else ""
-    if (
-        "https://raw.githubusercontent.com/P3TERX/GeoLite.mmdb/download" not in geoip_text
-        or "wc -c" not in geoip_text
-        or "--timeout=180" not in geoip_text
-    ):
-        fail("logviewer GeoIP patch must use the raw GitHub URL, wc -c sizes, and a fetch timeout")
+    geoip_patch = ROOT / "package/milkflint/patches/feeds-logviewer/100-geoip-download.patch"
+    geoip_text = geoip_patch.read_text() if geoip_patch.is_file() else ""
+    if "raw.githubusercontent.com/P3TERX/GeoLite.mmdb/download" not in geoip_text or "wc -c" not in geoip_text:
+        fail("logviewer GeoIP patch must fetch raw.githubusercontent.com and measure files with wc -c")
     workflow = (ROOT / ".github/workflows/build-firmware.yml").read_text(errors="replace")
     apply_at = workflow.find("package/milkflint/patches/feeds-logviewer/*.patch")
     move_at = workflow.find("pkg=feeds/logviewer/luci-app-log-viewer")
@@ -808,26 +1104,11 @@ def check_contracts() -> None:
             "mkdir -p /srv",
         ],
         "milkflint/ui/src/features/upnp/page.tsx": ["milkflint.upnp", "sync"],
-        "milkflint/ui/src/features/usb-share/page.tsx": ["milkflint.usb", "set_enabled", "format", "save_account"],
-        "package/milkflint/milkflint-ui/files/features/usb-share/rpcd.uc": [
-            "format_status",
-            "save_account",
-            "timemachine",
-        ],
-        "package/milkflint/milkflint-ui/files/features/firewall-log/rpcd.uc": [
-            "args: { verdict: '', protocol: '', limit: 0, search: '' }",
-            "args: { key: '' }",
-        ],
-        "package/milkflint/milkflint-ui/files/features/burrow-vpn/acl.json": [
-            '"locations"',
-            '"servers"',
-            '"refresh_locations"',
-        ],
+        "milkflint/ui/src/features/usb-share/page.tsx": ["milkflint.usb", "share_save"],
         "package/milkflint/milkflint-ui/files/uci-defaults.sh": ["milkflint.defaults.dhcpv4_server", "dhcpv4=server"],
         "milkflint/ui/src/features/wifi-guest/model.ts": ["dhcpv4: 'server'"],
         "milkflint/ui/src/features/vlans/model.ts": ["dhcpv4: d.dhcpEnabled ? 'server' : 'disabled'"],
         "milkflint/ui/src/features/clients/model.ts": ["const custom = vlanLabels?.[name];"],
-        "milkflint/ui/src/features/banip/maxmind-key.tsx": ["update_state === 'downloading'"],
         "target/linux/generic/hack-6.18/980-netfilter-flowtable-keep-SQM-download-shaping-with-software-offloading.patch": [
             "nf_flow_sqm_compat __read_mostly = true",
         ],
@@ -915,6 +1196,19 @@ def check_security_hygiene() -> None:
     vpn = (base / "vpn/rpcd.uc").read_text(errors="replace")
     if "0o700" not in vpn or "0o600" not in vpn:
         fail("features/vpn/rpcd.uc must enforce 0o700 on /etc/milkflint and 0o600 on vpn-profiles.json")
+    files_root = ROOT / "package/milkflint/milkflint-ui/files"
+    for path in sorted(files_root.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(ROOT).as_posix()
+        text = path.read_text(errors="replace")
+        if re.search(r"""mkdir\(\s*['"]/etc/milkflint['"]\s*\)""", text):
+            fail(f"{rel}: mkdir('/etc/milkflint') must use mode 0o700")
+        for name in re.findall(r"const\s+(\w+)\s*=\s*'/etc/milkflint'", text):
+            if re.search(rf"mkdir\(\s*{name}\s*\)", text):
+                fail(f"{rel}: mkdir({name}) makes /etc/milkflint and must use mode 0o700")
+        if re.search(r"mkdir\s+-p\s+/etc/milkflint\b", text) and "-m 700" not in text and "chmod 700 /etc/milkflint" not in text:
+            fail(f"{rel}: mkdir -p /etc/milkflint must set mode 700")
 
 
 def check_persistence_keepd() -> None:
@@ -927,8 +1221,11 @@ def check_persistence_keepd() -> None:
         "/root/milkflint-netquality",
         "/etc/milkflint/netquality.json",
         "/root/milkflint-logs",
+        "/root/milkflint-banip",
+        "/srv/log-viewer",
         "/root/milkflint-wifi",
         "/etc/milkflint/device-control-usage.json",
+        "/etc/milkflint/cloudflared.token",
     ):
         if entry not in keepd:
             fail(f"keep.d/milkflint is missing persistence entry: {entry}")
@@ -1009,6 +1306,108 @@ def check_flint2_only(root: Path = ROOT) -> None:
                 fail(f"{rel} contains forbidden reference: {needle}")
 
 
+def makefile_field(path: Path, key: str) -> str | None:
+    match = re.search(rf"^{re.escape(key)}:?=(.*)$", path.read_text(errors="replace"), re.M)
+    if match is None:
+        return None
+    return match.group(1).strip()
+
+
+# The same revisions as in MilkFlint4. They move there first, after a test on a router.
+HELD_PINS = {
+    "mt76": ("package/kernel/mt76/Makefile", "8ff5a5a13ace9dc7156bd53644243b30d9ef7df9"),
+    "hostapd": ("package/network/services/hostapd/Makefile", "96e58eab7e597c0e4ba5cc5a931df9b4b20057e6"),
+    "netifd": ("package/network/config/netifd/Makefile", "58202c3dcd34f5dab9e9ecc60ef82adcbae29d36"),
+    "uci": ("package/system/uci/Makefile", "74f6277aabffc943d026f406df57c22595134c42"),
+    "firewall4": ("package/network/config/firewall4/Makefile", "59a9db83258a532563e12eb61baac54f839d6634"),
+}
+# A local patch that must not get lost goes here.
+MT76_LOCAL_PATCHES: tuple[str, ...] = ()
+
+
+def check_wifi_makefiles_and_pins() -> None:
+    """Catch a truncated mt76/hostapd refresh before defconfig drops the radio packages."""
+    mt76 = ROOT / "package/kernel/mt76/Makefile"
+    hostapd = ROOT / "package/network/services/hostapd/Makefile"
+    mt76_text = mt76.read_text(errors="replace")
+    hostapd_text = hostapd.read_text(errors="replace")
+    for needle in (
+        "define KernelPackage/mt7915e",
+        "define KernelPackage/mt7986-firmware",
+        "PKG_MIRROR_HASH:=",
+    ):
+        if needle not in mt76_text:
+            fail(f"package/kernel/mt76/Makefile is missing {needle}")
+    for needle in (
+        "define Package/hostapd-common",
+        "PKG_MIRROR_HASH:=",
+        "$(eval $(call BuildPackage,hostapd-common))",
+    ):
+        if needle not in hostapd_text:
+            fail(f"package/network/services/hostapd/Makefile is missing {needle}")
+
+    for patch in MT76_LOCAL_PATCHES:
+        if not (ROOT / "package/kernel/mt76/patches" / patch).is_file():
+            fail(f"package/kernel/mt76/patches/{patch} is missing; the held mt76 needs it")
+
+    accepted: dict[str, tuple[str, str]] = {}
+    for raw in (ROOT / "milkflint" / "upstream-accepted.txt").read_text().splitlines():
+        parts = raw.split("#", 1)[0].split()
+        if len(parts) == 3:
+            accepted[parts[0]] = (parts[1], parts[2])
+    for name, (rel, held) in HELD_PINS.items():
+        version = makefile_field(ROOT / rel, "PKG_SOURCE_VERSION")
+        if version != held:
+            fail(
+                f"{rel} PKG_SOURCE_VERSION={version} but {name} is held at {held}. mt76, hostapd, "
+                "netifd, uci, and firewall4 move only together with mac80211 and wifi-scripts"
+            )
+        if name in accepted and accepted[name][1] != "hold":
+            fail(f"milkflint/upstream-accepted.txt must record {name} as hold")
+    if not (ROOT / "package/system/uci/patches/100-commit-full-disk.patch").is_file():
+        fail("package/system/uci/patches/100-commit-full-disk.patch is missing: a save on a full disk empties /etc/config files")
+    ubus = makefile_field(ROOT / "package/system/ubus/Makefile", "PKG_SOURCE_VERSION")
+    recorded, decision = accepted.get("ubus", ("", ""))
+    if decision == "taken" and recorded != ubus:
+        fail(f"package/system/ubus/Makefile PKG_SOURCE_VERSION={ubus} does not match the recorded {recorded}")
+
+
+def check_firmware_build_config() -> None:
+    diff = (ROOT / "milkflint" / "diffconfig").read_text()
+    for opt in (
+        "CONFIG_DEVEL=y",
+        "CONFIG_AUTOREMOVE=y",
+        "CONFIG_CCACHE=y",
+        "CONFIG_DRIVER_11AX_SUPPORT=y",
+        "CONFIG_PACKAGE_kmod-mt7915e=y",
+        "CONFIG_PACKAGE_kmod-mt7986-firmware=y",
+        "CONFIG_PACKAGE_mt7986-wo-firmware=y",
+        "CONFIG_PACKAGE_wpad-mbedtls=y",
+    ):
+        if opt not in diff.splitlines():
+            fail(f"milkflint/diffconfig must set {opt}")
+    workflow = (ROOT / ".github/workflows/build-firmware.yml").read_text()
+    if "path: .ccache" not in workflow:
+        fail(".github/workflows/build-firmware.yml must cache OpenWrt's .ccache directory")
+    if "actions/cache/save@v4" not in workflow:
+        fail(".github/workflows/build-firmware.yml must save the ccache and download caches after the build")
+    if "~/.cache/ccache" in workflow:
+        fail(".github/workflows/build-firmware.yml still caches ~/.cache/ccache, which OpenWrt does not use")
+    if "for opt in DEVEL AUTOREMOVE CCACHE" not in workflow:
+        fail(".github/workflows/build-firmware.yml must fail if CONFIG_CCACHE did not survive defconfig")
+    if "does not match CONFIG_VERSION_NUMBER" not in workflow:
+        fail(".github/workflows/build-firmware.yml must refuse a tag that does not match CONFIG_VERSION_NUMBER")
+    agh = (ROOT / "package/milkflint/adguardhome/Makefile").read_text()
+    if "PKG_VERSION:=1.0.3" in agh and "$(PKG_BUILD_DIR)/client_v2" not in agh:
+        fail("package/milkflint/adguardhome/Makefile must build AdGuard Home 1.0.3 from client_v2/")
+    golang = ROOT / "package/milkflint/golang1.27/Makefile"
+    patch = makefile_field(golang, "GO_VERSION_PATCH") or "0"
+    if "PKG_VERSION:=1.0.3" in agh and int(patch) < 5:
+        fail(f"package/milkflint/golang1.27 is Go 1.27.{patch}, but AdGuard Home 1.0.3 needs 1.27.5 or later")
+    if "$(PKG_BUILD_DIR)/client &&" in agh:
+        fail("package/milkflint/adguardhome/Makefile still builds from client/, which AdGuard Home 1.0.3 no longer ships")
+
+
 def check_rpcd_no_self_call() -> None:
     """rpcd is single-threaded: calling rpcd-owned ubus objects from rpcd.uc deadlocks the UI."""
     rpcd_owned = {"iwinfo", "file", "uci", "session", "luci", "luci-rpc", "rc", "milkflint"}
@@ -1028,7 +1427,11 @@ def check_rpcd_no_self_call() -> None:
 
 
 def main() -> int:
+    if sys.argv[1:] == ["--self-test"]:
+        return self_test()
     check_version()
+    check_feed_pins()
+    check_ucode_runtime()
     check_fs_imports()
     check_mkdir_parents()
     check_ubus()
@@ -1036,6 +1439,14 @@ def main() -> int:
     check_sqm_sync()
     check_contracts()
     check_boot_policy_rcd()
+    check_self_hosted_runner()
+    check_undo()
+    check_vm_tests()
+    check_release_gate()
+    check_secure_context()
+    check_restored_after_upgrade()
+    check_busybox_flock()
+    check_burrow_http_body()
     check_apk_feeds_and_footstrap()
     check_ap_bssid_phy()
     check_multi_radio_hostapd()
@@ -1046,6 +1457,8 @@ def main() -> int:
     check_flash_wear()
     check_flint2_only()
     check_openwrt_ci_manual()
+    check_wifi_makefiles_and_pins()
+    check_firmware_build_config()
     check_image_packages()
     if errors:
         print(f"check-milkflint: {len(errors)} problem(s)")

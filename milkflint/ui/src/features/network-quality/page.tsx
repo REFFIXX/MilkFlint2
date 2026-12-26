@@ -391,12 +391,12 @@ export function NetworkQualityPage(): ReactElement {
   return (
     <>
       <PageHeader
-        title="Network quality"
+        title="Network Quality"
         description="Latency to your gateway, the internet and DNS, measured continuously."
         actions={
           form !== undefined && (
             <PowerSwitch
-              name="Network quality"
+              name="Network Quality"
               on={form.enabled}
               saved={data?.enabled}
               onChange={(v) => {
@@ -467,7 +467,16 @@ export function NetworkQualityPage(): ReactElement {
                   />
                 </Field>
               )}
-              <Field id="nq-dns" label="DNS test domain" hint="Queried against your active DNS servers." error={errors.dnsDomain}>
+              <Field
+                id="nq-dns"
+                label="DNS test domain"
+                {...explain(
+                  'Looked up at each DNS server your devices’ lookups go to. Works with MilkFlint’s DNS page, your ISP’s servers, or AdGuard Home / Unbound.',
+                  ['milkflint.netquality.dns_domain'],
+                  { recommended: 'Leave at default' },
+                )}
+                error={errors.dnsDomain}
+              >
                 <Input
                   id="nq-dns"
                   className="font-mono"
@@ -499,7 +508,15 @@ export function NetworkQualityPage(): ReactElement {
                   }}
                 />
               </Field>
-              <Field id="nq-interval" label="Measure every">
+              <Field
+                id="nq-interval"
+                label="Measure every"
+                {...explain(
+                  'How often a round of measurements runs. Shorter intervals catch brief spikes; longer ones use slightly less CPU.',
+                  ['milkflint.netquality.interval'],
+                  { recommended: '5 or 10 seconds' },
+                )}
+              >
                 <Select
                   value={form.interval}
                   onValueChange={(v) => {

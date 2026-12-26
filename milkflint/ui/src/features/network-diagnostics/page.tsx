@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { type ReactElement, type SubmitEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { CardHeading } from '@/components/card-heading';
+import { explain } from '@/components/explain';
 import { Field } from '@/components/field';
 import { PageHeader } from '@/components/layout/page-header';
 import { Answer, AnswerCell, Figure, GoLink } from '@/components/page-kit';
@@ -74,8 +75,8 @@ type DiagTab = 'tools' | 'phy' | 'neighbors' | 'routes';
 const TABS: readonly { id: DiagTab; label: string }[] = [
   { id: 'tools', label: 'Tools' },
   { id: 'phy', label: 'WAN & PHY' },
-  { id: 'neighbors', label: 'Neighbour table' },
-  { id: 'routes', label: 'Routing table' },
+  { id: 'neighbors', label: 'Neighbour Table' },
+  { id: 'routes', label: 'Routing Table' },
 ];
 
 function msLabel(ms: number | null | undefined): string {
@@ -116,7 +117,7 @@ function HealthStrip({
             <Badge variant="destructive">Down</Badge>
           )
         }
-        action={<GoLink href={href(isAp ? 'mode' : 'internet')}>{isAp ? 'Operating mode' : 'Internet settings'}</GoLink>}
+        action={<GoLink href={href(isAp ? 'mode' : 'internet')}>{isAp ? 'Operating Mode' : 'Internet settings'}</GoLink>}
       >
         {failed ? (
           'Could not read interface status.'
@@ -567,7 +568,7 @@ function PhyTab({
       if (r.ok) {
         setNotice({
           ok: true,
-          text: `Restarted link on ${name}. Wait a few seconds and refresh. If the 2.5G WAN PHY link stays wedged, a full power cycle may be needed.`,
+          text: `Restarted link on ${name}. Wait a few seconds and refresh. If the link stays wedged, a full power cycle may be needed.`,
         });
         if (timerRef.current !== undefined) window.clearTimeout(timerRef.current);
         timerRef.current = window.setTimeout(onRefresh, 3000);
@@ -589,7 +590,7 @@ function PhyTab({
       <Card className="pb-0">
         <CardHeading
           title="Ethernet & WAN PHY health"
-          description="Live link speed, duplex, carrier flaps, hardware error counters, and gentle link bounce (2.5G WAN PHY)."
+          description="Live link speed, duplex, carrier flaps, hardware error counters, and gentle link bounce (2.5G WAN)."
           action={
             <Button variant="outline" size="sm" disabled={loading} onClick={onRefresh}>
               <RefreshCwIcon className={cn(loading && 'animate-spin')} /> Refresh
@@ -679,7 +680,7 @@ function PhyTab({
                           {p.carrier_changes} flaps · {p.rx_errors}/{p.tx_errors} err · {p.rx_crc_errors} CRC
                         </p>
                       </div>
-                      {canBounce ? (
+                      {canBounce && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -691,8 +692,6 @@ function PhyTab({
                           {bouncing === p.name ? <LoaderCircleIcon className="animate-spin" /> : <RefreshCwIcon />}
                           Bounce
                         </Button>
-                      ) : (
-                        <Badge variant="outline">Conduit</Badge>
                       )}
                     </li>
                   );
@@ -892,7 +891,7 @@ export function NetworkDiagnosticsPage(): ReactElement {
   return (
     <>
       <PageHeader
-        title="Network diagnostics"
+        title="Network Diagnostics"
         description="Test reachability, latency, DNS resolution, WAN PHY counters, routes, and nearby neighbours."
         actions={
           <Button
@@ -968,7 +967,10 @@ export function NetworkDiagnosticsPage(): ReactElement {
                   <Field
                     id="diagnostics-target"
                     label="Host or IP address"
-                    hint={activeTool?.help}
+                    {...explain(
+                      `${activeTool?.help ?? ''} Input is validated before running and limited to 253 characters with safe host/IP syntax.`,
+                      [],
+                    )}
                     error={target.trim() !== '' ? targetError : undefined}
                   >
                     <Input
@@ -1005,7 +1007,14 @@ export function NetworkDiagnosticsPage(): ReactElement {
                     ))}
                   </div>
 
-                  <Field id="diagnostics-family" label="IP version">
+                  <Field
+                    id="diagnostics-family"
+                    label="IP version"
+                    {...explain(
+                      'Auto picks IPv6 for IPv6 addresses and IPv4 otherwise. Force IPv4 or IPv6 to test dual-stack hosts separately.',
+                      [],
+                    )}
+                  >
                     <Select
                       value={family}
                       onValueChange={(v) => {

@@ -298,6 +298,7 @@ const citySchema = z
   .object({
     code: z.string(),
     name: z.string().optional(),
+    gateway_count: z.number().optional(),
   })
   .loose();
 
@@ -306,9 +307,13 @@ const countrySchema = z
     code: z.string(),
     name: z.string().optional(),
     display_name: z.string().optional(),
+    gateway_count: z.number().optional(),
     cities: z.array(citySchema).optional(),
   })
   .loose();
+
+export type BurrowCountry = z.output<typeof countrySchema>;
+export type BurrowCity = z.output<typeof citySchema>;
 
 const locationsSchema = z
   .object({
@@ -316,10 +321,10 @@ const locationsSchema = z
     state: z.string().optional(),
     error: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
     countries: z.array(countrySchema).optional(),
+    fetch: z.record(z.string(), z.unknown()).optional(),
   })
   .loose();
 
-export type BurrowCountry = z.output<typeof countrySchema>;
 export type BurrowLocations = z.output<typeof locationsSchema>;
 
 const relaySchema = z
@@ -328,6 +333,7 @@ const relaySchema = z
     name: z.string().optional(),
     country: z.string().optional(),
     city: z.string().optional(),
+    city_code: z.string().optional(),
   })
   .loose();
 
@@ -339,71 +345,75 @@ const serversSchema = z
     error: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
     paged: z.boolean().optional(),
     relays: z.array(relaySchema).optional(),
-    next: z.number().optional(),
-    generation: z.union([z.string(), z.number()]).optional(),
+    next: z.number().nullable().optional(),
+    generation: z.unknown().optional(),
     total: z.number().optional(),
   })
   .loose();
 
-export async function getBurrowLocations(account: string, provider?: string, instance?: string): Promise<BurrowLocations> {
-  return await call(
-    'burrow',
-    'locations',
-    { account, ...(provider !== undefined ? { provider } : {}), ...(instance !== undefined ? { instance } : {}) },
-    locationsSchema,
-  );
+const refreshSchema = z
+  .object({
+    started: z.boolean().optional(),
+    already_running: z.boolean().optional(),
+    error: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
+    state: z.string().optional(),
+    fetch: z.record(z.string(), z.unknown()).optional(),
+  })
+  .loose();
+
+export async function getBurrowLocations(account: string): Promise<BurrowLocations> {
+  return await call('burrow', 'locations', { account }, locationsSchema);
 }
 
-export function refreshBurrowLocations(account: string, provider?: string, instance?: string): Promise<void> {
-  return execBurrow('refresh_locations', {
-    account,
-    ...(provider !== undefined ? { provider } : {}),
-    ...(instance !== undefined ? { instance } : {}),
-  });
+export async function refreshBurrowLocations(account: string): Promise<void> {
+  const res = await call('burrow', 'refresh_locations', { account }, refreshSchema);
+  const err = burrowError(res);
+  if (err !== undefined) throw new Error(err);
 }
 
-async function fetchServerPage(
+export async function getBurrowRefreshStatus(account: string): Promise<string> {
+  const res = await call('burrow', 'refresh_status', { account }, refreshSchema);
+  const err = burrowError(res);
+  if (err !== undefined) throw new Error(err);
+  return res.state ?? 'idle';
+}
+
+async function serversPage(
   account: string,
   locations: readonly string[],
-  offset?: number,
+  hopMode: string,
+  offset: number,
 ): Promise<z.output<typeof serversSchema>> {
-  return await call(
-    'burrow',
-    'servers',
-    {
-      account,
-      locations: [...locations],
-      ...(offset !== undefined ? { offset } : {}),
-    },
-    serversSchema,
-  );
+  return await call('burrow', 'servers', { account, locations: [...locations], hop_mode: hopMode, offset }, serversSchema);
 }
 
-export async function getBurrowServers(account: string, locations: readonly string[] = []): Promise<BurrowRelay[]> {
-  const first = await fetchServerPage(account, locations);
-  const err = burrowError(first);
-  if (first.paged === true && first.error !== undefined) {
+/** Every relay for the chosen locations, walking pages when Burrow asks. */
+export async function getBurrowServers(account: string, locations: readonly string[], hopMode: string): Promise<BurrowRelay[]> {
+  if (locations.length === 0) return [];
+  const first = await serversPage(account, locations, hopMode, 0);
+  const firstErr = burrowError(first);
+  if (first.paged === true && firstErr !== undefined) {
     const relays: BurrowRelay[] = [];
     let offset = 0;
-    let generation: string | number | undefined;
+    let generation: unknown;
     for (let pages = 0; pages < 1000; pages++) {
-      const page = await fetchServerPage(account, locations, offset);
-      const pageErr = burrowError(page);
-      if (pageErr !== undefined) throw new Error(pageErr);
-      if (generation !== undefined && page.generation !== undefined && page.generation !== generation) {
+      const page = await serversPage(account, locations, hopMode, offset);
+      const err = burrowError(page);
+      if (err !== undefined) throw new Error(err);
+      if (generation !== undefined && page.generation !== generation) {
         relays.length = 0;
         offset = 0;
         generation = undefined;
         continue;
       }
-      generation = page.generation ?? generation;
+      generation = page.generation;
       relays.push(...(page.relays ?? []));
-      if (page.next === undefined) return relays;
+      if (page.next === null || page.next === undefined) return relays;
       if (page.next <= offset) throw new Error('The router sent an incomplete server list.');
       offset = page.next;
     }
     throw new Error('The router sent an incomplete server list.');
   }
-  if (err !== undefined) throw new Error(err);
+  if (firstErr !== undefined) throw new Error(firstErr);
   return first.relays ?? [];
 }

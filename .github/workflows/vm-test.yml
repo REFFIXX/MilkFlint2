@@ -1,0 +1,86 @@
+name: VM test
+
+# Builds the firmware's packages for a PC, starts them in a virtual machine, and
+# turns the features on, restarts, and upgrades from the last release with the
+# settings kept (milkflint/vm-tests). A release waits for this:
+# build-openwrt.yml calls it. To test a branch, push it as vm-test/<name>.
+#
+# Never add pull_request here: all of it runs on a person's own PC, which has KVM
+# and QEMU (package qemu-system-x86, and the runner's user in the group kvm).
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to test. Empty is the commit of the run.
+        default: ""
+        type: string
+  workflow_dispatch:
+  push:
+    branches:
+      - "vm-test/**"
+
+permissions:
+  contents: read
+
+# one tree, so one build at a time
+concurrency:
+  group: openwrt-vm-build-tree
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Build, turn on, restart, upgrade
+    if: github.repository == 'REFFIXX/MilkFlint2'
+    runs-on: [self-hosted, linux, x64, milkflint2]
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # WSL adds the PATH of Windows, and OpenWrt cannot build with its spaces
+      - name: Use only the tools of Linux
+        run: echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      # The runner of MilkFlint4 is on the same PC, and one build needs all of it
+      - name: Wait for the other build on this PC
+        run: scripts/wait-for-pc.sh
+
+      - name: QEMU with KVM
+        run: test -w /dev/kvm && qemu-system-x86_64 --version
+
+      - name: Build this commit, and the last release if it is not kept yet
+        run: |
+          rm -rf vm-images
+          milkflint/vm-tests/build-images.sh vm-images
+
+      - name: The browser of this checkout
+        working-directory: milkflint/ui
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install chromium
+
+      - name: Test
+        run: |
+          cat vm-images/old.txt
+          export PATH="$HOME/.local/bin:$PATH"
+          python3 milkflint/vm-tests/run.py vm-images --out vm-test-results
+
+      - name: Keep the logs and pictures of a failed test
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vm-test-results
+          path: |
+            vm-test-results/*.log
+            vm-test-results/*.txt
+            vm-test-results/*-pages/
+          if-no-files-found: ignore
+          retention-days: 14

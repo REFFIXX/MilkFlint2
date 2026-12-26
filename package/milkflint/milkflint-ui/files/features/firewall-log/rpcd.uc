@@ -1,10 +1,10 @@
 // Firewall log. The package (luci-app-log-viewer) has no ubus object of its
 // own: it logs through nftables and answers through helper programs. This
-// wraps those helpers. The inits stay off until the page sets the watch on
-// and calls sync.
+// wraps those helpers. The inits follow the page's switch: milkflint-firewall-log
+// matches them at boot, and sync after a save.
 'use strict';
 
-import { access, chmod, open, popen, readfile, rename, rmdir, stat, unlink, mkdir } from 'fs';
+import { access, chmod, open, popen, readfile, rename, unlink, mkdir, writefile } from 'fs';
 import { cursor } from 'uci';
 
 function sh(cmd) {
@@ -98,6 +98,14 @@ function row_of(line, geo) {
 	};
 }
 
+// The downloaded database, or until there is one, the one in the image.
+function geo_env() {
+	if (access('/usr/share/GeoIP/GeoLite2-Country.mmdb', 'r') == true)
+		return '';
+	return access('/usr/share/milkflint/geoip/GeoLite2-Country.mmdb', 'r') == true
+		? 'GEOIP_DB_DIR=/usr/share/milkflint/geoip ' : '';
+}
+
 function geo_for(sources) {
 	let args = '';
 	let n = 0;
@@ -113,7 +121,7 @@ function geo_for(sources) {
 	let found = false;
 	if (n == 0 || access('/usr/bin/flint4-geoip', 'x') != true)
 		return { map: geo, found: found };
-	for (let line in split(sh('/usr/bin/flint4-geoip --batch' + args), '\n')) {
+	for (let line in split(sh(geo_env() + '/usr/bin/flint4-geoip --batch' + args), '\n')) {
 		const obj = read_json(trim(line));
 		if (type(obj) != 'object' || type(obj.ip) != 'string')
 			continue;
@@ -127,10 +135,6 @@ function geo_for(sources) {
 }
 
 const KEY = '/etc/milkflint/maxmind.key';
-const GEOIP_DIR = '/tmp/log-viewer';
-const GEOIP_STATUS = `${GEOIP_DIR}/geoip-update.status`;
-const GEOIP_LOCK = `${GEOIP_DIR}/geoip-update.lock`;
-const GEOIP_LOCK_TTL = 600;
 
 function key_ok(value) {
 	return type(value) == 'string' && length(value) > 0 && length(value) <= 80 && match(value, /^[A-Za-z0-9_]+$/) != null;
@@ -139,6 +143,8 @@ function key_ok(value) {
 function has_key() {
 	return access(KEY, 'r') == true;
 }
+
+const UPDATE_STATUS = '/tmp/log-viewer/geoip-update.status';
 
 function zones_ready() {
 	return access('/usr/share/GeoIP/zones/.ready', 'r') == true;
@@ -154,8 +160,8 @@ return {
 					watch = read_json(trim(sh('/usr/sbin/infra-port-watch get')));
 				let geo = null;
 				if (access('/usr/bin/flint4-geoip', 'x') == true)
-					geo = read_json(trim(sh('/usr/bin/flint4-geoip --status')));
-				const upd = read_json(trim(readfile('/tmp/log-viewer/geoip-update.status') ?? ''));
+					geo = read_json(trim(sh(geo_env() + '/usr/bin/flint4-geoip --status')));
+				const upd = read_json(trim(readfile(UPDATE_STATUS) ?? ''));
 				const w = type(watch) == 'object' ? watch : {};
 				const g = type(geo) == 'object' ? geo : {};
 				const u = type(upd) == 'object' ? upd : {};
@@ -178,7 +184,7 @@ return {
 			}
 		},
 		events: {
-			args: { verdict: '', protocol: '', limit: 0, search: '' },
+			args: { verdict: '', protocol: '', search: '', limit: 50 },
 			call: function(req) {
 				if (access('/usr/sbin/log-viewer-query', 'x') != true)
 					return { total: 0, rows: [], geoip: false };
@@ -238,6 +244,8 @@ return {
 					system('/etc/init.d/log-viewer-history stop >/dev/null 2>&1');
 					system('/etc/init.d/log-viewer-history disable >/dev/null 2>&1');
 				}
+				// starts or stops the automatic country database update
+				system('/etc/init.d/milkflint-firewall-log restart >/dev/null 2>&1');
 				return { enabled: on };
 			}
 		},
@@ -248,22 +256,14 @@ return {
 					bin = '/usr/libexec/milkflint/maxmind-geo';
 				if (access(bin, 'x') != true)
 					return { started: false };
-				mkdir('/tmp/log-viewer', 0o755);
-				const now = time();
-				const upd = read_json(trim(readfile(GEOIP_STATUS) ?? ''));
-				const ust = stat(GEOIP_STATUS);
-				if (type(upd) == 'object' && upd.state == 'running' && ust && (now - ust.mtime) < GEOIP_LOCK_TTL)
-					return { started: false, busy: true };
-				const lst = stat(GEOIP_LOCK);
-				if (lst && (now - lst.mtime) >= GEOIP_LOCK_TTL)
-					rmdir(GEOIP_LOCK);
-				if (!mkdir(GEOIP_LOCK, 0o700))
-					return { started: false, busy: true };
-				const rc = system("sh -c 'trap \"rmdir \\\"$1\\\" 2>/dev/null\" EXIT INT TERM; \"$2\"' _ " + GEOIP_LOCK + ' ' + bin + ' </dev/null >/tmp/log-viewer/geoip-update.out 2>&1 &');
-				if (rc != 0) {
-					rmdir(GEOIP_LOCK);
-					return { started: false };
-				}
+				mkdir('/tmp/log-viewer');
+				// The job starts in the background. Without this the page can read the state
+				// of the last download first, and then it does not look again.
+				writefile(UPDATE_STATUS, '{"state":"running","message":"The download has started."}\n');
+				// A job that ends without saying why must not leave the page waiting.
+				system(`(${bin} </dev/null >/tmp/log-viewer/geoip-update.out 2>&1 ||
+					grep -qE '"state":"(error|failed|busy)"' ${UPDATE_STATUS} ||
+					printf '{"state":"failed","message":"The download stopped before it finished."}\\n' >${UPDATE_STATUS}) >/dev/null 2>&1 &`);
 				return { started: true };
 			}
 		},
@@ -289,10 +289,11 @@ return {
 				const f = open(tmp, 'w', 0o600);
 				if (!f)
 					return { ok: false, error: 'write' };
-				f.write(key + '\n');
-				f.close();
-				chmod(tmp, 0o600);
-				rename(tmp, KEY);
+				const all = f.write(key + '\n') == length(key) + 1;
+				if (f.close() != true || !all || !chmod(tmp, 0o600) || system([ 'fsync', tmp ]) != 0 || !rename(tmp, KEY)) {
+					unlink(tmp);
+					return { ok: false, error: 'write' };
+				}
 				return { ok: true };
 			}
 		}
