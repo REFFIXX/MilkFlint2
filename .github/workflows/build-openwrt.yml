@@ -22,9 +22,12 @@ on:
       - AGENTS.md
       - README.md
       - docs/**
+      - milkflint/milkflint4-sync.json
+      - milkflint/own-changes.json
       - milkflint/router-tests/**
       - milkflint/ui/tests/**
       - scripts/require-green-check.py
+      - scripts/sync-from-milkflint4.py
   workflow_dispatch:
     inputs:
       clean:
