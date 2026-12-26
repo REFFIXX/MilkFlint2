@@ -23,8 +23,10 @@ on:
 permissions:
   contents: read
 
+# github.workflow is the caller's name when build-openwrt.yml calls this, so its run and the
+# push run of the same commit do not cancel each other
 concurrency:
-  group: router-tests-${{ github.ref }}
+  group: router-tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
