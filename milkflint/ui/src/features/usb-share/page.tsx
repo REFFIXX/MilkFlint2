@@ -110,7 +110,8 @@ export function UsbSharePage(): ReactElement {
         })
         .catch(() => undefined);
     };
-    ask();
+    // Not at once: when the two answers do not agree about a format that runs,
+    // the page would ask again and again without a pause.
     const timer = window.setInterval(ask, 1000);
     return () => {
       ended = true;

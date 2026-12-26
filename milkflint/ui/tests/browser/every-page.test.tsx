@@ -1,5 +1,6 @@
 // Every page, on a router that does not answer the way it should: a page may
-// say that something went wrong, but it must never fall over. `odd` makes its
+// say that something went wrong, but it must never fall over, and never ask
+// the router without a pause. `odd` makes its
 // answers from the page's own schema (tests/browser/odd-answers.ts), so they
 // are all answers the page says it can read. VITE_RUNS=50 VITE_SEED=7 looks further.
 import { Component, type ReactElement, type ReactNode, Suspense } from 'react';
@@ -81,9 +82,11 @@ async function open(id: (typeof featureIds)[number]): Promise<string | undefined
   const screen = await render(page);
   await expect.poll(() => crash !== undefined || screen.container.querySelector('[data-testid="loading"]') === null).toBe(true);
   // the first answers, and what the page asks after them
+  const before = router.calls;
   for (let quiet = 0, seen = router.calls; quiet < 3; seen = router.calls) {
     await new Promise((r) => setTimeout(r, 12));
     quiet = seen === router.calls ? quiet + 1 : 0;
+    if (router.calls - before > 300) crash ??= 'it asks the router again and again, without a pause';
     if (crash !== undefined) break;
   }
   await cleanup();
