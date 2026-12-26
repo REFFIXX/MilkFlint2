@@ -1,4 +1,4 @@
-// Hundreds of random edits of VLANs & Ports, each on what the one before left on the router. The
+// Hundreds of random edits of VLANs & Ports, and moves of the internet port, each on what the one before left on the router. The
 // rules at the end of each step must hold whatever a person clicks. A failure prints the seed and the steps, so the same run can be played again.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -14,21 +14,26 @@ import {
   type VlanState,
 } from '../src/features/vlans/model.ts';
 import { buildPendingChanges } from '../src/features/vlans/pending.ts';
-import { type Section, list } from '../src/lib/api/uci.ts';
+import { portRoleChanges } from '../src/features/internet/model.ts';
+import { list, type Section, str } from '../src/lib/api/uci.ts';
 import { applied, section } from './uci-fixture.ts';
 
 const PORTS = ['p1', 'p2', 'p3', 'p4'];
+const ALL = ['wan0', ...PORTS];
 const RUNS = Number(process.env['RUNS'] ?? 150);
 const STEPS = 12;
 
 type Configs = Record<'network' | 'dhcp' | 'firewall' | 'wireless' | 'milkflint', Section[]>;
 
-const fresh = (): Configs => ({
+const MAC = '02:11:22:33:44:55';
+/** `tagged`: a provider that wants a VLAN and knows one address. */
+const fresh = (tagged = false): Configs => ({
   network: [
     section('interface', 'loopback', { proto: 'static', device: 'lo', ipaddr: '127.0.0.1' }),
     section('device', 'br_lan', { type: 'bridge', name: 'br-lan', ports: PORTS }),
     section('interface', 'lan', { proto: 'static', device: 'br-lan', ipaddr: '192.168.1.1', netmask: '255.255.255.0' }),
-    section('interface', 'wan', { proto: 'dhcp', device: 'wan0' }),
+    section('interface', 'wan', { proto: 'dhcp', device: tagged ? 'wan0.35' : 'wan0' }),
+    section('device', 'wan0_dev', { name: 'wan0', macaddr: MAC }),
     section('interface', 'other', { proto: 'none', device: 'br-other' }),
     section('device', 'br_guest', { type: 'bridge', name: 'br-guest', bridge_empty: '1' }),
     section('interface', 'guest', { proto: 'static', device: 'br-guest', ipaddr: '192.168.9.1', netmask: '255.255.255.0' }),
@@ -72,7 +77,8 @@ function dice(seed: number): (n: number) => number {
 }
 
 function edit(d: VlanDraft, roll: (n: number) => number, state: VlanState): VlanDraft {
-  const some = (): string[] => PORTS.filter(() => roll(3) === 0);
+  const lan = ALL.filter((p) => p !== state.wanPort);
+  const some = (): string[] => lan.filter(() => roll(3) === 0);
   const untaggedPorts = roll(2) === 0 ? d.untaggedPorts : some();
   const taggedPorts = (roll(2) === 0 ? d.taggedPorts : some()).filter((p) => !untaggedPorts.includes(p));
   return {
@@ -91,7 +97,8 @@ function edit(d: VlanDraft, roll: (n: number) => number, state: VlanState): Vlan
 test('random edits of the VLANs never lose a port, a guest network, or a rule of somebody else', () => {
   for (let seed = 1; seed <= RUNS; seed++) {
     const roll = dice(seed * 7919);
-    let now = fresh();
+    const start = fresh(seed % 2 === 0);
+    let now = fresh(seed % 2 === 0);
     const steps: string[] = [];
     const say = (text: string): string => `${text}\nseed ${String(seed)}:\n  ${steps.join('\n  ')}`;
     const save = (what: string, changes: ReturnType<typeof saveVlanChanges>): void => {
@@ -104,7 +111,21 @@ test('random edits of the VLANs never lose a port, a guest network, or a rule of
     };
     const rules = (): void => {
       const state = load(now);
-      for (const p of PORTS) {
+      const wan =
+        str(
+          now.network.find((x) => x['.name'] === 'wan'),
+          'device',
+        ) ?? '';
+      const socket = wan.split('.')[0] ?? '';
+      assert.equal(wan, seed % 2 === 0 ? `${socket}.35` : socket, say('the VLAN of the provider is gone'));
+      assert.deepEqual(
+        now.network.filter((x) => x['macaddr'] !== undefined).map((x) => [x['name'], x['macaddr']]),
+        [[socket, MAC]],
+        say('the address that the provider knows is not on the internet port'),
+      );
+      for (const b of now.network)
+        assert.ok(!list(b, 'ports').some((p) => p.split('.')[0] === socket), say(`the internet port is in ${b['.name']} too`));
+      for (const p of ALL.filter((x) => x !== socket)) {
         const plain = state.networks.filter((n) => n.untaggedPorts.includes(p));
         assert.ok(plain.length <= 1, say(`${p} is in ${plain.map((n) => n.id).join(' and ')} without a tag`));
         assert.ok(
@@ -158,7 +179,15 @@ test('random edits of the VLANs never lose a port, a guest network, or a rule of
       const state = load(now);
       const own = state.networks.filter((n) => n.kind === 'custom');
       const pick = own[roll(Math.max(1, own.length))];
-      const what = roll(6);
+      const what = roll(7);
+      if (what === 6) {
+        const port = ALL[roll(ALL.length)] ?? 'p1';
+        const move = portRoleChanges(now.network, ALL, port);
+        assert.ok(move.ok, say(`the internet can't move to ${port}`));
+        save(`internet to ${port}`, move.changes);
+        rules();
+        continue;
+      }
       if (what <= 1 || pick === undefined) {
         const draft = edit(newVlanDraft(state), roll, state);
         if (Object.keys(validateVlanDraft(draft, state)).length > 0) continue;
@@ -170,7 +199,8 @@ test('random edits of the VLANs never lose a port, a guest network, or a rule of
       } else if (what === 3) {
         save(`delete ${pick.id}`, deleteVlanChanges(pick, state));
       } else if (what === 4) {
-        const port = PORTS[roll(PORTS.length)] ?? 'p1';
+        const port = ALL[roll(ALL.length)] ?? 'p1';
+        if (port === state.wanPort) continue;
         const target = roll(3) === 0 ? 'lan' : pick.id;
         // the page keeps a port that carries another VLAN with a tag
         if (state.networks.some((n) => n.id !== target && n.taggedPorts.includes(port))) continue;
@@ -190,11 +220,18 @@ test('random edits of the VLANs never lose a port, a guest network, or a rule of
       save(`delete ${net.id}`, deleteVlanChanges(net, state));
       rules();
     }
+    const back = portRoleChanges(now.network, ALL, 'wan0');
+    assert.ok(back.ok);
+    save('internet to wan0', back.changes);
+    rules();
     const home = load(now).networks.find((n) => n.id === 'lan');
     assert.deepEqual([...(home?.untaggedPorts ?? [])].sort(), PORTS, say('not every port came home'));
-    for (const [config, before] of Object.entries(fresh()))
+    for (const [config, before] of Object.entries(start))
       assert.deepEqual(
-        now[config as keyof Configs].map((s) => s['.name']).sort(),
+        now[config as keyof Configs]
+          .map((s) => s['.name'])
+          .filter((n) => !/^p\d_dev$/.test(n)) // the empty note of a port that was the internet port
+          .sort(),
         before.map((s) => s['.name']).sort(),
         say(`${config} is not as it was`),
       );

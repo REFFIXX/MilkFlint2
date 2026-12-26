@@ -1,5 +1,5 @@
 {
-  "commit": "387528f92f43a39f6dddeb9702a83fc8f29fd06b",
+  "commit": "a0ec67d17828b672fd23067894b35049af01f650",
   "words": [
     ["MilkFlint4", "MilkFlint2"],
     ["milkflint4", "milkflint2"],
@@ -30,6 +30,7 @@
     "milkflint/router-tests/boards.uc"
   ],
   "skip": [
+    "scripts/projects.py",
     "milkflint/milkflint4-sync.json",
     "milkflint/own-changes.json",
     "milkflint/logo.svg",
