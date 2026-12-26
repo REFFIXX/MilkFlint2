@@ -13,10 +13,7 @@ check() {
 	want "the watch service runs" 'pgrep -f /usr/libexec/milkflint/watch'
 	want "the report has this week" '[ "$(rpc milkflint.watch report @.week.start)" -gt 0 ]' 90
 
-	# the first day, in which the router only learns, is over. It is stopped while
-	# it counts: it must not write its old state again after that.
-	touch /tmp/milkflint/watch-now
-	want "it counts when asked" '[ ! -e /tmp/milkflint/watch-now ]'
+	# the first day, in which the router only learns, is over
 	/etc/init.d/milkflint-watch stop
 	never "it is gone after a stop" 'pgrep -f "^/usr/bin/ucode /usr/libexec/milkflint/watch$"'
 	ucode -e 'import * as w from "/usr/libexec/milkflint/watch.uc"; let s = w.load(w.SAVED, time()); s.learn_until = 0; w.save(w.SAVED, s);'

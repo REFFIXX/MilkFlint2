@@ -51,7 +51,7 @@ Say hello to the drop. It is half full of milk, it smiles, and it wears the numb
 
 ### Other pages
 
-- **Weekly Report**: a report that you clear while the router counts stays cleared.
+- **Weekly Report**: a report that you clear stays cleared.
 - **USB sharing** no longer asks the router without a pause when a format of a disk ends in an odd way.
 
 ### Safer
