@@ -6,7 +6,7 @@ OpenWrt firmware for **GL-MT6000 (Flint 2)** · MT7986A · kernel **6.18** · `m
 
 - **MilkFlint4 comes first.** This firmware is MilkFlint4 for the Flint 2: the same code, without what the Flint 2 has no hardware for. A fix or a feature that both can use goes into MilkFlint4, and comes here with its next release. Only what is about this board is changed here. See **Following MilkFlint4**.
 - **Base:** OpenWrt `main` `204b548ec5`, the one of MilkFlint4 3.2.7.
-- **Version:** `milkflint/diffconfig` → `CONFIG_VERSION_NUMBER` (currently **1.0.8**). Tags: `v*`. Firmware CI: `build-openwrt.yml` runs on the owner's self-hosted runner for each push to `main` (artifact) and each `v*` tag (GitHub release). `build-firmware.yml` is the manual build on GitHub's runners; `build-openwrt.yml` runs its steps by name through `scripts/workflow-step.py`.
+- **Version:** `milkflint/diffconfig` → `CONFIG_VERSION_NUMBER` (currently **1.0.8**). Tags: `v*`. Firmware CI: `build-openwrt.yml` runs on the owner's self-hosted runner for each push to `main` (artifact) and each `v*` tag (GitHub release). A push to `main` builds nothing when it changes only files of its `paths-ignore` list, or when a `v*` tag is on the same commit. `build-firmware.yml` is the manual build on GitHub's runners; `build-openwrt.yml` runs its steps by name through `scripts/workflow-step.py`.
 - **Release notes:** `docs/RELEASE-*.md`. GitHub release publishes from that workflow after a successful world build.
 - **Pull-request gate** (`.github/workflows/check.yml`, also on push to `main`):
   - `python3 scripts/check-milkflint.py`
