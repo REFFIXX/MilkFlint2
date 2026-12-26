@@ -2,7 +2,7 @@
 
 OpenWrt `main` · kernel **6.18.68** · GL.iNet GL-MT6000 (Flint 2) only · **Monokai milk** theme.
 
-This version brings MilkFlint2 up to MilkFlint4 3.2.7: everything from there that the Flint 2 has the hardware for.
+The biggest MilkFlint2 update so far. It brings everything from MilkFlint4 3.2.5, 3.2.6, and 3.2.7 that the Flint 2 has the hardware for.
 
 **In short**
 
@@ -92,7 +92,10 @@ This version brings MilkFlint2 up to MilkFlint4 3.2.7: everything from there tha
 
 ## Upgrade
 
-- Keep settings from 1.0.0 up to 1.0.3. From GL.iNet stock or official OpenWrt, leave Keep settings off.
+- **From MilkFlint2 1.0.0 up to 1.0.3:** leave **Keep settings** on.
+- **From GL.iNet stock or official OpenWrt:** turn **Keep settings** off.
+- Use the file that ends in `squashfs-sysupgrade.bin`. The router restarts by itself after 3 to 5 minutes.
+- After the upgrade, make your USB shares again.
 
 ## On-router checks
 
