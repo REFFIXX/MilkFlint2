@@ -18,7 +18,7 @@
 <p align="center">
   <b><a href="https://milkflint.dk/demo2/">▶ Try the live demo</a></b> &nbsp;·&nbsp;
   <a href="https://github.com/REFFIXX/MilkFlint2/releases/latest">Download</a> &nbsp;·&nbsp;
-  <a href="#install">Install</a> &nbsp;·&nbsp;
+  <a href="#-install">Install</a> &nbsp;·&nbsp;
   <a href="https://github.com/REFFIXX/MilkFlint2/wiki">Wiki</a> &nbsp;·&nbsp;
   <a href="https://github.com/REFFIXX/MilkFlint2/wiki/FAQ">FAQ</a>
 </p>
@@ -36,7 +36,7 @@
 
 Have a **Flint 4**? Its sister is **[MilkFlint4](https://github.com/REFFIXX/MilkFlint4)**: the same UI, the same OpenWrt, and the same fixes.
 
-## Take a look
+## ![](https://img.shields.io/badge/%E2%97%8F-a9dc76?style=flat-square) Take a look
 
 Every picture opens that page in the **[live demo](https://milkflint.dk/demo2/)**. No login and no router needed.
 
@@ -55,7 +55,7 @@ Every picture opens that page in the **[live demo](https://milkflint.dk/demo2/)*
   </tr>
 </table>
 
-## Features
+## ![](https://img.shields.io/badge/%E2%97%8F-ff6188?style=flat-square) Features
 
 <table>
   <tr>
@@ -124,7 +124,7 @@ Every picture opens that page in the **[live demo](https://milkflint.dk/demo2/)*
 
 **Quiet by default.** Wi‑Fi, sharing, blocking, VPN, and Smart Queue stay **off until you turn them on**.
 
-## Install
+## ![](https://img.shields.io/badge/%E2%97%8F-fc9867?style=flat-square) Install
 
 **1. Download** the file that ends in `sysupgrade.bin` from the [latest release](https://github.com/REFFIXX/MilkFlint2/releases/latest):
 
@@ -175,7 +175,7 @@ sysupgrade -n /tmp/milkflint2-*-glinet_gl-mt6000-squashfs-sysupgrade.bin
 
 More help: [Install](https://github.com/REFFIXX/MilkFlint2/wiki/Install) · [First Setup](https://github.com/REFFIXX/MilkFlint2/wiki/First-Setup) · [Troubleshooting](https://github.com/REFFIXX/MilkFlint2/wiki/Troubleshooting)
 
-## The router
+## ![](https://img.shields.io/badge/%E2%97%8F-78dce8?style=flat-square) The router
 
 | | GL.iNet Flint 2 (`GL-MT6000`) |
 |---|---|
@@ -228,7 +228,7 @@ More is one click away in **Software & Packages** (`apk`).
 
 </details>
 
-## Tested before every release
+## ![](https://img.shields.io/badge/%E2%97%8F-ab9df2?style=flat-square) Tested before every release
 
 A release goes out only after it passes all of these:
 
@@ -236,9 +236,7 @@ A release goes out only after it passes all of these:
 - **Real packets** through the firewall, Device Control, and the VPN, to see what gets through and what does not.
 - **The image itself**, to see that no package is missing.
 
-A virtual router has no Flint 2 radios or switch. Your reports from a real one are gold: [tell us how it goes](https://github.com/REFFIXX/MilkFlint2/issues).
-
-## Releases
+## ![](https://img.shields.io/badge/%E2%97%8F-ffd866?style=flat-square) Releases
 
 ### 1.0.8
 
@@ -250,7 +248,7 @@ DNS servers for each network on **VLANs & ports**, and AdGuard Home 1.0.3 with i
 
 All downloads are in [Releases](https://github.com/REFFIXX/MilkFlint2/releases).
 
-## Help and links
+## ![](https://img.shields.io/badge/%E2%97%8F-a9dc76?style=flat-square) Help and links
 
 | | |
 |---|---|
@@ -260,6 +258,6 @@ All downloads are in [Releases](https://github.com/REFFIXX/MilkFlint2/releases).
 | **[Issues](https://github.com/REFFIXX/MilkFlint2/issues)** · **[Discussions](https://github.com/REFFIXX/MilkFlint2/discussions)** | Bugs, ideas, and questions |
 | **[GL.iNet forum](https://forum.gl-inet.com)** · **[OpenWrt forum](https://forum.openwrt.org)** | The communities around the router and the base |
 
-## License
+## ![](https://img.shields.io/badge/%E2%97%8F-ff6188?style=flat-square) License
 
 GPL-2.0, as OpenWrt. See `COPYING` and `LICENSES/`. MilkFlint2 is a community project, and not made by GL.iNet.
