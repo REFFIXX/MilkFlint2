@@ -18,6 +18,10 @@ export interface Port {
   half: boolean;
   /** The fastest the port can go, Mbit/s. */
   maxMbit: number | undefined;
+  /** Its number on the case, where the case has numbers. */
+  casePort?: number | undefined;
+  /** The chip it hangs off, where that is worth knowing. */
+  chip?: string | undefined;
   /** The networks it carries, as the pages name them ("Internet", "LAN", "guest"); none for a port that isn't used. */
   networks: string[];
   /** Its traffic now, bit/s, as the household sees it: towards the devices (from the internet, on the WAN port), and back. */
@@ -46,71 +50,26 @@ export function speedText(mbit: number): string {
   return mbit >= 1000 ? `${String(mbit / 1000)} Gbit/s` : `${String(mbit)} Mbit/s`;
 }
 
-/** One Flint 2 (GL-MT6000) socket, numbered from WAN (01) through LAN 5 (06). */
-export interface BoardPort {
-  /** 1–6, matching PORT 01 … PORT 06. */
-  casePort: number;
-  /** The name on that socket. */
-  face: string;
-  /** The Linux netdev (`eth1` for WAN, `lan1`–`lan5` for the MT7531 switch). */
-  device: string;
-  /** Rated speed, Mbit/s. */
-  mbit: number;
-  /** Which silicon the socket hangs off. */
-  chip: 'phy' | 'switch';
-}
-
 /**
- * Case order. Port 01 (`eth1`) is the 2.5G WAN socket on its own PHY. Ports
- * 02–06 (`lan1`–`lan5`) share the MT7531 switch over the `gmac0` 2.5G CPU
- * link (`lan1` is 2.5G; `lan2`–`lan5` are 1G).
+ * The name on a socket. What the maker printed (it has a place on the case)
+ * stays when the port gets another job; "WAN" goes along with the internet.
  */
-export const BOARD_PORTS: readonly BoardPort[] = [
-  { casePort: 1, face: 'WAN', device: 'eth1', mbit: 2500, chip: 'phy' },
-  { casePort: 2, face: 'LAN 1', device: 'lan1', mbit: 2500, chip: 'switch' },
-  { casePort: 3, face: 'LAN 2', device: 'lan2', mbit: 1000, chip: 'switch' },
-  { casePort: 4, face: 'LAN 3', device: 'lan3', mbit: 1000, chip: 'switch' },
-  { casePort: 5, face: 'LAN 4', device: 'lan4', mbit: 1000, chip: 'switch' },
-  { casePort: 6, face: 'LAN 5', device: 'lan5', mbit: 1000, chip: 'switch' },
-];
-
-const BOARD_BY_DEVICE = new Map(BOARD_PORTS.map((port) => [port.device, port]));
-
-/** The Flint 2 socket with this Linux name, when it is one. */
-export function boardPort(device: string): BoardPort | undefined {
-  return BOARD_BY_DEVICE.get(device);
-}
-
-/** Rated speed of a GL-MT6000 port when the driver does not advertise one, Mbit/s. */
-export const BOARD_RATED: Record<string, number> = Object.fromEntries(BOARD_PORTS.map((port) => [port.device, port.mbit]));
-
-/** Which chip a Flint 2 socket belongs to, in the words the Internet page uses. */
-export function chipText(chip: BoardPort['chip']): string {
-  return chip === 'phy' ? 'Own 2.5G PHY' : 'MT7531 switch';
-}
-
-/** The board's ports when the router does not return its own list. */
-export const FLINT2_PORTS: readonly BuiltinPort[] = [
-  { role: 'wan', device: 'eth1' },
-  { role: 'lan', device: 'lan1' },
-  { role: 'lan', device: 'lan2' },
-  { role: 'lan', device: 'lan3' },
-  { role: 'lan', device: 'lan4' },
-  { role: 'lan', device: 'lan5' },
-];
-
-/** Advertised speed wins. The board table fills in only when the port says nothing. */
-export function ratedMbit(device: string, advertised: number | undefined): number | undefined {
-  return advertised ?? BOARD_RATED[device];
-}
-
-/** The case name for a Flint 2 socket. Elsewhere, "WAN" for the internet port, "LAN 2" for lan2, else the device's own name. */
 export function portLabel(p: BuiltinPort): string {
-  const face = boardPort(p.device)?.face;
-  if (face !== undefined) return face;
-  if (p.role === 'wan') return 'WAN';
+  if (p.case !== undefined && p.label !== undefined) return p.label;
+  if (p.role === 'wan') return p.label !== undefined && /^WAN \d+$/.test(p.label) ? p.label : 'WAN';
+  if (p.label !== undefined && !/^WAN( \d+)?$/.test(p.label)) return p.label;
   const lan = /^lan(\d+)$/.exec(p.device);
   return lan === null ? p.device : `LAN ${lan[1] ?? ''}`;
+}
+
+/** "Port 02, WAN/LAN 1" where the case has numbers, else the label. */
+export function portName(p: BuiltinPort): string {
+  return p.case === undefined ? portLabel(p) : `Port ${String(p.case).padStart(2, '0')}, ${portLabel(p)}`;
+}
+
+/** By the numbers on the case, where it has them. */
+export function byCase(a: { casePort?: number | undefined }, b: { casePort?: number | undefined }): number {
+  return (a.casePort ?? 100) - (b.casePort ?? 100);
 }
 
 const NETWORK_NAMES: Record<string, string> = { wan: 'Internet', wan6: 'Internet', wan_6: 'Internet', lan: 'LAN' };
@@ -160,7 +119,7 @@ export function portList(
   const live = wan?.device?.split('.')[0];
   if (live !== undefined && list.some((p) => p.device === live)) {
     list = list.map((p) => ({
-      device: p.device,
+      ...p,
       role: p.device === live ? 'wan' : p.role === 'wan' ? 'lan' : p.role,
     }));
   }
@@ -186,7 +145,10 @@ export function portsOf(
       link,
       mbit: speed?.mbit,
       half: speed?.half ?? false,
-      maxMbit: ratedMbit(p.device, fastest(d?.['link-supported'])),
+      // what the port itself says, else the router's own file
+      maxMbit: fastest(d?.['link-supported']) ?? p.max ?? undefined,
+      casePort: p.case,
+      chip: p.chip,
       networks: portNetworks(p.device, interfaces, devices),
       // the WAN port receives what the household downloads; a LAN port sends it to the devices
       down: rate(p.device, wan ? 'rx' : 'tx'),

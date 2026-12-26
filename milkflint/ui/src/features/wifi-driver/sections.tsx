@@ -20,7 +20,7 @@ import {
   holdBackChoiceHint,
   holdBackChoices,
 } from '../wifi/hold-back';
-import { bandLabel, type RadioForm, type RadioOptions, validateDriver } from '../wifi/model';
+import { radioLabel, type RadioForm, type RadioOptions, validateDriver } from '../wifi/model';
 import { type MuruFlag, muruEnabled, muruNow, muruOption, muruWithMaster } from '../wifi/muru';
 import { qosMapChoice, qosMapHint, qosMapValue } from '../wifi/qos-map';
 import {
@@ -147,7 +147,7 @@ export function AirtimeSection({
           />
           {on.length > 0 && (
             <MoreSettings
-              summary={own.length === 0 ? undefined : `Changed on ${own.map((f) => bandLabel(f.band)).join(', ')}`}
+              summary={own.length === 0 ? undefined : `Changed on ${own.map(radioLabel).join(', ')}`}
               forceOpen={on.some((f) => Object.keys(validateDriver(f)).length > 0)}
             >
               <div className="pt-3">

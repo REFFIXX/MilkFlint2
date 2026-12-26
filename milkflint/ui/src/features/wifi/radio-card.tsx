@@ -22,6 +22,8 @@ import {
   type RadioForm,
   type RadioOptions,
   standardsFor,
+  bandLabel,
+  inBand,
   usable,
   validateNetwork,
   widthAllowed,
@@ -36,13 +38,16 @@ export function RadioFields({
   options,
   rules,
   onChange: set,
+  onBand,
 }: {
   form: RadioForm;
   options: RadioOptions | undefined;
   /** The country's rules, for each channel's power limit. */
   rules: readonly RegRule[] | undefined;
   onChange: Set;
+  onBand: (band: string) => void;
 }): ReactElement {
+  const choice = options?.choice;
   const id = (field: string): string => `${form.radio}-${field}`;
   const radio = `wireless.${form.radio}`;
   const iface = form.iface === undefined ? undefined : `wireless.${form.iface}`;
@@ -132,6 +137,43 @@ export function RadioFields({
     // two cells of the band card's grid: the radio's fields under the network's, and the card's foot
     <>
       <div className="divide-y border-t @min-[28rem]:col-start-1">
+        {choice !== undefined && (
+          <div>
+            <Field
+              id={id('band')}
+              label="Band"
+              {...explain(
+                'This radio runs on one band at a time. 2.4 GHz reaches furthest and every device has it; 5 GHz is faster; 6 GHz is the least crowded, for newer devices. Another band starts with the usual channel, width and power for it.',
+                [`${radio}.band`],
+              )}
+            >
+              <Select value={form.band} onValueChange={onBand} disabled={choice.held !== undefined}>
+                <SelectTrigger id={id('band')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {choice.bands.map(({ band }) => {
+                    const why =
+                      band === form.band
+                        ? undefined
+                        : !choice.channels.some((c) => inBand(c.mhz, band) && usable(c, rules))
+                          ? 'not allowed in this country'
+                          : band === '6g' && choice.not6g !== undefined
+                            ? `“${choice.not6g}” needs WPA3 first`
+                            : undefined;
+                    return (
+                      <SelectItem key={band} value={band} disabled={why !== undefined}>
+                        {bandLabel(band)}
+                        {why === undefined ? '' : ` (${why})`}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            </Field>
+            {choice.held !== undefined && <p className="pb-3 text-xs text-muted-foreground">{choice.held}</p>}
+          </div>
+        )}
         <Field
           id={id('mode')}
           label="Wi-Fi mode"

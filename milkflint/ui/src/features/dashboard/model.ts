@@ -18,7 +18,7 @@ import { type ProbeSummary, summarize } from '../network-quality/score';
  */
 export function wiredDevices(
   neighbors: readonly Neighbor[] | undefined,
-  lans: readonly { address: string; mask: number }[] | undefined,
+  lans: readonly { address: string; mask: number; device?: string | undefined }[] | undefined,
   wifiMacs: ReadonlySet<string>,
   skipIps: ReadonlySet<string>,
 ): number | undefined {
@@ -29,7 +29,9 @@ export function wiredDevices(
   for (const n of neighbors) {
     const mac = n.mac.toLowerCase();
     if (own.has(n.ip) || skipIps.has(n.ip) || wifiMacs.has(mac)) continue;
-    if (!lans.some((l) => inSubnet(n.ip, l.address, l.mask)) || !isWiredReachable(n)) continue;
+    // a device that never talked to the router has no address, only the bridge that hears it
+    const local = lans.some((l) => (n.ip === '' ? l.device === n.dev : inSubnet(n.ip, l.address, l.mask)));
+    if (!local || !isWiredReachable(n)) continue;
     macs.add(mac);
   }
   return macs.size;

@@ -3,20 +3,9 @@
 // port carries, through a bridge or a VLAN.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { NetworkDevice, NetworkInterface } from '@/lib/api/network';
-import {
-  boardPort,
-  chipText,
-  fastest,
-  FLINT2_PORTS,
-  linkSpeed,
-  portLabel,
-  portList,
-  portNetworks,
-  portsOf,
-  ratedMbit,
-  speedText,
-} from '@/features/dashboard/ports';
+import type { BuiltinPort, NetworkDevice, NetworkInterface } from '@/lib/api/network';
+import { fastest, linkSpeed, portLabel, portList, portName, portNetworks, portsOf, speedText } from '@/features/dashboard/ports';
+import { flint2Ports } from './flint2-ports.ts';
 
 const iface = (name: string, device: string, over: Partial<NetworkInterface> = {}): NetworkInterface => ({
   interface: name,
@@ -56,32 +45,36 @@ test('the fastest a port goes, and speeds in words', () => {
 
 test('labels: WAN for the internet port, LAN n for lann, else the device', () => {
   assert.equal(portLabel({ role: 'wan', device: 'eth1' }), 'WAN');
-  assert.equal(portLabel({ role: 'lan', device: 'eth1' }), 'WAN');
+  assert.equal(portLabel({ role: 'lan', device: 'eth1' }), 'eth1');
   assert.equal(portLabel({ role: 'lan', device: 'lan1' }), 'LAN 1');
-  assert.equal(portLabel({ role: 'wan', device: 'lan3' }), 'LAN 3');
   assert.equal(portLabel({ role: 'lan', device: 'eth0' }), 'eth0');
 });
 
-test('GL-MT6000 port table maps eth1 to own 2.5G PHY and lan1-lan5 to MT7531 switch', () => {
-  assert.deepEqual(boardPort('eth1'), { casePort: 1, face: 'WAN', device: 'eth1', mbit: 2500, chip: 'phy' });
-  assert.deepEqual(boardPort('lan1'), { casePort: 2, face: 'LAN 1', device: 'lan1', mbit: 2500, chip: 'switch' });
-  for (const [i, d] of ['lan2', 'lan3', 'lan4', 'lan5'].entries()) {
-    assert.deepEqual(boardPort(d), { casePort: i + 3, face: `LAN ${String(i + 2)}`, device: d, mbit: 1000, chip: 'switch' });
-  }
-  assert.equal(boardPort('sfp'), undefined);
-  assert.equal(boardPort('lan6'), undefined);
-  assert.equal(chipText('phy'), 'Own 2.5G PHY');
-  assert.equal(chipText('switch'), 'MT7531 switch');
-  assert.equal(FLINT2_PORTS.length, 6);
+const flint2 = (device: string): BuiltinPort => flint2Ports.find((p) => p.device === device) ?? { role: 'lan', device };
+
+test('a socket with a number on the case keeps its printed name, whatever its job', () => {
+  assert.equal(portLabel(flint2('eth1')), 'WAN');
+  assert.equal(portLabel({ ...flint2('eth1'), role: 'lan' }), 'WAN');
+  assert.equal(portLabel({ ...flint2('lan3'), role: 'wan' }), 'LAN 3');
+  assert.equal(portName(flint2('eth1')), 'Port 01, WAN');
+  assert.equal(flint2Ports.length, 6);
 });
 
-test('a GL-MT6000 port’s rated speed fills in only when the port advertises none', () => {
-  assert.equal(ratedMbit('eth1', undefined), 2500);
-  assert.equal(ratedMbit('lan1', undefined), 2500);
-  assert.equal(ratedMbit('lan1', 1000), 1000);
-  assert.equal(ratedMbit('lan2', undefined), 1000);
-  assert.equal(ratedMbit('lan5', undefined), 1000);
-  assert.equal(ratedMbit('sfp', undefined), undefined);
+test('without numbers, "WAN" goes along with the internet', () => {
+  assert.equal(portLabel({ role: 'lan', device: 'eth1', label: 'WAN' }), 'eth1');
+  assert.equal(portLabel({ role: 'wan', device: 'lan2', label: 'LAN 2' }), 'WAN');
+  assert.equal(portLabel({ role: 'wan', device: 'eth2', label: 'WAN 2' }), 'WAN 2');
+  assert.equal(portLabel({ role: 'lan', device: 'eth0', label: 'LAN' }), 'LAN');
+  assert.equal(portName({ role: 'lan', device: 'lan2', label: 'LAN 2' }), 'LAN 2');
+});
+
+test('the speed in the router’s own file fills in only when the port advertises none', () => {
+  const max = (device: string, supported?: string[]): number | undefined =>
+    portsOf([flint2(device)], { [device]: { 'link-supported': supported } }, [], () => undefined)[0]?.maxMbit;
+  assert.equal(max('lan1'), 2500);
+  assert.equal(max('lan1', ['1000baseT-F']), 1000);
+  assert.equal(max('eth1'), 2500);
+  assert.equal(max('sfp'), undefined);
 });
 
 test('the board’s list, the WAN port first; without it, the switch’s ports and the WAN interface’s', () => {
@@ -152,8 +145,8 @@ test('each port’s state: a link and its speed, and traffic as the household se
       // the WAN port receives what's downloaded; a LAN port sends it on
       ['WAN', true, 1000, false, 2500, 300, 20],
       ['LAN 1', true, 1000, false, 1000, 90, 5],
-      ['LAN 2', false, undefined, false, 1000, undefined, undefined],
-      ['LAN 3', true, 100, true, 1000, undefined, undefined],
+      ['LAN 2', false, undefined, false, undefined, undefined, undefined],
+      ['LAN 3', true, 100, true, undefined, undefined, undefined],
     ],
   );
 });
