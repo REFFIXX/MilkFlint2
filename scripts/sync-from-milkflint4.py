@@ -125,9 +125,12 @@ def prepare_release(tag: str, state: dict) -> None:
 
 def drift(state: dict, accept: bool) -> int:
     """Shared files with more lines of their own than the list allows."""
-    if subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"{state['commit']}^{{commit}}"], stderr=subprocess.DEVNULL).returncode != 0:
-        git("fetch", "-q", "--no-tags", "--depth=1", REMOTE, state["commit"])
-    theirs = flint2_tree(state["commit"], state)
+    base = state["commit"]
+    # a tag here is one of this repository: that name must not be looked up at home
+    if base.startswith("v") or subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"{base}^{{commit}}"], stderr=subprocess.DEVNULL).returncode != 0:
+        git("fetch", "-q", "--no-tags", "--depth=1", REMOTE, base)
+        base = git("rev-parse", "--verify", "FETCH_HEAD^{commit}").decode().strip()
+    theirs = flint2_tree(base, state)
     own = {}
     for row in git("diff", "--numstat", "--no-renames", "-z", theirs, "HEAD").decode().split("\0"):
         if not row:
