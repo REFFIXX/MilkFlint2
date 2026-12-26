@@ -203,11 +203,7 @@ A release goes out only after it passes all of these:
 
 DNS servers for each network on **VLANs & ports**, and AdGuard Home 1.0.3 with its redesigned interface. See the [1.0.3 release notes](docs/RELEASE-1.0.3.md).
 
-### 1.0.2
-
-Fairer Smart Queue, better roaming between access points, and disk format, accounts, and Time Machine for USB. See the [1.0.2 release notes](docs/RELEASE-1.0.2.md).
-
-Older versions: [release notes](https://github.com/REFFIXX/MilkFlint2/tree/main/docs) and [Releases](https://github.com/REFFIXX/MilkFlint2/releases).
+All downloads are in [Releases](https://github.com/REFFIXX/MilkFlint2/releases).
 
 <h2><img src="https://img.shields.io/badge/%E2%97%8F-fc9867?style=flat-square" alt=""> Install</h2>
 
