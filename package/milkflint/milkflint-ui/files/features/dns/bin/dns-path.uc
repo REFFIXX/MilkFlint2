@@ -30,7 +30,7 @@ function as_list(v) {
 }
 
 function unquote(v) {
-	const m = match(v, /^"(.*)"$/);
+	const m = match(v, /^"(.*)"$/s);
 	return m ? m[1] : v;
 }
 
@@ -50,7 +50,7 @@ function parse_server(v) {
 		return null;
 	// @interface or @source address: not where the lookup goes
 	v = split(v, '@')[0];
-	const m = match(v, /^([0-9.]+|[0-9a-fA-F]*:[0-9a-fA-F:.]*)(#([0-9]{1,5}))?$/);
+	const m = match(v, /^([0-9.]+|[0-9a-fA-F]*:[0-9a-fA-F:.]*)(#([0-9]{1,5}))?$/s);
 	return m ? { addr: m[1], port: m[3] ? int(m[3]) : 53 } : null;
 }
 
@@ -143,7 +143,7 @@ function running_confs(root) {
 		return confs;
 	const found = [];
 	for (let pid in lsdir(root + '/proc') ?? [])
-		if (match(pid, /^[0-9]+$/) && trim(readfile(`${root}/proc/${pid}/comm`) ?? '') == 'dnsmasq' && check(pid))
+		if (match(pid, /^[0-9]+$/s) && trim(readfile(`${root}/proc/${pid}/comm`) ?? '') == 'dnsmasq' && check(pid))
 			push(found, pid);
 	dnsmasq_pids[root] = found;
 	return confs;
@@ -159,7 +159,7 @@ export function dnsmasq_config(root) {
 	const running = running_confs(root);
 	let best = null;
 	for (let f in sort(lsdir(root + '/var/etc') ?? [])) {
-		const m = match(f, /^dnsmasq\.conf\.(.+)$/);
+		const m = match(f, /^dnsmasq\.conf\.(.+)$/s);
 		if (!m || !running[`/var/etc/${f}`])
 			continue;
 		const conf = { cfg: m[1], port: 53, noresolv: false, resolvfile: RESOLV_AUTO, servers: [], seen: {} };
@@ -184,14 +184,14 @@ function udp_sockets(root) {
 		for (let line in split(readfile(root + (v6 ? '/proc/net/udp6' : '/proc/net/udp')) ?? '', '\n')) {
 			const f = split(trim(line), /[ \t]+/);
 			// 07: unconnected, as a server's socket is; a query's is connected
-			if (length(f) < 10 || f[3] != '07' || !match(f[2], /^0+:0000$/))
+			if (length(f) < 10 || f[3] != '07' || !match(f[2], /^0+:0000$/s))
 				continue;
-			const l = match(f[1], /^([0-9A-Fa-f]+):([0-9A-Fa-f]{4})$/);
+			const l = match(f[1], /^([0-9A-Fa-f]+):([0-9A-Fa-f]{4})$/s);
 			if (!l)
 				continue;
 			const addr = !v6
 				? (length(l[1]) == 8 ? v4_addr(l[1]) : null)
-				: match(l[1], /^0+$/) ? '::' : (l[1] == '00000000000000000000000001000000') ? '::1' : null;
+				: match(l[1], /^0+$/s) ? '::' : (l[1] == '00000000000000000000000001000000') ? '::1' : null;
 			push(out, { addr, port: hex(l[2]), inode: f[9] });
 		}
 	}
@@ -219,11 +219,11 @@ function owners(root, inodes) {
 	}
 	if (missing) {
 		for (let pid in lsdir(root + '/proc') ?? []) {
-			if (!match(pid, /^[0-9]+$/))
+			if (!match(pid, /^[0-9]+$/s))
 				continue;
 			let comm = null;
 			for (let fd in lsdir(`${root}/proc/${pid}/fd`) ?? []) {
-				const m = match(readlink(`${root}/proc/${pid}/fd/${fd}`) ?? '', /^socket:\[([0-9]+)\]$/);
+				const m = match(readlink(`${root}/proc/${pid}/fd/${fd}`) ?? '', /^socket:\[([0-9]+)\]$/s);
 				if (m && want[m[1]] && got[m[1]] == null) {
 					comm ??= trim(readfile(`${root}/proc/${pid}/comm`) ?? '');
 					got[m[1]] = (comm != '') ? comm : false;
@@ -332,7 +332,7 @@ export function upstream(p, root) {
 	if (p.dnsmasq?.noresolv)
 		return null;
 	for (let line in split(readfile(root + (p.dnsmasq?.resolvfile ?? RESOLV_AUTO)) ?? '', '\n')) {
-		const m = match(line, /^nameserver[ \t]+([0-9.]+|[0-9a-fA-F:]+)[ \t]*$/);
+		const m = match(line, /^nameserver[ \t]+([0-9.]+|[0-9a-fA-F:]+)[ \t]*$/s);
 		if (m)
 			return { address: m[1], port: 53, kind: 'server' };
 	}
@@ -362,7 +362,7 @@ function server_target(addr, port) {
 
 function first_nameserver(root, file) {
 	for (let line in split(readfile(root + file) ?? '', '\n')) {
-		const m = match(line, /^nameserver[ \t]+([0-9.]+)[ \t]*$/);
+		const m = match(line, /^nameserver[ \t]+([0-9.]+)[ \t]*$/s);
 		if (m)
 			return m[1];
 	}
@@ -407,7 +407,7 @@ export function dns_targets(opts) {
 		if (!length(filter(out, (x) => x.key == t.key)))
 			push(out, t);
 	};
-	const manual = match(opts.manual ?? '', /^([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})(#([0-9]{1,5}))?$/);
+	const manual = match(opts.manual ?? '', /^([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})(#([0-9]{1,5}))?$/s);
 	if (manual) {
 		const port = manual[3] ? int(manual[3]) : 53;
 		if (is_loopback(manual[1])) {
@@ -435,7 +435,7 @@ export function dns_targets(opts) {
 			}
 			else if (f.local)
 				add(local_target(f.addr, f.port, f.program));
-			else if (match(f.addr, /^[0-9.]+$/))
+			else if (match(f.addr, /^[0-9.]+$/s))
 				add(server_target(f.addr, f.port));
 		}
 		// the WAN's resolvers while dnsmasq reads them; as before, also when

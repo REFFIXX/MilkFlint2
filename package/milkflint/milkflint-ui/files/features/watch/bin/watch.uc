@@ -114,7 +114,7 @@ export function size_text(bytes) {
 
 // "3.2.10" is newer than "3.2.9"; anything that is not a plain version is not.
 export function newer(a, b) {
-	const x = match(a ?? '', /^v?([0-9]+)\.([0-9]+)\.([0-9]+)$/), y = match(b ?? '', /^v?([0-9]+)\.([0-9]+)\.([0-9]+)$/);
+	const x = match(a ?? '', /^v?([0-9]+)\.([0-9]+)\.([0-9]+)$/s), y = match(b ?? '', /^v?([0-9]+)\.([0-9]+)\.([0-9]+)$/s);
 	if (!x || !y)
 		return false;
 	for (let i = 1; i <= 3; i++)
@@ -124,7 +124,7 @@ export function newer(a, b) {
 };
 
 export function mac_ok(mac) {
-	return type(mac) == 'string' && match(mac, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/) != null;
+	return type(mac) == 'string' && match(mac, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/s) != null;
 };
 
 // A device that connects: true if it is new and the router knows its people by

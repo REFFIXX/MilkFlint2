@@ -35,7 +35,7 @@ function home_widgets(list) {
 	// a widget may be on Home more than once (two of Guest Wi-Fi, a CPU tile and its graph)
 	const out = [];
 	for (let w in list) {
-		if (type(w) != 'object' || type(w.id) != 'string' || match(w.id, /^[a-z][a-z0-9-]{0,31}$/) == null)
+		if (type(w) != 'object' || type(w.id) != 'string' || match(w.id, /^[a-z][a-z0-9-]{0,31}$/s) == null)
 			return null;
 		if (type(w.size) != 'object' || !whole(w.size.w, 1, 4) || !whole(w.size.h, 1, 2))
 			return null;

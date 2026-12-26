@@ -36,7 +36,7 @@ return {
 				if (!access('/usr/sbin/nlbw', 'x'))
 					return { installed: false, enabled, periods: [] };
 				const out = nlbw('-c list') ?? '';
-				return { installed: true, enabled, periods: sort(filter(split(trim(out), '\n'), (l) => match(l, /^\d{4}-\d{2}-\d{2}$/)), (a, b) => (a > b) ? -1 : ((a < b) ? 1 : 0)) };
+				return { installed: true, enabled, periods: sort(filter(split(trim(out), '\n'), (l) => match(l, /^\d{4}-\d{2}-\d{2}$/s)), (a, b) => (a > b) ? -1 : ((a < b) ? 1 : 0)) };
 			}
 		},
 		// traffic per device (mac) or per protocol (layer7) in a period
@@ -45,7 +45,7 @@ return {
 			call: function(req) {
 				const group = (req.args.group == 'layer7') ? 'layer7' : 'mac,ip';
 				let args = `-c json -g ${group} -o -rx_bytes`;
-				if (match(req.args.period ?? '', /^\d{4}-\d{2}-\d{2}$/))
+				if (match(req.args.period ?? '', /^\d{4}-\d{2}-\d{2}$/s))
 					args += ` -t ${req.args.period}`;
 				let parsed = null;
 				try {

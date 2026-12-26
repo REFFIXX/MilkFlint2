@@ -105,7 +105,7 @@ function reports(phy) {
 	return out;
 }
 
-const valid_phy = (p) => type(p) == 'string' && match(p, /^phy[0-9]+$/) && readfile(`/sys/class/ieee80211/${p}/index`) != null;
+const valid_phy = (p) => type(p) == 'string' && match(p, /^phy[0-9]+$/s) && readfile(`/sys/class/ieee80211/${p}/index`) != null;
 
 return {
 	'milkflint.radarscan': {
@@ -115,7 +115,7 @@ return {
 			args: { radio: 'radio', phy: 'phy', blocks: [], seconds: 60 },
 			call: function(req) {
 				const a = req.args;
-				if (type(a.radio) != 'string' || !match(a.radio, /^[A-Za-z0-9_]+$/) ||
+				if (type(a.radio) != 'string' || !match(a.radio, /^[A-Za-z0-9_]+$/s) ||
 				    cursor().get('wireless', a.radio, 'band') != '5g')
 					return { error: 'invalid radio' };
 				if (!valid_phy(a.phy))

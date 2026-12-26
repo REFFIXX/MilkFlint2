@@ -11,7 +11,7 @@ import * as nl80211 from 'nl80211';
 function number(v) {
 	if (type(v) == 'int' || type(v) == 'double')
 		return v;
-	return (type(v) == 'string' && match(v, /^-?[0-9]+(\.[0-9]+)?$/)) ? +v : null;
+	return (type(v) == 'string' && match(v, /^-?[0-9]+(\.[0-9]+)?$/s)) ? +v : null;
 }
 
 /** Whether procd runs mesh11sd. */
@@ -88,7 +88,7 @@ export function peers(st, heard) {
 	return slice(out, 0, 24);
 };
 
-const ADDRESS = /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/;
+const ADDRESS = /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/s;
 
 /** The mesh as the kernel has it: links, paths, and who is behind each router. And how many devices are on the Wi-Fi of this one. */
 function kernel_mesh() {

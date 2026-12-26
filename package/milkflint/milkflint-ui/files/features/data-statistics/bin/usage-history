@@ -50,7 +50,7 @@ function snapshot() {
 	const out = {};
 	for (let row in table.data) {
 		const mac = lc(sprintf('%s', row[cm] ?? ''));
-		if (!match(mac, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/))
+		if (!match(mac, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/s))
 			continue;
 		const rx = +row[crx] || 0;
 		const tx = +row[ctx] || 0;

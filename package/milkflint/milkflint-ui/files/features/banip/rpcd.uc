@@ -67,7 +67,7 @@ function pairs(s) {
 }
 
 function seconds(d) {
-	const m = match(d ?? '', /^([0-9]+)m ([0-9]+)s$/);
+	const m = match(d ?? '', /^([0-9]+)m ([0-9]+)s$/s);
 	return m ? +m[1] * 60 + +m[2] : null;
 }
 
@@ -129,7 +129,7 @@ function progress(c, run) {
 	if (run.action == 'reload') {
 		const dir = c.get('banip', 'global', 'ban_backupdir') ?? '/tmp/banIP-backup';
 		for (let n in lsdir(dir) ?? [])
-			if (match(n, /^banIP\.[a-z0-9]+(\.[a-z0-9]+)?\.v[46]\.gz$/) && !match(n, /^banIP\.(allowlist|blocklist)\./) && (stat(`${dir}/${n}`)?.mtime ?? 0) >= run.started)
+			if (match(n, /^banIP\.[a-z0-9]+(\.[a-z0-9]+)?\.v[46]\.gz$/s) && !match(n, /^banIP\.(allowlist|blocklist)\./) && (stat(`${dir}/${n}`)?.mtime ?? 0) >= run.started)
 				done++;
 	}
 	else
@@ -695,7 +695,7 @@ const SURVEY_TTL = 120;
 
 function survey(req) {
 	const set = req.args.set;
-	if (!str(set, 64) || !match(set, /^[A-Za-z0-9_.]{1,64}$/))
+	if (!str(set, 64) || !match(set, /^[A-Za-z0-9_.]{1,64}$/s))
 		return fail('set');
 	if (index(map(b.sets(), (s) => s.name), set) < 0)
 		return fail('no_set');
@@ -703,7 +703,7 @@ function survey(req) {
 	if (offset != offset || limit != limit || offset < 0 || offset > 100000000 || limit < 1 || limit > 500)
 		return fail('range');
 	const q = req.args.filter ?? '';
-	if (!str(q, 64) || !match(q, /^[0-9A-Fa-f.:\/ -]*$/))
+	if (!str(q, 64) || !match(q, /^[0-9A-Fa-f.:\/ -]*$/s))
 		return fail('filter');
 	const hits = req.args.hits === true;
 	mkdir(b.DIR, 0o755);
@@ -725,7 +725,7 @@ function survey(req) {
 	const elements = [];
 	let total = 0, matched = 0;
 	for (let l in split(out, '\n')) {
-		const m = match(l, /^#([0-9]+) ([0-9]+)$/);
+		const m = match(l, /^#([0-9]+) ([0-9]+)$/s);
 		if (m) {
 			total = +m[1];
 			matched = +m[2];
@@ -992,12 +992,12 @@ function count_rule(text, rule) {
 	const parts = split(rule, ' ');
 	let col = 1, sep = null, prefix = null, col2 = null;
 	const a = parts[1] ?? '1';
-	if (match(a, /^[0-9][0-9]$/)) {
+	if (match(a, /^[0-9][0-9]$/s)) {
 		col = +substr(a, 0, 1);
 		col2 = +substr(a, 1, 1);
 		sep = parts[2];
 	}
-	else if (match(a, /^[0-9]$/)) {
+	else if (match(a, /^[0-9]$/s)) {
 		col = +a;
 		sep = parts[2];
 	}
@@ -1097,7 +1097,7 @@ function lookup(req) {
 		address: a,
 		network: c0 ? `${c0.v4prefix ?? c0.v6prefix}/${c0.length}` : ((j.startAddress && j.endAddress) ? `${j.startAddress}-${j.endAddress}` : null),
 		name: j.name ?? null,
-		country: (type(country) == 'string' && match(country, /^[A-Z]{2}$/)) ? country : null,
+		country: (type(country) == 'string' && match(country, /^[A-Z]{2}$/s)) ? country : null,
 		org: (type(org) == 'string') ? substr(org, 0, 120) : null,
 		registry: replace(j.port43 ?? '', /^whois\./, '') || null,
 		handle: j.handle ?? null
@@ -1181,7 +1181,7 @@ function mail_get() {
 	const blk = mail_block(readfile(MSMTPRC));
 	const v = {};
 	for (let l in blk.inside) {
-		const m = match(l, /^([a-z_]+)[ \t]+(.*)$/);
+		const m = match(l, /^([a-z_]+)[ \t]+(.*)$/s);
 		if (m)
 			v[m[1]] = m[2];
 	}
@@ -1203,7 +1203,7 @@ function mail_set(req) {
 	const a = req.args;
 	const c = cursor();
 	const profile = c.get('banip', 'global', 'ban_mailprofile') ?? 'ban_notify';
-	if (!str(a.host, 253) || !match(a.host, /^[A-Za-z0-9.-]{1,253}$/))
+	if (!str(a.host, 253) || !match(a.host, /^[A-Za-z0-9.-]{1,253}$/s))
 		return fail('host');
 	if (type(a.port) != 'int' || a.port < 1 || a.port > 65535)
 		return fail('port');
@@ -1213,7 +1213,7 @@ function mail_set(req) {
 		return fail('user');
 	if (a.password != null && (!str(a.password, 128) || match(a.password, /[\r\n]/)))
 		return fail('password');
-	if (!str(a.from, 254) || !match(a.from, /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}$/))
+	if (!str(a.from, 254) || !match(a.from, /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}$/s))
 		return fail('from');
 	const old = readfile(MSMTPRC) ?? '';
 	const blk = mail_block(old);
@@ -1221,7 +1221,7 @@ function mail_set(req) {
 	let pw = (a.password == null || a.password == '') ? null : a.password;
 	if (pw == null)
 		for (let l in blk.inside) {
-			const m = match(l, /^password[ \t]+(.*)$/);
+			const m = match(l, /^password[ \t]+(.*)$/s);
 			if (m)
 				pw = m[1];
 		}

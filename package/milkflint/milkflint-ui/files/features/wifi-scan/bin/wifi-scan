@@ -130,7 +130,7 @@ function parse_ies(list) {
 			ie.ssid = d;
 			break;
 		case 7:
-			if (match(substr(d, 0, 2), /^[A-Z]{2}$/))
+			if (match(substr(d, 0, 2), /^[A-Z]{2}$/s))
 				ie.country = substr(d, 0, 2);
 			break;
 		case 11:
@@ -373,7 +373,7 @@ const started = type(running_prev?.started) == 'int' ? running_prev.started : ti
 const started_ms = (type(running_prev?.started_ms) == 'int' || type(running_prev?.started_ms) == 'double') ? running_prev.started_ms : now_ms();
 const seq = type(running_prev?.seq) == 'int' ? running_prev.seq : null;
 const self = readlink('/proc/self');
-const pid = (type(self) == 'string' && match(self, /^[0-9]+$/)) ? +self : null;
+const pid = (type(self) == 'string' && match(self, /^[0-9]+$/s)) ? +self : null;
 const start_ms = now_ms();
 const deadline_ms = start_ms + TIMEOUT_MS;
 

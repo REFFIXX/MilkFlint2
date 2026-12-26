@@ -79,7 +79,7 @@ function regdb_rules(alpha2) {
 function phy_from_path(dev_path) {
 	if (type(dev_path) != 'string' || !length(dev_path))
 		return null;
-	const pm = match(dev_path, /^(.*)\+([0-9]+)$/);
+	const pm = match(dev_path, /^(.*)\+([0-9]+)$/s);
 	const base_path = pm ? pm[1] : dev_path;
 	const idx = pm ? +pm[2] : 0;
 	const parts = split(base_path, '/');
@@ -88,7 +88,7 @@ function phy_from_path(dev_path) {
 		return null;
 	const matches = [];
 	for (let p in lsdir('/sys/class/ieee80211') ?? []) {
-		if (!match(p, /^phy[0-9]+$/))
+		if (!match(p, /^phy[0-9]+$/s))
 			continue;
 		const resolved = realpath(`/sys/class/ieee80211/${p}/device`) ?? '';
 		if (resolved == '')
@@ -96,7 +96,7 @@ function phy_from_path(dev_path) {
 		const rp = split(resolved, '/');
 		if (rp[length(rp) - 1] == tail || index(resolved, base_path) >= 0) {
 			const idx_str = trim(readfile(`/sys/class/ieee80211/${p}/index`) ?? '');
-			const p_idx = length(idx_str) && match(idx_str, /^[0-9]+$/) ? +idx_str : +substr(p, 3);
+			const p_idx = length(idx_str) && match(idx_str, /^[0-9]+$/s) ? +idx_str : +substr(p, 3);
 			push(matches, { phy: p, index: p_idx });
 		}
 	}
@@ -112,17 +112,17 @@ function phy_from_path(dev_path) {
 // ("0", "1", "2") or null when unknown / single-radio.
 function resolve_radio(dev) {
 	// 1. Bare multi-radio phy name (e.g. "phy0.1")
-	let m = match(dev, /^(phy[0-9]+)\.([0-9]+)$/);
+	let m = match(dev, /^(phy[0-9]+)\.([0-9]+)$/s);
 	if (m && readfile(`/sys/class/ieee80211/${m[1]}/name`) != null)
 		return { phy: m[1], radio: m[2] };
 
 	// 2. Bare phy name (e.g. "phy0")
 	if (readfile(`/sys/class/ieee80211/${dev}/name`) != null)
-		return match(dev, /^[A-Za-z0-9_.-]+$/) ? { phy: dev, radio: null } : null;
+		return match(dev, /^[A-Za-z0-9_.-]+$/s) ? { phy: dev, radio: null } : null;
 
 	// 3. Live netdev (e.g. "phy0.1-ap0" or a custom AP ifname)
 	const net_phy = trim(readfile(`/sys/class/net/${dev}/phy80211/name`) ?? '');
-	if (length(net_phy) && match(net_phy, /^[A-Za-z0-9_.-]+$/)) {
+	if (length(net_phy) && match(net_phy, /^[A-Za-z0-9_.-]+$/s)) {
 		m = match(dev, /^phy[0-9]+\.([0-9]+)-/);
 		if (m)
 			return { phy: net_phy, radio: m[1] };
@@ -130,7 +130,7 @@ function resolve_radio(dev) {
 		cursor().foreach('wireless', 'wifi-iface', function(s) {
 			if (uci_radio == null && s.ifname == dev && type(s.device) == 'string') {
 				const r = cursor().get('wireless', s.device, 'radio');
-				if (type(r) == 'string' && match(r, /^[0-9]+$/))
+				if (type(r) == 'string' && match(r, /^[0-9]+$/s))
 					uci_radio = r;
 			}
 		});
@@ -140,9 +140,9 @@ function resolve_radio(dev) {
 	// 4. UCI wifi-device section name (e.g. "radio0", "radio1", "radio2")
 	const sec = cursor().get_all('wireless', dev);
 	if (sec && sec['.type'] == 'wifi-device') {
-		const radio = (type(sec.radio) == 'string' && match(sec.radio, /^[0-9]+$/)) ? sec.radio : null;
+		const radio = (type(sec.radio) == 'string' && match(sec.radio, /^[0-9]+$/s)) ? sec.radio : null;
 		let phy = null;
-		if (type(sec.phy) == 'string' && match(sec.phy, /^[A-Za-z0-9_.-]+$/) && readfile(`/sys/class/ieee80211/${sec.phy}/name`) != null)
+		if (type(sec.phy) == 'string' && match(sec.phy, /^[A-Za-z0-9_.-]+$/s) && readfile(`/sys/class/ieee80211/${sec.phy}/name`) != null)
 			phy = sec.phy;
 		else
 			phy = phy_from_path(sec.path);
@@ -219,7 +219,7 @@ function muru(target) {
 		return { running, supported: false, ofdma_dl: null, ofdma_ul: null, mimo_dl: null, mimo_ul: null };
 	const flags = { ofdma_dl: null, ofdma_ul: null, mimo_dl: null, mimo_ul: null };
 	for (let line in split(text, '\n')) {
-		const m = match(line, /^(ofdma_dl|ofdma_ul|mimo_dl|mimo_ul) ([01])$/);
+		const m = match(line, /^(ofdma_dl|ofdma_ul|mimo_dl|mimo_ul) ([01])$/s);
 		if (m)
 			flags[m[1]] = m[2] == '1';
 	}
@@ -272,7 +272,7 @@ function twt(target) {
 
 	const policy = {};
 	for (let line in split(policy_text, '\n')) {
-		const m = match(line, /^([a-z_]+) ([a-z0-9]+)$/);
+		const m = match(line, /^([a-z_]+) ([a-z0-9]+)$/s);
 		if (m)
 			policy[m[1]] = m[1] == 'trigger' ? m[2] : +m[2];
 	}
@@ -281,7 +281,7 @@ function twt(target) {
 	for (let line in split(readfile(`${base}/mt76/twt_status`) ?? '', '\n')) {
 		const fields = {};
 		for (let kv in split(line, ' ')) {
-			const m = match(kv, /^([a-z_]+)=(.+)$/);
+			const m = match(kv, /^([a-z_]+)=(.+)$/s);
 			if (m)
 				fields[m[1]] = m[1] == 'sta' ? m[2] : +m[2];
 		}
@@ -305,7 +305,7 @@ function beamforming(target) {
 		return { running: false, vht: null, he: null };
 	const opt = {};
 	for (let line in split(conf, '\n')) {
-		const m = match(line, /^([a-z0-9_]+)=(.*)$/);
+		const m = match(line, /^([a-z0-9_]+)=(.*)$/s);
 		if (m)
 			opt[m[1]] = m[2];
 	}
@@ -340,7 +340,7 @@ function radar_events() {
 	for (let path in [ RADAR_LOG + '.old', RADAR_LOG ]) {
 		for (let line in split(readfile(path) ?? '', '\n')) {
 			// "<ctime> [1792851635.123] phy1-ap0: DFS-CAC-START freq=5220 chan=44 sec_chan=1, width=2, ..."
-			const m = match(line, /^.{24} \[([0-9]+)\.([0-9]+)\] ([^:]+): (.*)$/);
+			const m = match(line, /^.{24} \[([0-9]+)\.([0-9]+)\] ([^:]+): (.*)$/s);
 			if (!m)
 				continue;
 			const ev = { ms: int(m[1]) * 1000 + int(m[2]), iface: m[3], fields: {} };
@@ -352,7 +352,7 @@ function radar_events() {
 			else {
 				ev.event = substr(shift(words), length('DFS-'));
 				for (let w in words) {
-					const kv = match(rtrim(w, ','), /^([a-z0-9_]+)=(.*)$/);
+					const kv = match(rtrim(w, ','), /^([a-z0-9_]+)=(.*)$/s);
 					if (kv)
 						ev.fields[kv[1]] = kv[2];
 				}
@@ -406,7 +406,7 @@ return {
 			args: { country: 'country' },
 			call: function(req) {
 				const c = uc(req.args.country ?? '');
-				if (!match(c, /^[A-Z0-9]{2}$/))
+				if (!match(c, /^[A-Z0-9]{2}$/s))
 					return { error: 'invalid country' };
 				return regdb_rules(c) ?? { error: 'no rules for this country' };
 			}
@@ -415,7 +415,7 @@ return {
 			args: { device: 'device' },
 			call: function(req) {
 				const dev = req.args.device;
-				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/))
+				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/s))
 					return { error: 'invalid device' };
 				const phy = phy_of(dev);
 				if (phy == null)
@@ -440,7 +440,7 @@ return {
 			args: { device: 'device' },
 			call: function(req) {
 				const dev = req.args.device;
-				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/))
+				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/s))
 					return { error: 'invalid device' };
 				const phy = phy_of(dev);
 				return {
@@ -456,7 +456,7 @@ return {
 			args: { device: 'device' },
 			call: function(req) {
 				const dev = req.args.device;
-				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/))
+				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/s))
 					return { error: 'invalid device' };
 				const target = resolve_radio(dev);
 				return target == null ? { running: false, vht: null, he: null } : beamforming(target);
@@ -467,7 +467,7 @@ return {
 			args: { device: 'device' },
 			call: function(req) {
 				const dev = req.args.device;
-				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/))
+				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/s))
 					return { error: 'invalid device' };
 				const target = resolve_radio(dev);
 				return target == null ? { running: false, mode: null, control: null, offset: null } : spatial_reuse(target);
@@ -478,7 +478,7 @@ return {
 			args: { device: 'device' },
 			call: function(req) {
 				const dev = req.args.device;
-				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/))
+				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/s))
 					return { error: 'invalid device' };
 				const target = resolve_radio(dev);
 				return target == null
@@ -491,7 +491,7 @@ return {
 			args: { device: 'device' },
 			call: function(req) {
 				const dev = req.args.device;
-				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/))
+				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/s))
 					return { error: 'invalid device' };
 				const target = resolve_radio(dev);
 				return target == null
@@ -504,11 +504,11 @@ return {
 			args: { device: 'device', mac: 'mac', flow: 'flow' },
 			call: function(req) {
 				const dev = req.args.device, mac = req.args.mac, flow = req.args.flow;
-				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/))
+				if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9_.-]+$/s))
 					return { error: 'invalid device' };
-				if (type(mac) != 'string' || !match(mac, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/))
+				if (type(mac) != 'string' || !match(mac, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/s))
 					return { error: 'invalid address' };
-				if (flow != 'all' && !(type(flow) == 'string' && match(flow, /^[0-7]$/)))
+				if (flow != 'all' && !(type(flow) == 'string' && match(flow, /^[0-7]$/s)))
 					return { error: 'invalid flow' };
 				const phy = phy_of(dev);
 				if (phy == null)

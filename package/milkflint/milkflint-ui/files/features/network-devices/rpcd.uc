@@ -6,7 +6,7 @@ import { connect } from 'ubus';
 const OPS = [ 'up', 'down', 'renew', 'restart' ];
 
 function iface_ok(name) {
-	return type(name) == 'string' && match(name, /^[a-zA-Z0-9_.-]{1,32}$/) != null;
+	return type(name) == 'string' && match(name, /^[a-zA-Z0-9_.-]{1,32}$/s) != null;
 }
 
 function action(req) {

@@ -155,7 +155,7 @@ export function normalize_domain(raw) {
 	const d = lc(trim(raw));
 	if (length(d) < 3 || length(d) > 253)
 		return null;
-	if (!match(d, /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/))
+	if (!match(d, /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/s))
 		return null;
 	return d;
 };
@@ -193,7 +193,7 @@ function clean_days(vals) {
 function parse_hhmm_ms(raw) {
 	if (type(raw) != 'string')
 		return null;
-	const m = match(trim(raw), /^([01][0-9]|2[0-3]):([0-5][0-9])$/);
+	const m = match(trim(raw), /^([01][0-9]|2[0-3]):([0-5][0-9])$/s);
 	if (!m)
 		return null;
 	return ((+m[1]) * 60 + (+m[2])) * 60000;
@@ -233,7 +233,7 @@ export function expand_services(categories, services) {
 };
 
 export function safesearch_object(enabled, engines) {
-	const list = clean_tokens(engines, /^[a-z0-9_]+$/);
+	const list = clean_tokens(engines, /^[a-z0-9_]+$/s);
 	const all = !length(list);
 	const out = { enabled: enabled == true };
 	for (let k in SAFESEARCH_KEYS)
@@ -253,12 +253,12 @@ export function read_config(c) {
 		malware: s.malware == '1',
 		ads: s.ads == '1',
 		safesearch: s.safesearch == '1',
-		safesearch_engines: clean_tokens(s.safesearch_engine, /^[a-z0-9_]+$/),
-		categories: clean_tokens(s.category, /^[a-z0-9_-]+$/),
-		services: clean_tokens(s.service, /^[a-z0-9_-]+$/),
+		safesearch_engines: clean_tokens(s.safesearch_engine, /^[a-z0-9_]+$/s),
+		categories: clean_tokens(s.category, /^[a-z0-9_-]+$/s),
+		services: clean_tokens(s.service, /^[a-z0-9_-]+$/s),
 		block_domains: clean_domains(s.block_domain),
 		allow_domains: clean_domains(s.allow_domain),
-		lists: clean_tokens(s.list, /^[a-z0-9_-]+$/),
+		lists: clean_tokens(s.list, /^[a-z0-9_-]+$/s),
 		schedule_enabled: s.schedule_enabled == '1',
 		schedule_days: clean_days(s.schedule_day),
 		schedule_start: s.schedule_start ?? '',
@@ -270,7 +270,7 @@ export function read_config(c) {
 	};
 	const profiles = {};
 	c.foreach('milkflint', 'cf_profile', (p) => {
-		const m = match(p['.name'] ?? '', /^cf_(devctl_[a-z0-9]{4})$/);
+		const m = match(p['.name'] ?? '', /^cf_(devctl_[a-z0-9]{4})$/s);
 		if (!m)
 			return;
 		profiles[m[1]] = {
@@ -282,9 +282,9 @@ export function read_config(c) {
 			malware: p.malware == '1',
 			ads: (p.ads == null) ? true : (p.ads == '1'),
 			safesearch: p.safesearch == '1',
-			safesearch_engines: clean_tokens(p.safesearch_engine, /^[a-z0-9_]+$/),
-			categories: clean_tokens(p.category, /^[a-z0-9_-]+$/),
-			services: clean_tokens(p.service, /^[a-z0-9_-]+$/),
+			safesearch_engines: clean_tokens(p.safesearch_engine, /^[a-z0-9_]+$/s),
+			categories: clean_tokens(p.category, /^[a-z0-9_-]+$/s),
+			services: clean_tokens(p.service, /^[a-z0-9_-]+$/s),
 			block_domains: clean_domains(p.block_domain),
 			allow_domains: clean_domains(p.allow_domain),
 			schedule_enabled: p.schedule_enabled == '1',

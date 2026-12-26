@@ -42,7 +42,7 @@ function running(s) {
 
 function valid_iface(name) {
 	return type(name) == 'string'
-		&& match(name, /^[A-Za-z0-9][A-Za-z0-9._-]{0,14}$/)
+		&& match(name, /^[A-Za-z0-9][A-Za-z0-9._-]{0,14}$/s)
 		&& readfile(`/sys/class/net/${name}/phy80211/name`) != null;
 }
 

@@ -17,7 +17,7 @@ function enabled() {
 // Tells one connected USB disk from the next one that gets the same name: its size in sectors,
 // its serial number if it has one, and what is on it. Empty if this is not a USB disk.
 function disk_id(name) {
-	if (!match(name, /^sd[a-z]+$/))
+	if (!match(name, /^sd[a-z]+$/s))
 		return '';
 	if (trim(readfile(`/sys/block/${name}/removable`) ?? '') != '1' && index(readlink(`/sys/block/${name}`) ?? '', '/usb') < 0)
 		return '';
@@ -90,7 +90,7 @@ function disks() {
 		const size = +trim(readfile(`/sys/block/${name}/size`) ?? '0') * 512;
 		const parts = [];
 		for (let part in lsdir(`/sys/block/${name}`) ?? []) {
-			if (!match(part, /^sd[a-z]+[0-9]+$/) || substr(part, 0, length(name)) != name)
+			if (!match(part, /^sd[a-z]+[0-9]+$/s) || substr(part, 0, length(name)) != name)
 				continue;
 			push(parts, part_of(part, +trim(readfile(`/sys/block/${name}/${part}/size`) ?? '0') * 512));
 		}
@@ -110,7 +110,7 @@ function accounts() {
 	const out = [];
 	for (let line in split(readfile('/etc/samba/smbpasswd') ?? '', '\n')) {
 		const name = split(line, ':')[0] ?? '';
-		if (match(name, /^[a-z_][a-z0-9_-]{0,31}$/))
+		if (match(name, /^[a-z_][a-z0-9_-]{0,31}$/s))
 			push(out, { name: name });
 	}
 	return out;
@@ -156,7 +156,7 @@ function all_shares() {
 }
 
 function is_media(section) {
-	return match(section, /^mf_media_[0-9]+$/) && cursor().get('milkflint', section) == 'usb_media';
+	return match(section, /^mf_media_[0-9]+$/s) && cursor().get('milkflint', section) == 'usb_media';
 }
 
 // The settings file that has this share.
@@ -166,7 +166,7 @@ function file_of(section) {
 
 // Is this the section of a share, active or paused?
 function is_share(section) {
-	return match(section, /^[A-Za-z0-9_]+$/) && cursor().get('samba4', section) in [ 'sambashare', 'mf_paused' ];
+	return match(section, /^[A-Za-z0-9_]+$/s) && cursor().get('samba4', section) in [ 'sambashare', 'mf_paused' ];
 }
 
 // Is this folder on the disk? Also true for a disk that is not mounted now.
@@ -296,7 +296,7 @@ function smbpasswd(args, input) {
 }
 
 function account_name(name) {
-	return type(name) == 'string' && match(name, /^[a-z_][a-z0-9_-]{0,31}$/) && !reserved_account(name);
+	return type(name) == 'string' && match(name, /^[a-z_][a-z0-9_-]{0,31}$/s) && !reserved_account(name);
 }
 
 function account_password(password) {
@@ -381,11 +381,11 @@ function service(on) {
 }
 
 function safe_dev(name) {
-	return match(name, /^sd[a-z]+[0-9]*$/);
+	return match(name, /^sd[a-z]+[0-9]*$/s);
 }
 
 function usb_disk_name(name) {
-	return match(name, /^sd[a-z]+$/);
+	return match(name, /^sd[a-z]+$/s);
 }
 
 function stop_share_daemons() {
@@ -401,7 +401,7 @@ function unmount(point) {
 
 function unmount_disk(name) {
 	for (let part in lsdir('/sys/block/' + name) ?? []) {
-		if (!match(part, /^sd[a-z]+[0-9]+$/) || substr(part, 0, length(name)) != name)
+		if (!match(part, /^sd[a-z]+[0-9]+$/s) || substr(part, 0, length(name)) != name)
 			continue;
 		const point = mount_of(part);
 		if (point != '')
@@ -476,7 +476,7 @@ function share_error(a) {
 	if (a.section != '' && !old)
 		return 'changed';
 	const same_name = (share) => share.section != a.section && lc(share.name) == lc(a.name);
-	if (!match(a.name, /^[A-Za-z0-9._-]{1,32}$/) || lc(a.name) in [ 'global', 'homes', 'printers' ] || length(filter(shares(), same_name)))
+	if (!match(a.name, /^[A-Za-z0-9._-]{1,32}$/s) || lc(a.name) in [ 'global', 'homes', 'printers' ] || length(filter(shares(), same_name)))
 		return 'name';
 	if (!(a.type in [ 'shared', 'tm' ]) || !(a.access in [ 'accounts', 'both', 'guests' ]))
 		return 'people';
@@ -721,7 +721,7 @@ return {
 				const label = req.args.label ?? '';
 				if (fs != 'ext4' && fs != 'exfat')
 					return { ok: false, error: 'fs' };
-				if (!match(label, /^[A-Za-z0-9-]{1,11}$/))
+				if (!match(label, /^[A-Za-z0-9-]{1,11}$/s))
 					return { ok: false, error: 'label' };
 				if (format_busy())
 					return { ok: false, error: 'busy' };

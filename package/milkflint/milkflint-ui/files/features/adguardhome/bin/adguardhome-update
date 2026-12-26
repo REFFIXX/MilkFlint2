@@ -40,7 +40,7 @@ function save() {
 
 function feed_url() {
 	for (let line in split(readfile(LIST) ?? '', '\n')) {
-		const m = match(trim(line), /^@milkflint[ \t]+(\S+)$/);
+		const m = match(trim(line), /^@milkflint[ \t]+(\S+)$/s);
 		if (m)
 			return m[1];
 	}
@@ -88,12 +88,12 @@ function versions() {
 	const vs = [];
 	let name = null;
 	for (let line in split(dump, '\n')) {
-		const n = match(line, /^  - name: (.+)$/);
+		const n = match(line, /^  - name: (.+)$/s);
 		if (n) {
 			name = trim(n[1]);
 			continue;
 		}
-		const v = match(line, /^    version: ([0-9][0-9a-z.]*-r[0-9]+)$/);
+		const v = match(line, /^    version: ([0-9][0-9a-z.]*-r[0-9]+)$/s);
 		if (v && name == 'adguardhome' && !(v[1] in vs))
 			push(vs, v[1]);
 	}

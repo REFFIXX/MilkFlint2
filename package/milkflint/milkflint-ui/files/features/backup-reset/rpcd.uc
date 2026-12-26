@@ -34,7 +34,7 @@ function read_index() {
 	}
 	const rebuilt = [];
 	for (let name in lsdir(SNAP_DIR) ?? []) {
-		const m = match(name, /^([0-9]{10,14}-[a-z0-9]{4})\.tar\.gz$/);
+		const m = match(name, /^([0-9]{10,14}-[a-z0-9]{4})\.tar\.gz$/s);
 		if (!m)
 			continue;
 		const ts = +split(m[1], '-')[0];
@@ -60,7 +60,7 @@ function write_index(items) {
 }
 
 function safe_id(id) {
-	return type(id) == 'string' && match(id, /^[0-9]{10,14}-[a-z0-9]{4}$/) != null;
+	return type(id) == 'string' && match(id, /^[0-9]{10,14}-[a-z0-9]{4}$/s) != null;
 }
 
 function snap_path(id) {
@@ -161,7 +161,7 @@ function restore_snapshot(id) {
 			continue;
 		if ((e != 'etc/config' && e != 'etc/config/' && index(e, 'etc/config/') != 0) || index(e, '..') >= 0)
 			return { error: 'Snapshot archive contains unexpected paths and was rejected.' };
-		if (match(e, /^etc\/config\/.+$/))
+		if (match(e, /^etc\/config\/.+$/s))
 			has_cfg = true;
 	}
 	if (!has_cfg)
@@ -215,7 +215,7 @@ function backup_error(file) {
 	const names = split(fd?.read('all') ?? '', '\n');
 	if (fd?.close() !== 0)
 		return 'This file is damaged or is not a backup. Nothing was changed.';
-	if (!length(filter(names, (n) => match(n, /^(\.?\/)?etc\/config\/[^\/]+$/) != null)))
+	if (!length(filter(names, (n) => match(n, /^(\.?\/)?etc\/config\/[^\/]+$/s) != null)))
 		return 'This file is not a router backup: it has no settings in it. Nothing was changed.';
 	return null;
 }

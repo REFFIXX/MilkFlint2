@@ -10,7 +10,7 @@ import * as agh from '/usr/libexec/milkflint/adguardhome.uc';
 import * as cf from '/usr/libexec/milkflint/content-filter.uc';
 
 const API_S = 3;
-const PERSON_ID = /^devctl_[a-z0-9]{4}$/;
+const PERSON_ID = /^devctl_[a-z0-9]{4}$/s;
 const FILTERED_REASONS = /^Filtered/;
 
 function signal_monitor() {
@@ -28,7 +28,7 @@ function adguard_readiness() {
 	let lan_intercept = false;
 	const active_intercepts = {};
 	c.foreach('firewall', 'redirect', (r) => {
-		if (r.enabled != '0' && match(r['.name'], /^milkflint_dns_intercept(_[A-Za-z0-9_]+)?$/)) {
+		if (r.enabled != '0' && match(r['.name'], /^milkflint_dns_intercept(_[A-Za-z0-9_]+)?$/s)) {
 			if (r['.name'] == 'milkflint_dns_intercept')
 				lan_intercept = true;
 			if (r.src)
@@ -46,10 +46,10 @@ function adguard_readiness() {
 			const zn = z.name;
 			if (!zn || z.enabled == '0')
 				return;
-			let inside = match(zn, /^(guest[0-9]*|vlan[0-9]{1,4})$/i) != null;
+			let inside = match(zn, /^(guest[0-9]*|vlan[0-9]{1,4})$/is) != null;
 			if (!inside) {
 				for (let n in cf.as_list(z.network)) {
-					if (vlan_nets[n] || match(n, /^(guest[0-9]*|vlan[0-9]{1,4})$/i)) {
+					if (vlan_nets[n] || match(n, /^(guest[0-9]*|vlan[0-9]{1,4})$/is)) {
 						inside = true;
 						break;
 					}
@@ -264,7 +264,7 @@ const methods = {
 			if (pid != null && pid != '' && !match(pid, PERSON_ID))
 				return { ok: false, error: 'Invalid profile id.' };
 			const mac = req.args?.mac;
-			if (mac != null && mac != '' && !match(mac, /^[0-9a-fA-F:]{17}$/))
+			if (mac != null && mac != '' && !match(mac, /^[0-9a-fA-F:]{17}$/s))
 				return { ok: false, error: 'Invalid device.' };
 			let limit = +(req.args?.limit ?? 60);
 			if (limit != limit || limit < 1) limit = 60;

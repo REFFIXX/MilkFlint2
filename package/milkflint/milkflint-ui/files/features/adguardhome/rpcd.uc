@@ -18,7 +18,7 @@ const UPDATER = '/usr/libexec/milkflint/adguardhome-update';
 const UPDATE_PID = '/var/run/milkflint/adguardhome-update.pid';
 const LICENSES = '/licenses/adguardhome/';
 
-const USER = /^[A-Za-z0-9._@-]{1,64}$/;
+const USER = /^[A-Za-z0-9._@-]{1,64}$/s;
 
 // AdGuard Home's /control/stats reply, kept 15 s: the page polls every 5 s and
 // Home every 30 s, and each reading of it adds up its whole window
@@ -26,7 +26,7 @@ let stats_raw = null, stats_at = 0;
 
 function running_pid() {
 	for (let p in lsdir('/proc') ?? [])
-		if (match(p, /^[0-9]+$/) && trim(readfile(`/proc/${p}/comm`) ?? '') == 'AdGuardHome')
+		if (match(p, /^[0-9]+$/s) && trim(readfile(`/proc/${p}/comm`) ?? '') == 'AdGuardHome')
 			return +p;
 	return null;
 }
@@ -159,7 +159,7 @@ function update_info() {
 
 function has_feed() {
 	for (let line in split(readfile('/etc/apk/repositories.d/milkflint.list') ?? '', '\n'))
-		if (match(trim(line), /^@milkflint[ \t]+\S+$/))
+		if (match(trim(line), /^@milkflint[ \t]+\S+$/s))
 			return true;
 	return false;
 }
@@ -526,7 +526,7 @@ return {
 			args: { version: '' },
 			call: function(req) {
 				const v = req.args.version ?? '';
-				if (type(v) != 'string' || (v != '' && !match(v, /^[0-9][0-9a-z.]*-r[0-9]+$/)))
+				if (type(v) != 'string' || (v != '' && !match(v, /^[0-9][0-9a-z.]*-r[0-9]+$/s)))
 					return { error: 'version' };
 				if (update_info()?.busy)
 					return { error: 'busy' };

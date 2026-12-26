@@ -34,7 +34,7 @@ export const EXTRA = 'devctl_extra';
 // the longest a pause or extra time may be set for (a week and a day)
 export const MAX_S = 8 * 86400;
 
-const MAC = /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/;
+const MAC = /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/s;
 
 export function is_mac(m) {
 	return type(m) == 'string' && length(m) == 17 && match(m, MAC) != null;
@@ -392,7 +392,7 @@ export function totals() {
 };
 
 function minute_cap(v) {
-	if (type(v) != 'string' || match(v, /^[0-9]+$/) == null)
+	if (type(v) != 'string' || match(v, /^[0-9]+$/s) == null)
 		return 0;
 	const n = int(v);
 	return (n >= 1 && n <= 1440) ? n : 0;

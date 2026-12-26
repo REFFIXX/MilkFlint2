@@ -10,7 +10,7 @@ export const LIST = `${DIR}/packages-added`;
 export const PENDING = `${DIR}/packages-pending`;
 export const FAILED = `${DIR}/packages-failed`;
 
-const NAME = /^([A-Za-z0-9][A-Za-z0-9._+-]*)(@[A-Za-z0-9._-]+)?(.*)$/;
+const NAME = /^([A-Za-z0-9][A-Za-z0-9._+-]*)(@[A-Za-z0-9._-]+)?(.*)$/s;
 
 function lines(path) {
 	return filter(split(readfile(path) ?? '', '\n'), (l) => l != '');

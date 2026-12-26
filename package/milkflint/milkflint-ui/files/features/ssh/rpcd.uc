@@ -68,9 +68,9 @@ function public_key_lines(text) {
 			continue;
 		const f = split(t, /[ \t]+/);
 		if (length(f) >= 2 &&
-			match(f[0], /^(ssh-|ecdsa-|sk-)[A-Za-z0-9@._-]+$/) &&
+			match(f[0], /^(ssh-|ecdsa-|sk-)[A-Za-z0-9@._-]+$/s) &&
 			length(f[1]) >= 40 &&
-			match(f[1], /^[A-Za-z0-9+\/]+={0,2}$/) != null)
+			match(f[1], /^[A-Za-z0-9+\/]+={0,2}$/s) != null)
 			push(out, t);
 	}
 	return out;

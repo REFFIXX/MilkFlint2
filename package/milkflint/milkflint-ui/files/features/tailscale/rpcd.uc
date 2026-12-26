@@ -44,7 +44,7 @@ function first_ip(ips) {
 	for (let ip in ips) {
 		if (type(ip) != 'string' || ip == '')
 			continue;
-		if (match(ip, /^\d+\.\d+\.\d+\.\d+$/))
+		if (match(ip, /^\d+\.\d+\.\d+\.\d+$/s))
 			return ip;
 		if (v6 == '')
 			v6 = ip;

@@ -55,8 +55,8 @@ function wifi_temps() {
 		if (!match(realpath(`${base}/device`) ?? '', /\/ieee80211\/phy[0-9]+$/))
 			continue;
 		for (let f in lsdir(base) ?? []) {
-			const v = match(f, /^temp[0-9]+_input$/) ? trim(readfile(`${base}/${f}`) ?? '') : '';
-			if (match(v, /^-?[0-9]+$/))
+			const v = match(f, /^temp[0-9]+_input$/s) ? trim(readfile(`${base}/${f}`) ?? '') : '';
+			if (match(v, /^-?[0-9]+$/s))
 				temps[`${hw}/${f}`] = int(v);
 		}
 	}

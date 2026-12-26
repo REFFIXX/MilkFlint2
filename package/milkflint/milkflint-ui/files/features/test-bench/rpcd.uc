@@ -87,7 +87,7 @@ const LATENCY_TARGETS = [ 'uk', 'eu', 'us' ];
 // a plan's own sites for DNS and page loads, besides the fixed list
 const MAX_CUSTOM_SITES = 8;
 const valid_host = (s) => type(s) == 'string' && length(s) <= 253 &&
-	match(s, /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/);
+	match(s, /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/s);
 // Crockford's base32: no I, L, O or U, so a typed code can't be misread
 const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
@@ -170,13 +170,13 @@ function valid_name(s) {
 	return type(s) == 'string' && length(trim(s)) > 0 && length(s) <= 48 && !match(s, /[[:cntrl:]]/);
 }
 
-const valid_member_id = (s) => type(s) == 'string' && match(s, /^m[0-9]{1,4}$/);
-const valid_run_id = (s) => type(s) == 'string' && match(s, /^[0-9a-f]{12}$/);
+const valid_member_id = (s) => type(s) == 'string' && match(s, /^m[0-9]{1,4}$/s);
+const valid_run_id = (s) => type(s) == 'string' && match(s, /^[0-9a-f]{12}$/s);
 
 // end these rpcd sessions, in the background: rpcd can't take a call to
 // its own session object while it answers this one
 function end_sessions(sids) {
-	sids = filter(sids, (s) => type(s) == 'string' && match(s, /^[0-9a-f]{32}$/));
+	sids = filter(sids, (s) => type(s) == 'string' && match(s, /^[0-9a-f]{32}$/s));
 	if (length(sids))
 		system(`${SESSIONS} ${join(' ', sids)} > /dev/null 2>&1 &`);
 }
@@ -445,7 +445,7 @@ function checked_schedule(s) {
 			if (type(p.roles) != 'object')
 				return 'invalid roles';
 			for (let id, role in p.roles) {
-				if (!B.members[id] || type(role) != 'string' || !match(role, /^[a-z_]{1,16}$/))
+				if (!B.members[id] || type(role) != 'string' || !match(role, /^[a-z_]{1,16}$/s))
 					return 'invalid roles';
 				roles[id] = role;
 			}
@@ -622,7 +622,7 @@ function run_part(id, part, from) {
 		const r = B?.run?.id == id ? B.run : null;
 		return { meta, end, state: r ? run_state(r, t) : 'done', now: t };
 	}
-	if (!(part in [ 'router', 'probes', 'dns' ]) && !(type(part) == 'string' && match(part, /^m-m[0-9]{1,4}$/)))
+	if (!(part in [ 'router', 'probes', 'dns' ]) && !(type(part) == 'string' && match(part, /^m-m[0-9]{1,4}$/s)))
 		return { error: 'invalid part' };
 	return part_lines(`${RUNS}/${id}/${part}.jsonl`, from);
 }
@@ -927,7 +927,7 @@ return {
 				const a = req.args;
 				if (!valid_member_id(a.to) || !B.members[a.to] || a.to == c.m.id)
 					return { error: 'no such member' };
-				if (type(a.pair) != 'string' || !match(a.pair, /^[a-z0-9-]{1,24}$/) || !(a.kind in [ 'offer', 'answer', 'bye' ]))
+				if (type(a.pair) != 'string' || !match(a.pair, /^[a-z0-9-]{1,24}$/s) || !(a.kind in [ 'offer', 'answer', 'bye' ]))
 					return { error: 'invalid signal' };
 				if (a.sdp != null && (type(a.sdp) != 'string' || length(a.sdp) > MAX_SDP))
 					return { error: 'invalid sdp' };
@@ -1097,9 +1097,9 @@ return {
 				const t = now_ms();
 				tidy(t);
 				const a = req.args;
-				if (type(a.sid) != 'string' || !match(a.sid, /^[0-9a-f]{32}$/))
+				if (type(a.sid) != 'string' || !match(a.sid, /^[0-9a-f]{32}$/s))
 					return { error: 'invalid session' };
-				if (type(a.ip) != 'string' || !(match(a.ip, /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/) || match(a.ip, /^[0-9a-fA-F:]{2,39}$/)))
+				if (type(a.ip) != 'string' || !(match(a.ip, /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/s) || match(a.ip, /^[0-9a-fA-F:]{2,39}$/s)))
 					return { error: 'invalid address' };
 				const why = join_args(a);
 				if (why)

@@ -135,7 +135,7 @@ function num(v) {
 function is_valid_ip(ip) {
 	if (type(ip) != 'string' || length(ip) < 2 || length(ip) > 45)
 		return false;
-	return match(ip, /^[0-9a-fA-F:.]+$/) != null;
+	return match(ip, /^[0-9a-fA-F:.]+$/s) != null;
 }
 
 function is_private_ip(ip) {
@@ -373,7 +373,7 @@ function read_sqm(wan_dev) {
 	let backlog = 0;
 	let delay_us = 0;
 	for (let dev in [iface, `ifb4${iface}`]) {
-		if (dev == '' || match(dev, /^[a-zA-Z0-9._-]+$/) == null)
+		if (dev == '' || match(dev, /^[a-zA-Z0-9._-]+$/s) == null)
 			continue;
 		const txt = sh(`timeout 2 tc -s qdisc show dev '${dev}' 2>/dev/null`);
 		const md = match(txt, /dropped[ \t]+([0-9]+)/);
@@ -435,7 +435,7 @@ function read_clients(bus) {
 	const leases = [];
 	for (let line in split(readfile('/tmp/dhcp.leases') ?? '', '\n')) {
 		const f = split(line, ' ');
-		if (length(f) < 4 || !match(f[1], /^[0-9A-Fa-f:]{17}$/))
+		if (length(f) < 4 || !match(f[1], /^[0-9A-Fa-f:]{17}$/s))
 			continue;
 		if (f[3] != '*' && f[3] != '')
 			names[lc(f[1])] = f[3];
@@ -523,7 +523,7 @@ function read_blocked_probes(geo_src, now) {
 			push(picked, {
 				ip,
 				proto,
-				port: match(dpt, /^[0-9]+$/) ? num(dpt) : 0,
+				port: match(dpt, /^[0-9]+$/s) ? num(dpt) : 0,
 				ts: now,
 				cc: '',
 				country: ''
@@ -559,7 +559,7 @@ function home_country(net) {
 		return cc;
 	let set = '';
 	cursor().foreach('wireless', 'wifi-device', (r) => {
-		if (set == '' && match(r.country ?? '', /^[A-Z]{2}$/))
+		if (set == '' && match(r.country ?? '', /^[A-Z]{2}$/s))
 			set = r.country;
 	});
 	return set;

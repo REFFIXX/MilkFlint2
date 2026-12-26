@@ -16,7 +16,7 @@ function only(s, set) {
 
 // dnsmasq's log-queries=extra lines, "<n> <client>/<port> <what> <name>
 // [is|to|from <more>]":
-//   /^([0-9]+) ([^ \/]+)\/[0-9]+ ([^ ]+) ([^ ]+)( (is|to|from) (.*))?$/
+//   /^([0-9]+) ([^ \/]+)\/[0-9]+ ([^ ]+) ([^ ]+)( (is|to|from) (.*))?$/s
 // { id, client, what, name, word, more } (word and more null on a line that
 // ends at the name), or null for any other line.
 export function lookup(msg) {
@@ -39,7 +39,7 @@ export function lookup(msg) {
 };
 
 // a lookup line's <what> when it's the question, "query[AAAA]": its type
-//   /^query\[([A-Za-z0-9]+)\]$/
+//   /^query\[([A-Za-z0-9]+)\]$/s
 export function query_type(what) {
 	if (substr(what, 0, 6) != 'query[' || substr(what, -1) != ']')
 		return null;

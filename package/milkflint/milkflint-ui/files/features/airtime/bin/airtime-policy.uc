@@ -143,7 +143,7 @@ export function settings_of(raw, band) {
 	const b = (FULL[band] != null) ? band : '5g';
 	const num = (name, lo, hi, def) => {
 		const v = raw?.[`airtime_${band}_${name}`];
-		if (v == null || !match(`${v}`, /^[0-9]+(\.[0-9]+)?$/))
+		if (v == null || !match(`${v}`, /^[0-9]+(\.[0-9]+)?$/s))
 			return def;
 		const n = +v;
 		return (n >= lo && n <= hi) ? n : def;

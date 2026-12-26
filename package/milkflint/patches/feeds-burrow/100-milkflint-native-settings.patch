@@ -192,7 +192,7 @@ index 3972400..f92c224 100644
 +				continue;
 +			let v = '' + values[key];
 +			if (v == '') updates[key] = null;
-+			else if (type(values[key]) == 'string' && length(v) <= 255 && match(v, /^[^\r\n]+$/)) updates[key] = v;
++			else if (type(values[key]) == 'string' && length(v) <= 255 && match(v, /^[^\r\n]+$/s)) updates[key] = v;
 +			else bad = key;
 +		}
 +		if (values.rotation_mode != null) {

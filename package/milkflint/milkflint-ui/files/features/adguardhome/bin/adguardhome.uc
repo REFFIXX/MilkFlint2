@@ -120,7 +120,7 @@ export function bcrypt(password) {
 		return null;
 	const hash = cmd(`${BCRYPT} < ${tmp}`);
 	unlink(tmp);
-	return (hash && match(hash, /^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$/)) ? hash : null;
+	return (hash && match(hash, /^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$/s)) ? hash : null;
 };
 
 // the home network's router address (network.lan.ipaddr: 192.168.1.1, or
@@ -249,15 +249,15 @@ export function yaml_config(o) {
 function lines_of(text) {
 	const out = [];
 	for (let i, l in split(text ?? '', '\n')) {
-		if (match(l, /^[ ]*(#.*)?$/) || match(l, /^(---|\.\.\.)[ ]*$/))
+		if (match(l, /^[ ]*(#.*)?$/s) || match(l, /^(---|\.\.\.)[ ]*$/s))
 			continue;
-		const m = match(l, /^( *)(.*)$/);
+		const m = match(l, /^( *)(.*)$/s);
 		push(out, { n: i, indent: length(m[1]), text: replace(m[2], /[ ]+$/, '') });
 	}
 	return out;
 }
 
-const KEY_LINE = /^([A-Za-z0-9_]+):( +(.*))?$/;
+const KEY_LINE = /^([A-Za-z0-9_]+):( +(.*))?$/s;
 
 function scalar_node(raw, n) {
 	return { kind: 'scalar', raw, start: n, end: n + 1 };
@@ -359,9 +359,9 @@ export function node_at(tree, path) {
 // a scalar's value without its quotes; "[]" and "{}" are empty
 export function unquote(raw) {
 	raw = trim(raw ?? '');
-	if (match(raw, /^"(.*)"$/))
+	if (match(raw, /^"(.*)"$/s))
 		return replace(replace(substr(raw, 1, -1), '\\"', '"'), '\\\\', '\\');
-	if (match(raw, /^'(.*)'$/))
+	if (match(raw, /^'(.*)'$/s))
 		return replace(substr(raw, 1, -1), "''", "'");
 	return raw;
 };
@@ -378,7 +378,7 @@ export function value(tree, path) {
 		if (raw == '{}')
 			return {};
 		// a flow list, as in [a, b]
-		const fl = match(raw, /^\[(.*)\]$/);
+		const fl = match(raw, /^\[(.*)\]$/s);
 		if (fl)
 			return map(filter(split(fl[1], ','), (s) => trim(s) != ''), (s) => unquote(s));
 		return unquote(raw);
@@ -717,7 +717,7 @@ function http(method, path, body, cookie, secs) {
 	const st = match(head[0], /^HTTP\/[0-9.]+ ([0-9]+)/);
 	const headers = {};
 	for (let i = 1; i < length(head); i++) {
-		const hm = match(head[i], /^([^:]+):[ ]*(.*)$/);
+		const hm = match(head[i], /^([^:]+):[ ]*(.*)$/s);
 		if (hm)
 			headers[lc(hm[1])] = (headers[lc(hm[1])] != null && lc(hm[1]) == 'set-cookie') ? headers[lc(hm[1])] + '\n' + hm[2] : hm[2];
 	}
@@ -743,7 +743,7 @@ export function open_session(secs) {
 
 // End one AdGuard Home web session (best-effort, used on MilkFlint sign-out).
 export function logout_session(cookie, secs) {
-	if (type(cookie) != 'string' || !match(cookie, /^agh_session=[0-9a-fA-F]{32,128}$/))
+	if (type(cookie) != 'string' || !match(cookie, /^agh_session=[0-9a-fA-F]{32,128}$/s))
 		return false;
 	return http('GET', '/control/logout', null, cookie, secs ?? 2) != null;
 };
@@ -836,7 +836,7 @@ export function vpn_devices(c) {
 	c.foreach('firewall', 'rule', (r) => {
 		if (r.enabled == '0')
 			return;
-		const m = match(r['.name'], /^wg_out_mark_([A-Za-z0-9_]+)$/);
+		const m = match(r['.name'], /^wg_out_mark_([A-Za-z0-9_]+)$/s);
 		if (m) {
 			if (r.src == 'lan') {
 				out.macs = map(as_list(r.src_mac), lc);
@@ -897,12 +897,12 @@ export function addresses_of(macs) {
 	const add = (a) => { if (a && !(a in out)) push(out, a); };
 	for (let line in split(readfile('/tmp/dhcp.leases') ?? '', '\n')) {
 		const f = split(trim(line), /[ \t]+/);
-		if (length(f) >= 3 && want[lc(f[1])] && match(f[2], /^[0-9.]+$/))
+		if (length(f) >= 3 && want[lc(f[1])] && match(f[2], /^[0-9.]+$/s))
 			add(f[2]);
 	}
 	cursor().foreach('dhcp', 'host', (h) => {
 		for (let m in as_list(h.mac))
-			if (want[lc(m)] && h.ip && match(h.ip, /^[0-9.]+$/))
+			if (want[lc(m)] && h.ip && match(h.ip, /^[0-9.]+$/s))
 				add(h.ip);
 	});
 	// the neighbour tables: addresses set on the device itself, and IPv6's
@@ -935,7 +935,7 @@ export function vpn_upstreams(c) {
 	if (mode == 'static') {
 		const plain = [];
 		for (let s in as_list(c.get('milkflint', 'dns', 'managed'))) {
-			const m = match(s, /^([0-9a-fA-F:.]+)(#([0-9]+))?$/);
+			const m = match(s, /^([0-9a-fA-F:.]+)(#([0-9]+))?$/s);
 			if (m)
 				push(plain, index(m[1], ':') >= 0 ? `[${m[1]}]:${m[3] ?? 53}` : `${m[1]}:${m[3] ?? 53}`);
 		}

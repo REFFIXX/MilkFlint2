@@ -73,7 +73,7 @@ try {
 catch (e) {
 	// no run to do
 }
-if (type(req) != 'object' || type(req.id) != 'string' || !match(req.id, /^[0-9a-f]{12}$/) || type(req.end) != 'int')
+if (type(req) != 'object' || type(req.id) != 'string' || !match(req.id, /^[0-9a-f]{12}$/s) || type(req.end) != 'int')
 	exit(1);
 
 const RUN = `${DIR}/runs/${req.id}`;
@@ -95,10 +95,10 @@ function wan_port() {
 	const p = popen('uci -q get network.wan.device 2>/dev/null', 'r');
 	let dev = trim(p?.read('all') ?? '');
 	p?.close();
-	if (!match(dev, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/))
+	if (!match(dev, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/s))
 		return 'eth1';
 	dev = split(dev, '.')[0];
-	return (dev == '' || dev == 'eth0' || !match(dev, /^[A-Za-z0-9][A-Za-z0-9_-]*$/)) ? 'eth1' : dev;
+	return (dev == '' || dev == 'eth0' || !match(dev, /^[A-Za-z0-9][A-Za-z0-9_-]*$/s)) ? 'eth1' : dev;
 }
 const WAN = wan_port();
 const IFB = 'ifb4' + WAN;
@@ -109,7 +109,7 @@ const IFB = 'ifb4' + WAN;
 function cpu_times() {
 	const out = [];
 	for (let l in lines_of('/proc/stat')) {
-		const m = match(l, /^cpu([0-9]+) +(.*)$/);
+		const m = match(l, /^cpu([0-9]+) +(.*)$/s);
 		if (!m)
 			continue;
 		const f = map(split(m[2], ' '), (x) => int(x));
@@ -125,7 +125,7 @@ function cpu_times() {
 function net_softirqs() {
 	const out = { rx: [], tx: [] };
 	for (let l in lines_of('/proc/softirqs')) {
-		const m = match(l, /^ *NET_(RX|TX): +(.*)$/);
+		const m = match(l, /^ *NET_(RX|TX): +(.*)$/s);
 		if (m)
 			out[lc(m[1])] = map(split(trim(m[2]), / +/), (x) => int(x));
 	}
@@ -161,7 +161,7 @@ function find_watched(t) {
 
 // a process's CPU so far, in ticks (1/100 s); `children`: with its waited-for children's
 function proc_ticks(p, children) {
-	const m = match(trim(readfile(`/proc/${p}/stat`) ?? ''), /^[0-9]+ \(.*\) (.*)$/);
+	const m = match(trim(readfile(`/proc/${p}/stat`) ?? ''), /^[0-9]+ \(.*\) (.*)$/s);
 	if (!m)
 		return null;
 	const f = split(m[1], ' ');
@@ -173,7 +173,7 @@ const IFACES = regexp(`^(${WAN}|${IFB}|eth[0-9]+|lan[0-9]+|br-lan|phy[0-9]+-ap[0
 function if_counts() {
 	const out = {};
 	for (let l in lines_of('/proc/net/dev')) {
-		const m = match(l, /^ *([^ :]+): *(.*)$/);
+		const m = match(l, /^ *([^ :]+): *(.*)$/s);
 		if (!m || !match(m[1], IFACES))
 			continue;
 		const f = map(split(m[2], / +/), (x) => int(x));
@@ -394,7 +394,7 @@ function eth_counters(sec) {
 	for (let dev, text in sec) {
 		const c = {};
 		for (let l in split(text, '\n')) {
-			const m = match(l, /^ *([^:]+): *([0-9]+)$/);
+			const m = match(l, /^ *([^:]+): *([0-9]+)$/s);
 			if (m && match(m[1], /drop|err|fifo|over|miss|discard|fail|abort|timeout|full/i))
 				c[trim(m[1])] = int(m[2]);
 		}

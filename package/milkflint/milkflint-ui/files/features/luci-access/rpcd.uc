@@ -54,7 +54,7 @@ function enabled() {
 
 function until_ts() {
 	const v = cursor().get('milkflint', 'luci', 'until');
-	const n = (type(v) == 'string' && match(v, /^[0-9]+$/)) ? +v : 0;
+	const n = (type(v) == 'string' && match(v, /^[0-9]+$/s)) ? +v : 0;
 	return n > 0 ? n : null;
 }
 
@@ -132,7 +132,7 @@ function discover_apps() {
 		let best = null;
 		let best_score = -1;
 		for (let path, entry in data) {
-			if (type(path) != 'string' || !match(path, /^admin\/[A-Za-z0-9_\/-]+$/))
+			if (type(path) != 'string' || !match(path, /^admin\/[A-Za-z0-9_\/-]+$/s))
 				continue;
 			if (type(entry) != 'object' || type(entry.title) != 'string' || entry.title == '')
 				continue;
@@ -162,7 +162,7 @@ function discover_apps() {
 function language() {
 	const pid = trim(readfile(LANG_PID) ?? '');
 	const out = trim(readfile(LANG_OUT) ?? '');
-	const busy = match(pid, /^[0-9]+$/) != null && stat(`/proc/${pid}`) != null;
+	const busy = match(pid, /^[0-9]+$/s) != null && stat(`/proc/${pid}`) != null;
 	return {
 		code: replace(cursor().get('luci', 'main', 'lang') ?? 'auto', '_', '-'),
 		busy,
@@ -212,7 +212,7 @@ return {
 			args: { code: '' },
 			call: function(req) {
 				const code = req.args.code;
-				if (type(code) != 'string' || !match(code, /^[a-z]{2,4}(-[a-z]{2})?$/))
+				if (type(code) != 'string' || !match(code, /^[a-z]{2,4}(-[a-z]{2})?$/s))
 					return { ...language(), error: 'Choose a language from the list.' };
 				if (!language().busy) {
 					unlink(LANG_OUT);

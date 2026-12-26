@@ -212,7 +212,7 @@ function on_banip(t, level, msg) {
 	else if (match(msg, /^finish banIP processing/))
 		finish(t, true);
 	// one country or network of a list is not there; the rest of the list is used
-	else if ((m = match(msg, /^download for feed '([^']+)' failed.*, skip this (country|asn)$/)))
+	else if ((m = match(msg, /^download for feed '([^']+)' failed.*, skip this (country|asn)$/s)))
 		run_result(set_of(m[1]), 'partial');
 	else if ((m = match(msg, /^download for feed '([^']+)' failed/)))
 		run_result(set_of(m[1]), 'download');
@@ -254,7 +254,7 @@ function on_banip(t, level, msg) {
 }
 
 function on_line(line) {
-	const m = match(line, /^(.{24}) \[([0-9]+)\.([0-9]+)\] ([a-z0-9]+)\.([a-z]+) ([^:]+): (.*)$/);
+	const m = match(line, /^(.{24}) \[([0-9]+)\.([0-9]+)\] ([a-z0-9]+)\.([a-z]+) ([^:]+): (.*)$/s);
 	if (!m)
 		return;
 	const ms = +m[2] * 1000 + +m[3];
@@ -265,7 +265,7 @@ function on_line(line) {
 	const t = +m[2];
 	if (m[6] == 'kernel' && index(m[7], 'banIP/') >= 0)
 		on_drop(t, m[7]);
-	else if (match(m[6], /^banIP-[^ ]*\[[0-9]+\]$/))
+	else if (match(m[6], /^banIP-[^ ]*\[[0-9]+\]$/s))
 		on_banip(t, m[5], m[7]);
 }
 

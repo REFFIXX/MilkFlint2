@@ -49,19 +49,19 @@ try {
 catch (e) {
 	// no run
 }
-if (type(req) != 'object' || type(req.id) != 'string' || !match(req.id, /^[0-9a-f]{12}$/))
+if (type(req) != 'object' || type(req.id) != 'string' || !match(req.id, /^[0-9a-f]{12}$/s))
 	exit(1);
 const RUN = `${DIR}/runs/${req.id}`;
 const pid = +replace(readlink('/proc/self') ?? '', /^.*\//, '');
 writefile(`${RUN}/prober.pid`, `${pid}`);
 const ID = pid & 0xffff;
 
-const is_ipv4 = (s) => type(s) == 'string' && match(s, /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/);
+const is_ipv4 = (s) => type(s) == 'string' && match(s, /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/s);
 
 function resolve4(host) {
 	if (is_ipv4(host))
 		return host;
-	if (type(host) != 'string' || !match(host, /^[A-Za-z0-9.-]{1,253}$/))
+	if (type(host) != 'string' || !match(host, /^[A-Za-z0-9.-]{1,253}$/s))
 		return null;
 	const r = resolv.query([ host ], { type: [ 'A' ], timeout: 2000 });
 	const a = r?.[host]?.A;

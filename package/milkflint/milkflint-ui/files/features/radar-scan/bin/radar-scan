@@ -229,10 +229,10 @@ function configured_opt(radio, opt) {
 function parse_htmode(htmode) {
 	if (htmode == 'HT40+' || htmode == 'HT40-')
 		return { prefix: 'HT', width: 40, raw: htmode };
-	let m = match(htmode ?? '', /^([A-Za-z]+)80P80$/);
+	let m = match(htmode ?? '', /^([A-Za-z]+)80P80$/s);
 	if (m)
 		return { prefix: m[1], width: 80, raw: htmode };
-	m = match(htmode ?? '', /^([A-Za-z]*)([0-9]+)$/);
+	m = match(htmode ?? '', /^([A-Za-z]*)([0-9]+)$/s);
 	if (m) {
 		const w = +m[2];
 		return { prefix: m[1], width: (w in [ 20, 40, 80, 160 ]) ? w : 20, raw: htmode };
@@ -306,8 +306,8 @@ catch (e) {
 }
 if (type(req) != 'object' || type(req.blocks) != 'array' || !length(req.blocks) ||
     type(req.seconds) != 'int' || req.seconds <= 0 ||
-    type(req.radio) != 'string' || !match(req.radio, /^[A-Za-z0-9_]+$/) ||
-    type(req.phy) != 'string' || !match(req.phy, /^phy[0-9]+$/)) {
+    type(req.radio) != 'string' || !match(req.radio, /^[A-Za-z0-9_]+$/s) ||
+    type(req.phy) != 'string' || !match(req.phy, /^phy[0-9]+$/s)) {
 	state = {
 		state: 'done',
 		started: time(),
@@ -319,7 +319,7 @@ if (type(req) != 'object' || type(req.blocks) != 'array' || !length(req.blocks) 
 	exit(1);
 }
 const self = readlink('/proc/self');
-const pid = (type(self) == 'string' && match(self, /^[0-9]+$/)) ? +self : 0;
+const pid = (type(self) == 'string' && match(self, /^[0-9]+$/s)) ? +self : 0;
 if (!(pid > 0)) {
 	state = {
 		state: 'done',
@@ -454,7 +454,7 @@ if (!radio_disabled) {
 			const ch = configured_opt(req.radio, 'channel');
 			const htmode = configured_opt(req.radio, 'htmode');
 			const chans = phy_channels(req.phy);
-			const block = (ch != '' && ch != 'auto' && match(ch, /^[0-9]+$/)) ? block_of_5g(+ch, htmode) : [];
+			const block = (ch != '' && ch != 'auto' && match(ch, /^[0-9]+$/s)) ? block_of_5g(+ch, htmode) : [];
 			const has_unavail = length(filter(block, (c) => chans[c]?.state == 'unavailable')) > 0;
 			const has_usable = length(filter(block, (c) => chans[c]?.state == 'usable')) > 0;
 			const off = [];

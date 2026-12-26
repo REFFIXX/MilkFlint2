@@ -192,7 +192,7 @@ export function countries() {
 	const out = [];
 	for (let l in split(readfile(COUNTRIES) ?? '', '\n')) {
 		const f = split(l, '\t');
-		if (length(f) >= 3 && match(f[0], /^[a-z]{2}$/))
+		if (length(f) >= 3 && match(f[0], /^[a-z]{2}$/s))
 			push(out, { code: f[0], region: f[1], name: f[2] });
 	}
 	return out;
@@ -200,7 +200,7 @@ export function countries() {
 
 function ports_ok(v) {
 	for (let t in split(v, ' ')) {
-		const m = match(t, /^([0-9]+)(-([0-9]+))?$/);
+		const m = match(t, /^([0-9]+)(-([0-9]+))?$/s);
 		if (!m)
 			continue;
 		const a = +m[1], b = (m[3] != null) ? +m[3] : a;
@@ -254,13 +254,13 @@ function fetchparm_ok(v) {
 		if (FETCH_BOOL_FLAGS[t])
 			continue;
 		if (FETCH_NUM_FLAGS[t]) {
-			if (i + 1 >= n - 1 || !match(toks[i + 1], /^[0-9]+$/))
+			if (i + 1 >= n - 1 || !match(toks[i + 1], /^[0-9]+$/s))
 				return false;
 			i++;
 			continue;
 		}
 		const eq = index(t, '=');
-		if (eq > 0 && FETCH_NUM_FLAGS[substr(t, 0, eq)] && match(substr(t, eq + 1), /^[0-9]+$/))
+		if (eq > 0 && FETCH_NUM_FLAGS[substr(t, 0, eq)] && match(substr(t, eq + 1), /^[0-9]+$/s))
 			continue;
 		return false;
 	}
@@ -268,7 +268,7 @@ function fetchparm_ok(v) {
 }
 
 function int_ok(v, o) {
-	if (!match(v, /^-?[0-9]{1,9}$/))
+	if (!match(v, /^-?[0-9]{1,9}$/s))
 		return false;
 	const n = +v;
 	return n >= (o.min ?? -2147483648) && n <= (o.max ?? 2147483647);
@@ -315,7 +315,7 @@ export function check_value(name, value, ctx) {
 	case 'enum':
 		return (index(o.values, value) >= 0) ? null : 'value';
 	case 'path':
-		return (match(value, /^\/[A-Za-z0-9._\/-]{1,120}$/) && index(value, '..') < 0) ? null : 'path';
+		return (match(value, /^\/[A-Za-z0-9._\/-]{1,120}$/s) && index(value, '..') < 0) ? null : 'path';
 	case 'string':
 		if (!match(value, regexp(o.pattern)))
 			return 'format';
@@ -367,11 +367,11 @@ export function own_feeds() {
 };
 
 const FEED_KEYS = [ 'url_4', 'url_6', 'rule', 'chain', 'descr', 'flag' ];
-const URL_RE = /^https?:\/\/[]A-Za-z0-9[{}\/.?&+_@%=:~#-]+$/;
+const URL_RE = /^https?:\/\/[]A-Za-z0-9[{}\/.?&+_@%=:~#-]+$/s;
 
 // a feed as luci-app-banip's custom feed editor checks it; null when fine
 export function check_feed(name, f) {
-	if (type(name) != 'string' || !match(name, /^[a-z0-9]{3,15}$/) || name == 'allowlist' || name == 'blocklist')
+	if (type(name) != 'string' || !match(name, /^[a-z0-9]{3,15}$/s) || name == 'allowlist' || name == 'blocklist')
 		return 'name';
 	if (type(f) != 'object')
 		return 'feed';
@@ -385,11 +385,11 @@ export function check_feed(name, f) {
 	for (let k in [ 'url_4', 'url_6' ])
 		if (f[k] && (length(f[k]) > 400 || !match(f[k], URL_RE)))
 			return k;
-	if (type(f.rule) != 'string' || !match(f.rule, /^(feed|suricata)( [^ "\\\x01-\x1f]{1,40}| "){1,3}$/))
+	if (type(f.rule) != 'string' || !match(f.rule, /^(feed|suricata)( [^ "\\\x01-\x1f]{1,40}| "){1,3}$/s))
 		return 'rule';
 	if (f.chain && index([ 'in', 'out', 'inout' ], f.chain) < 0)
 		return 'chain';
-	if (f.flag && !match(f.flag, /^(gz|tcp|udp|[0-9]{1,5}(-[0-9]{1,5})?)( (gz|tcp|udp|[0-9]{1,5}(-[0-9]{1,5})?))*$/))
+	if (f.flag && !match(f.flag, /^(gz|tcp|udp|[0-9]{1,5}(-[0-9]{1,5})?)( (gz|tcp|udp|[0-9]{1,5}(-[0-9]{1,5})?))*$/s))
 		return 'flag';
 	return null;
 };
@@ -480,7 +480,7 @@ export function catalogue() {
 export function cidr(s) {
 	if (type(s) != 'string')
 		return null;
-	const m = match(s, /^([0-9A-Fa-f:.]+)(\/([0-9]{1,3}))?$/);
+	const m = match(s, /^([0-9A-Fa-f:.]+)(\/([0-9]{1,3}))?$/s);
 	if (!m)
 		return null;
 	const a = iptoarr(m[1]);
@@ -530,12 +530,12 @@ export function network(addr, bits) {
 // optional /0-48 range) followed by an IPv4 or IPv6 address it's bound to, or
 // a domain name (looked up at each run). "#" starts a comment.
 
-const V4 = /^(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3}(\/([0-9]|[12][0-9]|3[0-2]))?$/;
-const MAC = /^([0-9a-f]{2}(:[0-9a-f]{2}){5})(\/([0-9]|[1-3][0-9]|4[0-8]))?$/;
-const DOMAIN = /^([a-z0-9_-]{1,63}\.)+[a-z]+$/;
+const V4 = /^(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3}(\/([0-9]|[12][0-9]|3[0-2]))?$/s;
+const MAC = /^([0-9a-f]{2}(:[0-9a-f]{2}){5})(\/([0-9]|[1-3][0-9]|4[0-8]))?$/s;
+const DOMAIN = /^([a-z0-9_-]{1,63}\.)+[a-z]+$/s;
 
 function v6_ok(s) {
-	const m = match(s, /^([0-9a-f:]+)(\/([0-9]{1,3}))?$/);
+	const m = match(s, /^([0-9a-f:]+)(\/([0-9]{1,3}))?$/s);
 	if (!m || index(m[1], ':') < 0 || (m[3] != null && +m[3] > 128))
 		return false;
 	const a = iptoarr(m[1]);
@@ -556,7 +556,7 @@ function v4_ok(s) {
 // one line: { kind: 'blank' | 'comment' | 'v4' | 'v6' | 'mac' | 'domain' | 'invalid', ... }
 export function parse_entry(line) {
 	line = rtrim(`${line}`, '\r');
-	if (match(line, /^[ \t]*$/))
+	if (match(line, /^[ \t]*$/s))
 		return { kind: 'blank' };
 	if (match(line, /^[ \t]*#/))
 		return { kind: 'comment', comment: ltrim(substr(ltrim(line), 1)) };
@@ -589,7 +589,7 @@ export function parse_entry(line) {
 	}
 	if (match(first, DOMAIN) && length(first) <= 253)
 		return (length(words) == 1) ? { kind: 'domain', value: first, comment } : { kind: 'invalid', reason: 'extra' };
-	if (match(first, /^[0-9.\/]+$/))
+	if (match(first, /^[0-9.\/]+$/s))
 		return { kind: 'invalid', reason: 'address' };
 	return { kind: 'invalid', reason: 'unknown' };
 };
@@ -641,7 +641,7 @@ export function sets() {
 		}
 	})();
 	for (let x in j?.nftables ?? [])
-		if (x.set && x.set.table == 'banIP' && match(x.set.name, /^[A-Za-z0-9_.]{1,64}$/))
+		if (x.set && x.set.table == 'banIP' && match(x.set.name, /^[A-Za-z0-9_.]{1,64}$/s))
 			push(out, { name: x.set.name, type: (type(x.set.type) == 'array') ? join(' . ', x.set.type) : x.set.type });
 	return out;
 };
@@ -915,7 +915,7 @@ function cmp_bytes(a, b) {
 // whether an element (an address, a network "a/len", a range "a-b") shares
 // an address with n ({ fam, bytes, bits })
 export function element_matches(n, value) {
-	const r = match(value, /^([0-9A-Fa-f:.]+)-([0-9A-Fa-f:.]+)$/);
+	const r = match(value, /^([0-9A-Fa-f:.]+)-([0-9A-Fa-f:.]+)$/s);
 	if (!r)
 		return overlaps(n, cidr(value));
 	const lo = iptoarr(r[1]), hi = iptoarr(r[2]);
@@ -936,7 +936,7 @@ export function element_matches(n, value) {
 // "<element>\t<packets>\t<expires>" lines of a set as loaded now (listing
 // one set reads only that one: quick for the allowlist's and blocklist's)
 export function set_lines(set) {
-	if (!match(set, /^[A-Za-z0-9_.]{1,64}$/))
+	if (!match(set, /^[A-Za-z0-9_.]{1,64}$/s))
 		return [];
 	mkdir(DIR, 0o755);
 	const awk = `${DIR}/dump-set.awk`;
@@ -1045,7 +1045,7 @@ export function wireguard_ports(c) {
 	c ??= cursor();
 	const out = [];
 	c.foreach('network', 'interface', (s) => {
-		if (s.proto in [ 'wireguard', 'amneziawg' ] && s.disabled != '1' && match(s.listen_port ?? '', /^[0-9]{1,5}$/) && +s.listen_port > 0 && +s.listen_port < 65536)
+		if (s.proto in [ 'wireguard', 'amneziawg' ] && s.disabled != '1' && match(s.listen_port ?? '', /^[0-9]{1,5}$/s) && +s.listen_port > 0 && +s.listen_port < 65536)
 			push(out, s.listen_port);
 	});
 	return uniq(out);
@@ -1099,7 +1099,7 @@ export function macs_of(addrs) {
 	const out = {};
 	for (let l in split(readfile('/proc/net/arp') ?? '', '\n')) {
 		const f = split(l, /[ \t]+/);
-		if (want[f[0]] && match(f[3] ?? '', /^[0-9a-f:]{17}$/) && f[3] != '00:00:00:00:00:00')
+		if (want[f[0]] && match(f[3] ?? '', /^[0-9a-f:]{17}$/s) && f[3] != '00:00:00:00:00:00')
 			out[f[0]] = f[3];
 	}
 	for (let l in split(cmd('ip -6 neigh show') ?? '', '\n')) {
@@ -1163,7 +1163,7 @@ export function protected_addresses(c) {
 			if (!match(h, /^127\./) && h != '::1')
 				push(list, { address: h, what, name: h });
 		}
-		else if (match(h, /^[A-Za-z0-9.-]{1,253}$/) && index(h, '.') > 0)
+		else if (match(h, /^[A-Za-z0-9.-]{1,253}$/s) && index(h, '.') > 0)
 			push(names[h] ??= [], what);
 	};
 	c.foreach('dhcp', 'dnsmasq', (s) => {
@@ -1301,7 +1301,7 @@ export function memory_check(est, now_entries, now_per) {
 
 // "M H * * D" for milkflint.banip's schedule, time and day; null when off
 export function cron_spec(schedule, time_, day) {
-	const t = match(time_ ?? '', /^([01][0-9]|2[0-3]):([0-5][0-9])$/);
+	const t = match(time_ ?? '', /^([01][0-9]|2[0-3]):([0-5][0-9])$/s);
 	const h = t ? +t[1] : 4, mi = t ? +t[2] : 0;
 	switch (schedule) {
 	case '6h':

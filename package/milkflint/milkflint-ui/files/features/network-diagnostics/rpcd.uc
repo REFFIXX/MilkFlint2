@@ -41,7 +41,7 @@ function is_ipv4(s) {
 	if (length(parts) != 4)
 		return false;
 	for (let p in parts) {
-		if (!match(p, /^[0-9]{1,3}$/))
+		if (!match(p, /^[0-9]{1,3}$/s))
 			return false;
 		if (length(p) > 1 && substr(p, 0, 1) == '0')
 			return false;
@@ -54,7 +54,7 @@ function is_ipv4(s) {
 function is_ipv6(s) {
 	if (index(s, ':') < 0 || length(s) > 45)
 		return false;
-	if (!match(s, /^[0-9A-Fa-f:]+$/))
+	if (!match(s, /^[0-9A-Fa-f:]+$/s))
 		return false;
 	if (match(s, /:::/))
 		return false;
@@ -75,12 +75,12 @@ function is_hostname(s) {
 		return false;
 	const labels = split(trimmed, '.');
 	const tld = labels[length(labels) - 1] ?? '';
-	if (match(tld, /^[0-9]+$/))
+	if (match(tld, /^[0-9]+$/s))
 		return false;
 	for (let l in labels) {
 		if (length(l) < 1 || length(l) > 63)
 			return false;
-		if (!match(l, /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$/))
+		if (!match(l, /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$/s))
 			return false;
 	}
 	return true;
@@ -435,29 +435,29 @@ function overview() {
 
 function read_stat(dev, name) {
 	const v = trim(readfile(`/sys/class/net/${dev}/statistics/${name}`) ?? '');
-	return match(v, /^[0-9]+$/) ? +v : 0;
+	return match(v, /^[0-9]+$/s) ? +v : 0;
 }
 
 function read_phy_ports() {
 	const out = [];
 	const candidates = [];
 	for (let dev in sort(lsdir('/sys/class/net') ?? [])) {
-		if (match(dev, /^(eth1|lan[1-5]|eth0)$/))
+		if (match(dev, /^(eth1|lan[1-5]|eth0)$/s))
 			push(candidates, dev);
 	}
 	for (let dev in candidates) {
 		const carrier_v = trim(readfile(`/sys/class/net/${dev}/carrier`) ?? '');
 		const carrier = carrier_v == '1';
 		const speed_v = trim(readfile(`/sys/class/net/${dev}/speed`) ?? '');
-		const speed = (carrier && match(speed_v, /^[0-9]+$/)) ? +speed_v : null;
+		const speed = (carrier && match(speed_v, /^[0-9]+$/s)) ? +speed_v : null;
 		const duplex_v = trim(readfile(`/sys/class/net/${dev}/duplex`) ?? '');
 		const duplex = carrier && length(duplex_v) ? duplex_v : null;
 		const changes_v = trim(readfile(`/sys/class/net/${dev}/carrier_changes`) ?? '');
-		const carrier_changes = match(changes_v, /^[0-9]+$/) ? +changes_v : 0;
+		const carrier_changes = match(changes_v, /^[0-9]+$/s) ? +changes_v : 0;
 		const et = run_bounded(`ethtool ${quote(dev)} 2>/dev/null`, 2);
 		let autoneg = null;
 		for (let line in split(et.output ?? '', '\n')) {
-			const m = match(trim(line), /^Auto-negotiation:\s*(on|off)$/i);
+			const m = match(trim(line), /^Auto-negotiation:\s*(on|off)$/is);
 			if (m)
 				autoneg = lc(m[1]) == 'on';
 		}
@@ -694,7 +694,7 @@ return {
 			args: { name: '' },
 			call: function(req) {
 				const name = req.args.name;
-				if (type(name) != 'string' || !match(name, /^(eth1|lan[1-5])$/))
+				if (type(name) != 'string' || !match(name, /^(eth1|lan[1-5])$/s))
 					return { ok: false, error: 'Invalid Ethernet port name (eth1 or lan1-lan5 only).' };
 				if (readfile(`/sys/class/net/${name}/carrier`) == null && readfile(`/sys/class/net/${name}/operstate`) == null)
 					return { ok: false, error: 'Port does not exist on this router.' };
