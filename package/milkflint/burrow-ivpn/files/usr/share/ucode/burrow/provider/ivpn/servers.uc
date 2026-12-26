@@ -20,7 +20,7 @@ function text(v) {
 function city_slug(city) {
 	let s = lc(text(city));
 	s = replace(s, /[^a-z0-9]+/g, '-');
-	s = replace(s, /^-+|-+$/g, '');
+	s = replace(s, /^-+|-+$/gs, '');
 	return length(s) ? substr(s, 0, 48) : 'main';
 }
 
@@ -30,14 +30,14 @@ function normalize_gateway(gw, out) {
 	if (!plain(gw.country_code))
 		return;
 	let country = lc(trim(gw.country_code));
-	if (!match(country, /^[a-z]{2}$/))
+	if (!match(country, /^[a-z]{2}$/s))
 		return;
 
 	let city = text(gw.city);
 	if (!length(city))
 		city = uc(country);
 	let city_code = country + '-' + city_slug(city);
-	if (!match(city_code, /^[a-z]{2}-[a-z0-9]+(-[a-z0-9]+)*$/))
+	if (!match(city_code, /^[a-z]{2}-[a-z0-9]+(-[a-z0-9]+)*$/s))
 		return;
 
 	let has_coords = index([ 'int', 'double' ], type(gw.latitude)) >= 0 &&
@@ -49,7 +49,7 @@ function normalize_gateway(gw, out) {
 		if (type(h) != 'object')
 			continue;
 		let id = h.hostname;
-		if (!plain(id) || !match(id, /^[A-Za-z0-9][A-Za-z0-9#._:+-]{0,63}$/))
+		if (!plain(id) || !match(id, /^[A-Za-z0-9][A-Za-z0-9#._:+-]{0,63}$/s))
 			continue;
 		if (!C.is_ip(h.host) || index(h.host, ':') >= 0 || !C.is_wg_key(h.public_key))
 			continue;

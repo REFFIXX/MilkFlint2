@@ -458,6 +458,13 @@ def has_nul_regex(line: str) -> bool:
     return re.search(r"/[^/]*\\(?:0|x00)[^/]*/", bare) is not None
 
 
+def matches_a_line(line: str) -> bool:
+    """In ucode ^ and $ are the ends of a line, so /^[a-z]+$/ accepts "good\n; reboot". With the s flag
+    they are the ends of the whole text. (An awk script inside ucode compares with ~.)"""
+    found = re.finditer(r"[(,:=] ?/\^(?:\\.|\[\]?(?:\[:\w+:\]|\\.|[^\]])*\]|[^/\\\[])*\$/([a-z]*)(?=[\s,);\]}]|$)", line)
+    return any("s" not in m[1] for m in found)
+
+
 def waits_for_log(text: str) -> bool:
     """logread waits 11 s when the log service is off, and rpcd with it: it has to ask for the service first."""
     commands = re.findall(r"""[`'"][^`'"\n]*\blogread\b(?! waits)""", text)
@@ -514,6 +521,8 @@ def check_ucode_runtime() -> None:
         for line in text.splitlines():
             if has_nul_regex(line):
                 fail(f"{rel}: a regular expression with \\0 throws in ucode, use [[:cntrl:]]: {line.strip()}")
+            if matches_a_line(line):
+                fail(f"{rel}: /^...$/ without the s flag accepts a second line with anything in it: {line.strip()}")
         if careless_replace(text):
             fail(f"{rel}: replaces a saved file without checking that the new one was written (a full disk empties it)")
         if path.name == "rpcd.uc":
@@ -552,6 +561,8 @@ def self_test() -> int:
         "named import": len(import_problems("import { a, b } from '/usr/libexec/milkflint/m.uc';", exports)) == 1,
         "nul regex": has_nul_regex(r"if (match(s, /[\r\n\0]/)) return;"),
         "plain regex": not has_nul_regex(r"split(s, '\0'); match(s, /[[:cntrl:]]/);"),
+        "second line": matches_a_line("if (!match(name, /^[a-z]+$/))") and matches_a_line("const M = /^[a-z]+$/i;") and matches_a_line("replace(s, /^[a-z]+$/, '')") and matches_a_line("clean(x, /^[^/]+$/)"),
+        "whole text": not matches_a_line("if (!match(name, /^[a-z]+$/s))") and not matches_a_line("if (match(line, /^[a-z]+/) && f(x, 1))"),
         "args missing": len(undeclared_args(method % "")) == 1 and len(undeclared_args(named % "args: { o: 0 },")) == 1,
         "args after call": not undeclared_args((named % "").replace("call: go", "call: go, args: { n: 0 }")),
         "args declared": not undeclared_args(method % "args: { n: 0 },") and not undeclared_args(named % "args: { n: 0 },"),

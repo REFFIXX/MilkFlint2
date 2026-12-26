@@ -23,7 +23,7 @@ const read_json = (path) => {
 	}
 };
 
-const mac_ok = (v) => type(v) == 'string' && match(lc(v), /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/) != null;
+const mac_ok = (v) => type(v) == 'string' && match(lc(v), /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/s) != null;
 
 function load_store() {
 	const data = read_json(FILE);

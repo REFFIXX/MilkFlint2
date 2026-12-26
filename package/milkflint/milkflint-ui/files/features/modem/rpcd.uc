@@ -36,7 +36,7 @@ function devices() {
 		// `device` is a link to the USB interface; its parent is the USB device.
 		let control = '';
 		for (let name in lsdir(`${dev}/usbmisc`) ?? [])
-			if (match(name, /^cdc-wdm[0-9]+$/))
+			if (match(name, /^cdc-wdm[0-9]+$/s))
 				control = `/dev/${name}`;
 		push(out, {
 			netdev,

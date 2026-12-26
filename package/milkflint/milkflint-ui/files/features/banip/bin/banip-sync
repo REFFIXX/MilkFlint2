@@ -163,7 +163,7 @@ function lines() {
 			push(wan, ...b.as_list(z.network));
 	});
 	for (let iface in wan) {
-		const st = match(iface, /^[A-Za-z0-9_]+$/) ? b.ubus_call(`network.interface.${iface}`, 'status', {}) : null;
+		const st = match(iface, /^[A-Za-z0-9_]+$/s) ? b.ubus_call(`network.interface.${iface}`, 'status', {}) : null;
 		if (st?.up && length(st['ipv4-address']) && index(has, st.l3_device) < 0) {
 			system('/usr/libexec/milkflint/banip-action renew > /dev/null 2>&1 &');
 			return;
@@ -179,14 +179,14 @@ function wan_devs() {
 	c.foreach('firewall', 'zone', (z) => {
 		if (z.name == 'wan')
 			for (let n in b.as_list(z.network))
-				if (index(ifaces, n) < 0 && match(n, /^[A-Za-z0-9_]+$/))
+				if (index(ifaces, n) < 0 && match(n, /^[A-Za-z0-9_]+$/s))
 					push(ifaces, n);
 	});
 	for (let iface in ifaces) {
 		const st = b.ubus_call(`network.interface.${iface}`, 'status', {}) ?? {};
 		for (let key in [ 'l3_device', 'device' ]) {
 			const name = st[key];
-			if (type(name) == 'string' && match(name, /^[A-Za-z0-9._-]+$/) && !seen[name]) {
+			if (type(name) == 'string' && match(name, /^[A-Za-z0-9._-]+$/s) && !seen[name]) {
 				seen[name] = true;
 				push(names, name);
 			}
@@ -206,7 +206,7 @@ function fetch_zone(url) {
 
 const ZONES = `${b.SAVED}/zones`;
 const ZONE_AGE = 86400;
-const PATTERN = { ipv4: /^[0-9.]+\/[0-9]{1,2}$/, ipv6: /^[0-9A-Fa-f:]+\/[0-9]{1,3}$/ };
+const PATTERN = { ipv4: /^[0-9.]+\/[0-9]{1,2}$/s, ipv6: /^[0-9A-Fa-f:]+\/[0-9]{1,3}$/s };
 
 function valid_zone(text, fam) {
 	for (let line in split(text ?? '', '\n'))
@@ -270,13 +270,13 @@ function take_prefixes(lines, seen, pattern) {
 
 function geo_codes(mode, source) {
 	if (mode == 'allow')
-		return filter(split(c.get('milkflint', 'banip', 'country_allow') ?? '', ' '), (code) => match(code, /^[a-z]{2}$/));
+		return filter(split(c.get('milkflint', 'banip', 'country_allow') ?? '', ' '), (code) => match(code, /^[a-z]{2}$/s));
 	if (source != 'maxmind')
 		return [];
 	const out = [];
 	for (let code in b.as_list(c.get('banip', 'global', 'ban_country'))) {
 		code = lc(code);
-		if (match(code, /^[a-z]{2}$/))
+		if (match(code, /^[a-z]{2}$/s))
 			push(out, code);
 	}
 	const regions = b.as_list(c.get('banip', 'global', 'ban_region'));
@@ -284,7 +284,7 @@ function geo_codes(mode, source) {
 		for (let x in b.countries())
 			if (index(regions, x.region) >= 0) {
 				const code = lc(x.code ?? '');
-				if (match(code, /^[a-z]{2}$/))
+				if (match(code, /^[a-z]{2}$/s))
 					push(out, code);
 			}
 	return uniq(out);

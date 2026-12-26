@@ -19,7 +19,7 @@ const ACTIONS = [ 'enable', 'disable', 'start', 'stop', 'restart', 'reload' ];
 const fail = (error, x) => ({ ok: false, error, ...(x ?? {}) });
 
 function name_ok(v) {
-	return type(v) == 'string' && match(v, /^[a-zA-Z0-9_.+-]+$/) != null && length(v) <= 64 &&
+	return type(v) == 'string' && match(v, /^[a-zA-Z0-9_.+-]+$/s) != null && length(v) <= 64 &&
 		index(v, '/') < 0 && index(v, '..') < 0;
 }
 
@@ -47,7 +47,7 @@ function start_stop(path) {
 function enabled_starts() {
 	const out = {};
 	for (let f in lsdir(RCD) ?? []) {
-		const m = match(f, /^S([0-9][0-9])(.+)$/);
+		const m = match(f, /^S([0-9][0-9])(.+)$/s);
 		if (m)
 			out[m[2]] = +m[1];
 	}
@@ -77,7 +77,7 @@ function procd_running_map(name) {
 function proc_names_map() {
 	const out = {};
 	for (let entry in lsdir('/proc') ?? []) {
-		if (!match(entry, /^[0-9]+$/))
+		if (!match(entry, /^[0-9]+$/s))
 			continue;
 		const comm = trim(readfile(`/proc/${entry}/comm`) ?? '');
 		if (comm != '')

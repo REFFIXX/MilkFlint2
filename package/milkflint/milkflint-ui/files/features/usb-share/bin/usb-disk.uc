@@ -15,7 +15,7 @@ function sh(cmd) {
 }
 
 export function blkid_field(dev, field) {
-	if (!match(dev, /^sd[a-z]+[0-9]*$/))
+	if (!match(dev, /^sd[a-z]+[0-9]*$/s))
 		return '';
 	return trim(sh('blkid -o value -s ' + field + ' /dev/' + dev + ' 2>/dev/null'));
 };

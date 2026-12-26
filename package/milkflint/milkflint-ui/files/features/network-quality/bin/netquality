@@ -75,7 +75,7 @@ function shellquote(s) {
 
 // a running `ping -c 1` (read it with ping_result), or null
 function ping_start(host, timeout) {
-	if (!host || !match(host, /^[A-Za-z0-9.:-]+$/))
+	if (!host || !match(host, /^[A-Za-z0-9.:-]+$/s))
 		return null;
 	return popen(`ping -c 1 -W ${timeout} ${shellquote(host)} 2>/dev/null`, 'r');
 }
@@ -96,9 +96,9 @@ function ping(host, timeout) {
 
 // a host name's IPv4 address through the router's own resolver, or null
 function resolve(host) {
-	if (match(host, /^[0-9.]+$/))
+	if (match(host, /^[0-9.]+$/s))
 		return host;
-	if (!match(host, /^[A-Za-z0-9.-]+$/))
+	if (!match(host, /^[A-Za-z0-9.-]+$/s))
 		return null;
 	if (resolv) {
 		const r = resolv.query([ host ], { type: [ 'A' ], timeout: 2000 });
@@ -164,7 +164,7 @@ function dns_targets(s) {
 
 // time to resolve `domain` at `server`, in ms, or null on failure
 function dns_lookup(domain, server) {
-	if (!match(domain, /^[A-Za-z0-9.-]+$/))
+	if (!match(domain, /^[A-Za-z0-9.-]+$/s))
 		return null;
 	const t0 = now_ms();
 	let ok = false;
@@ -288,7 +288,7 @@ function record_minute(t, rounds, s, with_gateway) {
 	// the day `days` ago stays too, so a full `days` × 24 h are always there
 	const oldest = day_name(t - s.history_days * 86400);
 	for (let f in lsdir(HISTORY) ?? [])
-		if (match(f, /^[0-9-]{10}(-15m)?\.jsonl$/) && substr(f, 0, 10) < oldest)
+		if (match(f, /^[0-9-]{10}(-15m)?\.jsonl$/s) && substr(f, 0, 10) < oldest)
 			unlink(`${HISTORY}/${f}`);
 }
 

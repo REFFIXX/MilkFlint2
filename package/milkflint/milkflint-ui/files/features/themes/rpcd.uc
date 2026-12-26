@@ -16,8 +16,8 @@ const MAX_BYTES = 65536;
 
 const fail = (error, x) => ({ error, ...(x ?? {}) });
 const is_object = (v) => type(v) == 'object';
-const theme_id = (v) => type(v) == 'string' && match(v, /^[a-z][a-z0-9-]{0,47}$/) != null;
-const custom_id = (v) => type(v) == 'string' && match(v, /^custom-[a-z0-9-]{1,40}$/) != null;
+const theme_id = (v) => type(v) == 'string' && match(v, /^[a-z][a-z0-9-]{0,47}$/s) != null;
+const custom_id = (v) => type(v) == 'string' && match(v, /^custom-[a-z0-9-]{1,40}$/s) != null;
 // up to 40 characters in the page; UTF-8 takes up to 4 bytes each
 // (ubus cuts a string at a NUL before it gets here; one is looked for anyway, as a regex can't)
 const name_ok = (v) => type(v) == 'string' && length(trim(v)) > 0 && length(v) <= 160 &&
@@ -45,7 +45,7 @@ function scheme_colors(v) {
 		return null;
 	const out = {};
 	for (let k in keys(v)) {
-		if (match(k, /^[a-z0-9-]{1,32}$/) == null || type(v[k]) != 'string' || match(v[k], /^#[0-9a-fA-F]{6}$/) == null)
+		if (match(k, /^[a-z0-9-]{1,32}$/s) == null || type(v[k]) != 'string' || match(v[k], /^#[0-9a-fA-F]{6}$/s) == null)
 			return null;
 		out[k] = lc(v[k]);
 	}

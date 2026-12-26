@@ -60,10 +60,10 @@ function wan_device_info(c) {
 		board = {};
 	}
 	const dev = c.get('network', 'wan', 'device') ?? board?.network?.wan?.device;
-	if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/))
+	if (type(dev) != 'string' || !match(dev, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/s))
 		return null;
 	let base = dev;
-	const vm = match(dev, /^([A-Za-z0-9_-]+)\.([0-9]+)$/);
+	const vm = match(dev, /^([A-Za-z0-9_-]+)\.([0-9]+)$/s);
 	if (vm) {
 		const vid = +vm[2];
 		if (vid < 1 || vid > 4094)

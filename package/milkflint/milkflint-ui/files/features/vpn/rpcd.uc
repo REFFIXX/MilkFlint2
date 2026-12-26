@@ -29,7 +29,7 @@ function output(cmd) {
 
 // 32 bytes in base64: 43 characters, the last of them only one of 16, then '='
 function is_key(s) {
-	return type(s) == 'string' && match(s, /^[A-Za-z0-9+\/]{42}[AEIMQUYcgkosw048]=$/) != null;
+	return type(s) == 'string' && match(s, /^[A-Za-z0-9+\/]{42}[AEIMQUYcgkosw048]=$/s) != null;
 }
 
 function new_key(cmd) {
@@ -110,7 +110,7 @@ function disguise_ok(d) {
 		return null;
 	const out = {};
 	for (let k, v in d) {
-		if (!match(k, /^awg_[a-z0-9_]{2,30}$/) || type(v) != 'string' || length(v) > 8192 || !match(v, /^[A-Za-z0-9<> =+\/-]+$/))
+		if (!match(k, /^awg_[a-z0-9_]{2,30}$/s) || type(v) != 'string' || length(v) > 8192 || !match(v, /^[A-Za-z0-9<> =+\/-]+$/s))
 			return null;
 		out[k] = v;
 	}
@@ -120,7 +120,7 @@ function disguise_ok(d) {
 function profile_ok(p) {
 	if (type(p) != 'object')
 		return null;
-	if (type(p.id) != 'string' || !match(p.id, /^[a-z0-9_-]{1,32}$/))
+	if (type(p.id) != 'string' || !match(p.id, /^[a-z0-9_-]{1,32}$/s))
 		return null;
 	if (type(p.name) != 'string' || length(p.name) < 1 || length(p.name) > 64)
 		return null;
@@ -132,11 +132,11 @@ function profile_ok(p) {
 	const keepalive = short_str(p.keepalive ?? '25', 5);
 	if (mtu == null || endpoint_host == null || endpoint_port == null || keepalive == null)
 		return null;
-	if (endpoint_port != '' && (!match(endpoint_port, /^[0-9]{1,5}$/) || +endpoint_port < 1 || +endpoint_port > 65535))
+	if (endpoint_port != '' && (!match(endpoint_port, /^[0-9]{1,5}$/s) || +endpoint_port < 1 || +endpoint_port > 65535))
 		return null;
-	if (keepalive != '' && (!match(keepalive, /^[0-9]{1,5}$/) || +keepalive > 65535))
+	if (keepalive != '' && (!match(keepalive, /^[0-9]{1,5}$/s) || +keepalive > 65535))
 		return null;
-	if (mtu != '' && !match(mtu, /^[0-9]{2,4}$/))
+	if (mtu != '' && !match(mtu, /^[0-9]{2,4}$/s))
 		return null;
 	const addresses = filter(map(as_list(p.addresses), (a) => trim(`${a}`)), (a) => a != '');
 	const dns = filter(map(as_list(p.dns), (a) => trim(`${a}`)), (a) => a != '');

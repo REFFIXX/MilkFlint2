@@ -69,7 +69,7 @@ return {
 				} else if (c.token && (saved_origin == null || req_origin == null || req_origin != saved_origin)) {
 					return { error: 'Enter an access token for the new server URL before sending a test.' };
 				}
-				if (!notify.valid(c) || !match(c.topic, /^[A-Za-z0-9_-]{1,128}$/))
+				if (!notify.valid(c) || !match(c.topic, /^[A-Za-z0-9_-]{1,128}$/s))
 					return { error: 'Enter a valid server URL and topic first.' };
 				return notify.publish(c, 'MilkFlint notification test', 'Your ntfy connection is working.')
 					? { sent: true } : { error: 'ntfy could not be reached. Check the URL, topic, token, and router DNS.' };

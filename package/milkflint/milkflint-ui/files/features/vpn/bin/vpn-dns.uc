@@ -37,7 +37,7 @@ function ubus_call(object, method, args) {
 }
 
 function is_ipv4(s) {
-	const m = match(s, /^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$/);
+	const m = match(s, /^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$/s);
 	if (!m)
 		return false;
 	for (let i = 1; i <= 4; i++)
@@ -47,7 +47,7 @@ function is_ipv4(s) {
 }
 
 function is_ipv6(s) {
-	return index(s, ':') >= 0 && match(s, /^[0-9a-fA-F:]+$/) != null && length(split(s, '::')) <= 2;
+	return index(s, ':') >= 0 && match(s, /^[0-9a-fA-F:]+$/s) != null && length(split(s, '::')) <= 2;
 }
 
 // Whether wg_out is enabled, has at least one marked source zone, and has
@@ -67,7 +67,7 @@ export function vpn_dns_servers(c) {
 		return null;
 	let has_source = false;
 	c.foreach('firewall', 'rule', (r) => {
-		if (r.enabled != '0' && match(r['.name'], /^wg_out_mark_[A-Za-z0-9_]+$/))
+		if (r.enabled != '0' && match(r['.name'], /^wg_out_mark_[A-Za-z0-9_]+$/s))
 			has_source = true;
 	});
 	if (!has_source)
@@ -108,11 +108,11 @@ export function dnsmasq_args(c) {
 		'--no-hosts',
 		'--no-poll',
 		`--port=${VPN_DNS_PORT}`,
-		`--cache-size=${match(`${cachesize}`, /^[0-9]+$/) ? cachesize : '1000'}`,
+		`--cache-size=${match(`${cachesize}`, /^[0-9]+$/s) ? cachesize : '1000'}`,
 		'--local-ttl=0',
 	];
 	// local domain names and private reverse lookups still come from the main dnsmasq
-	if (match(domain, /^[A-Za-z0-9.-]+$/))
+	if (match(domain, /^[A-Za-z0-9.-]+$/s))
 		push(out, `--server=/${domain}/${DNSMASQ_LOCAL}`);
 	for (let rev in [ '168.192.in-addr.arpa', '10.in-addr.arpa', 'd.f.ip6.arpa' ])
 		push(out, `--server=/${rev}/${DNSMASQ_LOCAL}`);
@@ -124,7 +124,7 @@ export function dnsmasq_args(c) {
 	const seen_domain = {};
 	c.foreach('dhcp', 'domain', (d) => {
 		const name = trim(`${d.name ?? ''}`);
-		if (name == '' || !match(name, /^[A-Za-z0-9.-]+$/) || seen_domain[name])
+		if (name == '' || !match(name, /^[A-Za-z0-9.-]+$/s) || seen_domain[name])
 			return;
 		seen_domain[name] = true;
 		push(custom_domains, name);
@@ -138,13 +138,13 @@ export function dnsmasq_args(c) {
 		push(out, '--stop-dns-rebind');
 		if (rebind_localhost)
 			push(out, '--rebind-localhost-ok');
-		if (match(domain, /^[A-Za-z0-9.-]+$/))
+		if (match(domain, /^[A-Za-z0-9.-]+$/s))
 			push(out, `--rebind-domain-ok=/${domain}/`);
 		for (let d in custom_domains)
 			push(out, `--rebind-domain-ok=/${d}/`);
 		for (let d in as_list(c.get('dhcp', '@dnsmasq[0]', 'rebind_domain'))) {
-			const clean = trim(replace(`${d}`, /^\/|\/$/g, ''));
-			if (clean != '' && match(clean, /^[A-Za-z0-9.-]+$/))
+			const clean = trim(replace(`${d}`, /^\/|\/$/gs, ''));
+			if (clean != '' && match(clean, /^[A-Za-z0-9.-]+$/s))
 				push(out, `--rebind-domain-ok=/${clean}/`);
 		}
 	}
@@ -181,7 +181,7 @@ export function zone_devices(c) {
 	});
 	const caught = [];
 	c.foreach('firewall', 'redirect', (r) => {
-		if (!match(r['.name'], /^milkflint_dns_intercept(_[A-Za-z0-9_]+)?$/) || r.enabled == '0')
+		if (!match(r['.name'], /^milkflint_dns_intercept(_[A-Za-z0-9_]+)?$/s) || r.enabled == '0')
 			return;
 		for (let d in devices[r.src] ?? [])
 			if (!(d in caught))

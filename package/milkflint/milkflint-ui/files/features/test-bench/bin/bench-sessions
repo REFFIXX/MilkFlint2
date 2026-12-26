@@ -10,6 +10,6 @@ import { connect } from 'ubus';
 
 const bus = connect();
 for (let sid in ARGV)
-	if (match(sid, /^[0-9a-f]{32}$/))
+	if (match(sid, /^[0-9a-f]{32}$/s))
 		bus?.call('session', 'destroy', { ubus_rpc_session: sid });
 bus?.disconnect();

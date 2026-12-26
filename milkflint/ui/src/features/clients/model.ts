@@ -124,11 +124,23 @@ export function matches(
   );
 }
 
-/** A name a device can have: it becomes its local name on the network. */
+/** A name a device can have: it becomes its local name on the network, and the DNS server takes _ too. */
 export function nameError(name: string): string | undefined {
-  return name !== '' && !/^[A-Za-z0-9-]{1,63}$/.test(name)
-    ? 'Letters, digits and hyphens only (it becomes the device’s local name).'
+  return name !== '' && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(name)
+    ? 'Letters, digits, - and _ only, and first a letter or digit (it becomes the device’s local name).'
     : undefined;
+}
+
+/** The name to start with: what the device calls itself can have more than a local name allows. */
+export function startName(name: string | undefined): string {
+  if (name === undefined || nameError(name) === undefined) return name ?? '';
+  return name
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^A-Za-z0-9_-]+/g, '-')
+    .replace(/^[-_]+/, '')
+    .slice(0, 63)
+    .replace(/-+$/, '');
 }
 
 /** What's wrong with reserving `ip` for the device `mac`, if anything. */

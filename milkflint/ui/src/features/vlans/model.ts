@@ -790,6 +790,12 @@ function rawBridgePortsWithUpdated(
   return [...new Set([...untagged, ...tagEntries, ...otherEntries])];
 }
 
+/** Ports that would be in no network at all once they leave `net`: they would seem dead. */
+function homelessPorts(leaving: readonly string[], net: VlanNetwork, state: VlanState): string[] {
+  const elsewhere = new Set(state.networks.filter((n) => n.id !== net.id).flatMap((n) => [...n.untaggedPorts, ...n.taggedPorts]));
+  return [...new Set(leaving)].filter((p) => p !== state.wanPort && !elsewhere.has(p));
+}
+
 function applyPortAssignments(
   targetId: string,
   targetBridgeName: string,
@@ -805,27 +811,27 @@ function applyPortAssignments(
   const targetNet = state.networks.find((n) => n.id === targetId);
   const main = state.networks.find((n) => n.kind === 'main');
 
-  // Any untagged port dropped when editing a non-main VLAN returns to br-lan
-  // (unless another bridge owns it untagged or it became tagged on this VLAN).
-  const droppedToMain =
-    targetNet !== undefined && main !== undefined && targetId !== main.id
-      ? targetNet.untaggedPorts.filter(
-          (p) =>
-            p !== state.wanPort &&
-            !cleanUntagged.includes(p) &&
-            !cleanTagged.includes(p) &&
-            !state.networks.some((n) => n.id !== targetId && n.id !== main.id && n.untaggedPorts.includes(p)),
-        )
-      : [];
+  // Ports that this VLAN gives up go back to the Main Network: an untagged one unless it is
+  // untagged elsewhere, as when its VLAN is deleted, and a tagged one when it has no network left.
+  const dropped = (ports: readonly string[]): string[] =>
+    ports.filter((p) => p !== state.wanPort && !cleanUntagged.includes(p) && !cleanTagged.includes(p));
+  const goHome =
+    targetNet === undefined || targetNet.id === main?.id
+      ? []
+      : [
+          ...dropped(targetNet.untaggedPorts).filter(
+            (p) => !state.networks.some((n) => n.id !== targetId && n.untaggedPorts.includes(p)),
+          ),
+          ...homelessPorts(dropped(targetNet.taggedPorts), targetNet, state),
+        ];
 
   // Remove any newly claimed untagged ports from every other bridge so a physical port
   // only ever sits untagged in one LAN/VLAN bridge at a time.
   for (const net of state.networks) {
     if (net.id === targetId || net.bridgeSection === undefined) continue;
-    const baseUntagged = net.untaggedPorts.filter((p) => !cleanUntagged.includes(p));
-    const stillUntagged = net.id === main?.id ? [...new Set([...baseUntagged, ...droppedToMain])] : baseUntagged;
-    const changed = stillUntagged.length !== net.untaggedPorts.length || stillUntagged.some((p, i) => p !== net.untaggedPorts[i]);
-    if (changed) {
+    const kept = net.untaggedPorts.filter((p) => !cleanUntagged.includes(p));
+    const stillUntagged = net.id === main?.id ? [...new Set([...kept, ...goHome])] : kept;
+    if (kept.length !== net.untaggedPorts.length || stillUntagged.length !== kept.length) {
       const nextRaw = rawBridgePortsWithUpdated(net, state.networkSections, stillUntagged, net.taggedPorts, net.vid);
       const c = setBridgePortsChange(state.networkSections, net.bridgeName, net.bridgeSection, nextRaw);
       if (c !== undefined) changes.push(c);
@@ -1208,66 +1214,16 @@ export function saveVlanChanges(d: VlanDraft, state: VlanState): Change[] {
   return changes;
 }
 
-/** Quick single-port untagged bind/move from the card grid. */
-export function movePortToVlanChanges(port: string, targetId: string, state: VlanState): Change[] {
-  if (port === state.wanPort) return [];
-  const target = state.networks.find((n) => n.id === targetId);
-  if (target === undefined) return [];
-  const alreadyHere = target.untaggedPorts.includes(port);
-  const nextUntagged = alreadyHere ? target.untaggedPorts.filter((p) => p !== port) : [...target.untaggedPorts, port];
-  if (alreadyHere && target.kind !== 'main') {
-    // Unbinding an untagged port from a non-main VLAN returns it to Main Network (`lan`).
-    const main = state.networks.find((n) => n.kind === 'main');
-    if (main !== undefined) {
-      return applyPortAssignments(
-        main.id,
-        main.bridgeName,
-        main.bridgeSection,
-        main.vid,
-        [...main.untaggedPorts, port],
-        main.taggedPorts,
-        state,
-      );
-    }
-  }
-  return applyPortAssignments(
-    target.id,
-    target.bridgeName,
-    target.bridgeSection,
-    target.vid,
-    nextUntagged,
-    target.taggedPorts,
-    state,
-  );
-}
-
-/** Quick single-SSID bind/move from the card grid. Matches strictly by `group.key`. */
-export function moveSsidToVlanChanges(groupKey: string, targetId: string, state: VlanState): Change[] {
-  const group = state.ssids.find((g) => g.key === groupKey);
-  if (group === undefined || isGuestSsid(group)) return [];
-  const mainId = state.networks.find((n) => n.kind === 'main')?.id ?? 'lan';
-  const managedIds = new Set(state.networks.map((n) => n.id));
-  const alreadyHere = group.networks.includes(targetId);
-  return group.sections.flatMap((secName): Change[] => {
-    const sec = state.wirelessSections.find((s) => s['.name'] === secName);
-    if (sec === undefined) return [];
-    const currentNets = list(sec, 'network');
-    const network =
-      alreadyHere && targetId !== mainId
-        ? nextWifiNetwork(currentNets, { remove: targetId, fallback: mainId })
-        : nextWifiNetwork(currentNets, { add: targetId, managedIds });
-    return [{ op: 'set', config: 'wireless', section: secName, values: { network } }];
-  });
-}
-
 /** Delete a custom VLAN safely: return its physical ports and Wi-Fi SSIDs to Main Network (`lan`). */
 export function deleteVlanChanges(net: VlanNetwork, state: VlanState): Change[] {
   if (net.kind === 'main' || net.kind === 'guest') return [];
   const changes: Change[] = [];
   const main = state.networks.find((n) => n.kind === 'main');
 
-  // Return untagged ports to br-lan while preserving any existing tagged entries on br-lan.
-  if (main !== undefined && net.untaggedPorts.length > 0) {
+  // Return its ports to br-lan while preserving any existing tagged entries on br-lan. A port that
+  // is still in another VLAN stays there.
+  const returning = [...net.untaggedPorts, ...homelessPorts(net.taggedPorts, net, state)];
+  if (main !== undefined && returning.length > 0) {
     const existingRaw =
       main.bridgeSection === undefined
         ? []
@@ -1275,15 +1231,16 @@ export function deleteVlanChanges(net: VlanNetwork, state: VlanState): Change[] 
             state.networkSections.find((s) => s['.name'] === main.bridgeSection),
             'ports',
           );
-    const returned = [...new Set([...existingRaw, ...net.untaggedPorts])];
+    const returned = [...new Set([...existingRaw, ...returning])];
     const c = setBridgePortsChange(state.networkSections, main.bridgeName, main.bridgeSection, returned);
     if (c !== undefined) changes.push(c);
   }
 
-  // Return bound Wi-Fi SSIDs to lan.
+  // Its Wi-Fi goes home, unless it is in another network too.
   for (const s of state.wirelessSections) {
     if (s['.type'] === 'wifi-iface' && list(s, 'network').includes(net.id)) {
-      changes.push({ op: 'set', config: 'wireless', section: s['.name'], values: { network: 'lan' } });
+      const network = nextWifiNetwork(list(s, 'network'), { remove: net.id, fallback: main?.id ?? 'lan' });
+      changes.push({ op: 'set', config: 'wireless', section: s['.name'], values: { network } });
     }
   }
 

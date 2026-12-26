@@ -6,7 +6,7 @@ import { access, basename, glob, open, readfile, readlink, stat, statvfs } from 
 import { describe } from '/usr/libexec/milkflint/device-describe.uc';
 
 const OWN = '/usr/share/milkflint/boards';
-const PACKAGE = /^[a-z0-9][a-z0-9._+-]*$/;
+const PACKAGE = /^[a-z0-9][a-z0-9._+-]*$/s;
 
 let wpad_seen, wpad_time;
 
@@ -49,7 +49,7 @@ function devices() {
 		const physical = access(`${path}/device`) == true && !dsa && !access(`${path}/phy80211`) && !access(`${path}/wireless`);
 		// a USB modem or a phone has a network card too
 		const usb = index(readlink(`${path}/device/subsystem`) ?? '', '/usb') >= 0;
-		if (!match(name, /^[A-Za-z0-9._-]+$/))
+		if (!match(name, /^[A-Za-z0-9._-]+$/s))
 			continue;
 		// any other device is listed too: a port of the board can be one
 		const card = physical && !usb;
@@ -130,7 +130,7 @@ return {
 				const id = board.model?.id ?? '';
 				return describe({
 					board,
-					own: match(id, /^[A-Za-z0-9,._+-]+$/) ? parse(`${OWN}/${id}.json`) : null,
+					own: match(id, /^[A-Za-z0-9,._+-]+$/s) ? parse(`${OWN}/${id}.json`) : null,
 					devices: devices(),
 					memory: memory(),
 					storage: storage(),

@@ -74,7 +74,7 @@ function bytes(path) {
 }
 
 function crash_files() {
-	return sort(filter(lsdir(PSTORE) ?? [], (f) => match(f, /^(dmesg|console)-ramoops-[0-9]+$/)));
+	return sort(filter(lsdir(PSTORE) ?? [], (f) => match(f, /^(dmesg|console)-ramoops-[0-9]+$/s)));
 }
 
 // by localtime()'s wday % 7: ucode counts Monday 1 to Sunday 7

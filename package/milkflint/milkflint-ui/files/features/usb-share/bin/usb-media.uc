@@ -10,7 +10,7 @@ export function media_libraries() {
 	const c = cursor();
 	const out = [];
 	c.foreach('milkflint', 'usb_media', function(s) {
-		const disk = match(s.path, /^\/mnt\/usb-([^\/]+)$/);
+		const disk = match(s.path, /^\/mnt\/usb-([^\/]+)$/s);
 		push(out, {
 			section: s['.name'],
 			// The last folder, or the name of the disk.

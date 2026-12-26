@@ -53,7 +53,7 @@ for (let k in [ 'token', 'code', 'member', 'key', 'name', 'platform' ]) {
 }
 
 // uhttpd listening on [::] gives IPv4 clients as ::ffff:a.b.c.d
-const ip = replace(env.REMOTE_ADDR ?? '', /^::ffff:([0-9.]+)$/, '$1');
+const ip = replace(env.REMOTE_ADDR ?? '', /^::ffff:([0-9.]+)$/s, '$1');
 
 const bus = connect();
 if (!bus)

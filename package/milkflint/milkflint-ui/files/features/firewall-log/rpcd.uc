@@ -44,7 +44,7 @@ function clip_search(value) {
 	let i = 0;
 	while (i < length(value) && length(out) < 64) {
 		const c = substr(value, i, 1);
-		if (match(c, /^[0-9A-Za-z:._ -]$/))
+		if (match(c, /^[0-9A-Za-z:._ -]$/s))
 			out += c;
 		i++;
 	}
@@ -91,7 +91,7 @@ function row_of(line, geo) {
 		verdict: verdict_of(line),
 		source: source,
 		destination: field(line, 'DST'),
-		port: match(dpt, /^[0-9]+$/) ? +dpt : 0,
+		port: match(dpt, /^[0-9]+$/s) ? +dpt : 0,
 		protocol: uc(field(line, 'PROTO')),
 		country: place?.country ?? '',
 		country_code: place?.code ?? ''
@@ -112,7 +112,7 @@ function geo_for(sources) {
 	for (let ip, _v in sources) {
 		if (n >= 40)
 			break;
-		if (!match(ip, /^[0-9A-Fa-f:.]+$/) || length(ip) > 45)
+		if (!match(ip, /^[0-9A-Fa-f:.]+$/s) || length(ip) > 45)
 			continue;
 		args += ' ' + ip;
 		n++;
@@ -137,7 +137,7 @@ function geo_for(sources) {
 const KEY = '/etc/milkflint/maxmind.key';
 
 function key_ok(value) {
-	return type(value) == 'string' && length(value) > 0 && length(value) <= 80 && match(value, /^[A-Za-z0-9_]+$/) != null;
+	return type(value) == 'string' && length(value) > 0 && length(value) <= 80 && match(value, /^[A-Za-z0-9_]+$/s) != null;
 }
 
 function has_key() {

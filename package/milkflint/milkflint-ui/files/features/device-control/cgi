@@ -23,8 +23,8 @@ if (env.REQUEST_METHOD != 'POST')
 if (index(env.CONTENT_TYPE ?? '', 'application/json') != 0)
 	reply('415 Unsupported Media Type', { error: 'application/json only' });
 
-const ip = replace(env.REMOTE_ADDR ?? '', /^::ffff:([0-9.]+)$/, '$1');
-if (ip == '' || !match(ip, /^[0-9a-fA-F:.]+$/))
+const ip = replace(env.REMOTE_ADDR ?? '', /^::ffff:([0-9.]+)$/s, '$1');
+if (ip == '' || !match(ip, /^[0-9a-fA-F:.]+$/s))
 	reply('200 OK', {});
 let mac = null;
 const p = popen(`ip neigh show ${ip}`, 'r');
@@ -32,7 +32,7 @@ if (p) {
 	const f = split(trim(p.read('all') ?? ''), ' ');
 	p.close();
 	const i = index(f, 'lladdr');
-	if (i >= 0 && match(f[i + 1] ?? '', /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/))
+	if (i >= 0 && match(f[i + 1] ?? '', /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/s))
 		mac = f[i + 1];
 }
 reply('200 OK', mac == null ? { ip } : { ip, mac });

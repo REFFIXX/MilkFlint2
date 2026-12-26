@@ -23,7 +23,7 @@ function cpu_times() {
 	const out = [];
 	for (let line in split(readfile('/proc/stat') ?? '', '\n')) {
 		const f = split(trim(line), /[ \t]+/);
-		if (!match(f[0], /^cpu[0-9]*$/))
+		if (!match(f[0], /^cpu[0-9]*$/s))
 			continue;
 		let total = 0;
 		for (let i = 1; i <= 8 && i < length(f); i++)
@@ -37,7 +37,7 @@ function cpu_times() {
 function cpu_list(s) {
 	const out = [];
 	for (let part in split(trim(s ?? ''), ','))
-		if (match(part, /^[0-9]+(-[0-9]+)?$/)) {
+		if (match(part, /^[0-9]+(-[0-9]+)?$/s)) {
 			const r = split(part, '-');
 			for (let i = +r[0]; i <= +(r[1] ?? r[0]); i++)
 				push(out, i);
@@ -58,12 +58,12 @@ function cpu_mask(s) {
 // device, under its VLAN if any), where its packets arrive and RPS is set;
 // any other device as it is.
 function session_port(dev) {
-	if (!dev || trim(readfile(`/sys/class/net/${dev}/type`) ?? '') != '512' || !match(dev, /^pppoe-[A-Za-z0-9_]+$/))
+	if (!dev || trim(readfile(`/sys/class/net/${dev}/type`) ?? '') != '512' || !match(dev, /^pppoe-[A-Za-z0-9_]+$/s))
 		return dev;
 	const fd = popen(`uci -q get network.${substr(dev, 6)}.device 2>/dev/null`, 'r');
 	let port = trim(fd?.read('all') ?? '');
 	fd?.close();
-	if (!match(port, /^[A-Za-z0-9._-]+$/))
+	if (!match(port, /^[A-Za-z0-9._-]+$/s))
 		return dev;
 	for (let i = 0; i < 4; i++) {
 		const lower = filter(lsdir(`/sys/class/net/${port}`) ?? [], (f) => match(f, /^lower_/));
@@ -82,7 +82,7 @@ function session_port(dev) {
 function steering(dev) {
 	let napi = [];
 	for (let pid in lsdir('/proc') ?? []) {
-		if (!match(pid, /^[0-9]+$/) || !match(readfile(`/proc/${pid}/comm`) ?? '', /^napi\/mtk_eth-/))
+		if (!match(pid, /^[0-9]+$/s) || !match(readfile(`/proc/${pid}/comm`) ?? '', /^napi\/mtk_eth-/))
 			continue;
 		const m = match(readfile(`/proc/${pid}/status`) ?? '', /Cpus_allowed_list:[ \t]*([0-9,-]+)/);
 		for (let c in cpu_list(m?.[1]))
@@ -133,7 +133,7 @@ function interrupts() {
 	const ncpu = length(split(trim(lines[0] ?? ''), /[ \t]+/));
 	for (let line in lines) {
 		const f = split(trim(line), /[ \t]+/);
-		if (!match(f[0], /^[0-9]+:$/) || length(f) < ncpu + 3)
+		if (!match(f[0], /^[0-9]+:$/s) || length(f) < ncpu + 3)
 			continue;
 		let count = 0;
 		for (let i = 1; i <= ncpu; i++)
@@ -157,7 +157,7 @@ function irq_cpus(irq) {
 function net_threads() {
 	const out = [];
 	for (let pid in lsdir('/proc') ?? []) {
-		if (!match(pid, /^[0-9]+$/))
+		if (!match(pid, /^[0-9]+$/s))
 			continue;
 		const comm = trim(readfile(`/proc/${pid}/comm`) ?? '');
 		if (!match(comm, /^(napi\/mtk_eth-|napi\/phy[0-9]+-|mt76-tx)/))
@@ -193,7 +193,7 @@ function rss_table() {
 	for (let i = 0; i < +rings[1]; i++)
 		push(table, 0);
 	for (let line in split(text, '\n')) {
-		const row = match(line, /^[ \t]*[0-9]+:[ \t]+([0-9 \t]+)$/);
+		const row = match(line, /^[ \t]*[0-9]+:[ \t]+([0-9 \t]+)$/s);
 		for (let r in (row ? split(trim(row[1]), /[ \t]+/) : []))
 			if (+r < length(table))
 				table[+r]++;
@@ -253,7 +253,7 @@ function pipeline() {
 	for (let dev in lsdir('/sys/class/net') ?? []) {
 		if (!match(dev, /^ifb/))
 			continue;
-		const tx = sort(filter(lsdir(`/sys/class/net/${dev}/queues`) ?? [], (q) => match(q, /^tx-[0-9]+$/)),
+		const tx = sort(filter(lsdir(`/sys/class/net/${dev}/queues`) ?? [], (q) => match(q, /^tx-[0-9]+$/s)),
 			(a, b) => +substr(a, 3) - +substr(b, 3));
 		if (length(tx) > 1)
 			push(xps, { dev, queues: map(tx, (q) => cpu_mask(readfile(`/sys/class/net/${dev}/queues/${q}/xps_cpus`))) });
@@ -308,7 +308,7 @@ function temperatures() {
 		wifi = null;
 	const out = [];
 	for (let tz in lsdir('/sys/class/thermal') ?? []) {
-		if (!match(tz, /^thermal_zone[0-9]+$/))
+		if (!match(tz, /^thermal_zone[0-9]+$/s))
 			continue;
 		const t = num(readfile(`/sys/class/thermal/${tz}/temp`));
 		if (t != null)
@@ -324,7 +324,7 @@ function temperatures() {
 		const wiphy = match(dev, /\/ieee80211\/(phy[0-9]+)$/)?.[1];
 		const port = match(dev, /\/mdio_bus\//) ? phy_port(dev) : null;
 		for (let f in lsdir(base) ?? []) {
-			const m = match(f, /^temp([0-9]+)_input$/);
+			const m = match(f, /^temp([0-9]+)_input$/s);
 			if (!m)
 				continue;
 			const t = wiphy ? wifi?.temps?.[`${hw}/${f}`] : num(readfile(`${base}/${f}`));
@@ -345,7 +345,7 @@ function temperatures() {
 // is blanked, so a password on a command line (pppd's, for PPPoE) never
 // leaves the router. Only read while the app's process list is open.
 const PF_KTHREAD = 0x00200000;
-const SECRET_ARG = /^-{0,2}(password|passwd|pass|pwd|secret|psk|key|token)$/i;
+const SECRET_ARG = /^-{0,2}(password|passwd|pass|pwd|secret|psk|key|token)$/is;
 const SECRET_SET = /^(-{0,2}(password|passwd|pass|pwd|secret|psk|key|token)=)/i;
 const HIDDEN = '********';
 
@@ -375,7 +375,7 @@ function processes() {
 	const names = user_names();
 	const out = [];
 	for (let pid in lsdir('/proc') ?? []) {
-		if (!match(pid, /^[0-9]+$/))
+		if (!match(pid, /^[0-9]+$/s))
 			continue;
 		// "pid (comm) state ppid ...": comm may hold spaces and brackets
 		const stat = readfile(`/proc/${pid}/stat`) ?? '';
@@ -467,7 +467,7 @@ function installed_packages() {
 					push_cur();
 					continue;
 				}
-				const m = match(line, /^([^:]+):[ \t]*(.*)$/);
+				const m = match(line, /^([^:]+):[ \t]*(.*)$/s);
 				if (!m)
 					continue;
 				if (m[1] == 'Package')

@@ -63,7 +63,7 @@ export function schemesOf(theme: Theme): { light: Scheme; dark: Scheme } {
 
 /**
  * `root: false` (custom themes, written in the browser beside the built-in
- * ones): no :root block and no reduced-motion rule, which the built-in CSS has.
+ * ones): no :root block, and selectors that win wherever the CSS sits in the page.
  */
 export function themeCss(themes: readonly Theme[], { root = true }: { root?: boolean } = {}): string {
   const blocks: string[] = [
@@ -74,10 +74,10 @@ export function themeCss(themes: readonly Theme[], { root = true }: { root?: boo
   const more: string[] = [];
   themes.forEach((theme, i) => {
     const first = root && i === 0;
-    const base = first ? `:root,\n[data-theme='${theme.id}']` : `[data-theme='${theme.id}']`;
-    const darkSel = first
-      ? `:root[data-darkmode='true'],\n[data-theme='${theme.id}'][data-darkmode='true']`
-      : `[data-theme='${theme.id}'][data-darkmode='true']`;
+    // Named twice for a custom theme: after a reload its CSS comes before the stylesheet, whose :root would win.
+    const name = root ? `[data-theme='${theme.id}']` : `[data-theme='${theme.id}'][data-theme='${theme.id}']`;
+    const base = first ? `:root,\n${name}` : name;
+    const darkSel = first ? `:root[data-darkmode='true'],\n${name}[data-darkmode='true']` : `${name}[data-darkmode='true']`;
     const { light, dark } = schemesOf(theme);
     const lightIsDark = theme.schemes.light === undefined;
     blocks.push(
@@ -92,9 +92,10 @@ export function themeCss(themes: readonly Theme[], { root = true }: { root?: boo
       more.push(`  ${darkSel.replaceAll('\n', '\n  ')} {\n  ${declarations(overrides(dark)).replaceAll('\n', '\n  ')}\n  }`);
   });
   if (more.length > 0) blocks.push(`@media (prefers-contrast: more) {\n${more.join('\n')}\n}`);
-  if (!root) return `${blocks.join('\n\n')}\n`;
+  if (!root && themes.length === 0) return `${blocks.join('\n\n')}\n`;
+  const still = root ? ':root,\n  [data-theme]' : themes.map((t) => `[data-theme='${t.id}'][data-theme='${t.id}']`).join(',\n  ');
   blocks.push(
-    `@media (prefers-reduced-motion: reduce) {\n  :root,\n  [data-theme] {\n    --mf-duration-fast: 0ms;\n    --mf-duration-base: 0ms;\n    --mf-duration-slow: 0ms;\n  }\n}`,
+    `@media (prefers-reduced-motion: reduce) {\n  ${still} {\n    --mf-duration-fast: 0ms;\n    --mf-duration-base: 0ms;\n    --mf-duration-slow: 0ms;\n  }\n}`,
   );
   return `${blocks.join('\n\n')}\n`;
 }

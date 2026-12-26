@@ -53,7 +53,7 @@ if (body.logout == true) {
 	reply('200 OK', { ok: true }, 'agh_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');
 }
 
-if (type(body.token) != 'string' || !match(body.token, /^[A-Za-z0-9]{32}$/))
+if (type(body.token) != 'string' || !match(body.token, /^[A-Za-z0-9]{32}$/s))
 	reply('403 Forbidden', { error: 'invalid token' });
 
 const path = `${agh.OPEN_DIR}/${body.token}`;
@@ -66,7 +66,7 @@ unlink(path);
 const now = time();
 if (now - st.mtime > agh.OPEN_TTL_S || st.mtime > now + 60 || !agh.uses_router_login())
 	reply('403 Forbidden', { error: 'expired' });
-if (!match(session, /^agh_session=[0-9a-fA-F]{32,128}$/))
+if (!match(session, /^agh_session=[0-9a-fA-F]{32,128}$/s))
 	reply('403 Forbidden', { error: 'invalid session' });
 
 reply('200 OK', { ok: true }, `${session}; Path=/; HttpOnly; SameSite=Lax`);

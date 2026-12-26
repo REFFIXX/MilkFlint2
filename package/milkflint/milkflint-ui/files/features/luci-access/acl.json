@@ -7,7 +7,7 @@
 		},
 		"write": {
 			"ubus": { "milkflint.luci": [ "enable", "disable", "set_language" ] },
-			"uci": [ "uhttpd", "milkflint" ]
+			"uci": [ "milkflint" ]
 		}
 	}
 }

@@ -15,7 +15,7 @@ function names(value) {
 
 // eth0.2 is VLAN 2 of eth0; a name such as 2g5-sfp or eth1 is itself
 function base(device) {
-	const m = match(device, /^(.+)\.[0-9]+$/);
+	const m = match(device, /^(.+)\.[0-9]+$/s);
 	return m ? m[1] : device;
 }
 
@@ -27,13 +27,13 @@ function is_socket(device) {
 // "lan3" is LAN 3 and "wan" is WAN; what the maker printed is in the router's own file
 function label(device, role, order) {
 	let m;
-	if (role == 'wan' && match(device, /^(wan|internet|uplink|eth[0-9]+|ethernet[0-9]*|switch[0-9]*|lan)$/))
+	if (role == 'wan' && match(device, /^(wan|internet|uplink|eth[0-9]+|ethernet[0-9]*|switch[0-9]*|lan)$/s))
 		return 'WAN';
-	if ((m = match(device, /^(lan|wan|sfp|port|poe|game|dmz|iptv)[-_]?([0-9]*)$/)) != null)
+	if ((m = match(device, /^(lan|wan|sfp|port|poe|game|dmz|iptv)[-_]?([0-9]*)$/s)) != null)
 		return trim(`${m[1] == 'port' ? 'Port' : m[1] == 'game' ? 'Game' : uc(m[1])} ${m[2]}`);
-	if ((m = match(device, /^sfp[-+_]?(lan|wan)$/)) != null)
+	if ((m = match(device, /^sfp[-+_]?(lan|wan)$/s)) != null)
 		return `SFP ${uc(m[1])}`;
-	if (role == 'lan' && order == null && match(device, /^eth[0-9]+$/))
+	if (role == 'lan' && order == null && match(device, /^eth[0-9]+$/s))
 		return 'LAN';
 	return device;
 }
@@ -65,7 +65,7 @@ function switch_ports(board) {
 
 // lan2 before lan10
 function natural(a, b) {
-	const x = match(a, /^(.*[^0-9])?([0-9]+)$/), y = match(b, /^(.*[^0-9])?([0-9]+)$/);
+	const x = match(a, /^(.*[^0-9])?([0-9]+)$/s), y = match(b, /^(.*[^0-9])?([0-9]+)$/s);
 	if (x && y && x[1] == y[1])
 		return +x[2] - +y[2];
 	return a < b ? -1 : a > b ? 1 : 0;
@@ -147,7 +147,7 @@ function internet(board, list) {
 	const wan = board.network?.wan;
 	if (board.dsl || match(wan?.device ?? '', /^(dsl|ptm|atm|nas)/))
 		return 'dsl';
-	if (match(wan?.device ?? '', /^(\/dev\/|usb|wwan|modem)/) || match(wan?.protocol ?? '', /^(qmi|mbim|ncm|3g|modemmanager)$/))
+	if (match(wan?.device ?? '', /^(\/dev\/|usb|wwan|modem)/) || match(wan?.protocol ?? '', /^(qmi|mbim|ncm|3g|modemmanager)$/s))
 		return 'modem';
 	return length(filter(list, (p) => p.role == 'wan')) ? 'port' : 'none';
 }

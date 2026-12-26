@@ -10,7 +10,7 @@ const PARENT = '/etc/milkflint';
 const DIR = PARENT + '/undo';
 const STATE = DIR + '/state.json';
 export const UNDONE = '/tmp/milkflint-undone.json';
-export const NAME = /^[A-Za-z0-9_-]{1,40}$/;
+export const NAME = /^[A-Za-z0-9_-]{1,40}$/s;
 
 function uptime() {
 	return int(+(split(readfile('/proc/uptime') ?? '0', ' ')[0]));

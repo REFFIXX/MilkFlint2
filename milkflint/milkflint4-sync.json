@@ -1,5 +1,5 @@
 {
-  "commit": "7629e82af6aa187100c427597b58b043a8bdbe59",
+  "commit": "0f6abca101fb0b5a4ad9c549e5371cb6fda9635a",
   "words": [
     ["MilkFlint4", "MilkFlint2"],
     ["milkflint4", "milkflint2"],
@@ -22,6 +22,7 @@
     "scripts/release-prep.py",
     "scripts/require-green-check.py",
     "scripts/upstream-watch.py",
+    "scripts/wait-for-pc.sh",
     "scripts/workflow-step.py"
   ],
   "as_is": [
@@ -29,8 +30,12 @@
     "milkflint/router-tests/boards.uc"
   ],
   "skip": [
+    "scripts/projects.py",
     "milkflint/milkflint4-sync.json",
+    "milkflint/own-changes.json",
     "milkflint/logo.svg",
+    "milkflint/milkui",
+    ".github/workflows/milkui.yml",
     "milkflint/ui/src/features/lcd-setup",
     "milkflint/ui/tests/lcd-setup*",
     "milkflint/ui/src/features/wifi/mlo-card.tsx",
@@ -46,7 +51,6 @@
     "milkflint/ui/tests/sensor-names.test.ts",
     "milkflint/router-tests/fan.uc",
     "package/milkflint/milkflint-ui/files/features/tuning/bin/fan*",
-    "scripts/wait-for-milkflint2.sh",
     ".github/FUNDING.yml",
     "docs",
     "README.md",

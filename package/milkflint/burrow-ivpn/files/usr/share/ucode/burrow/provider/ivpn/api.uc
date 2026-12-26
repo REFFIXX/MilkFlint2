@@ -9,7 +9,7 @@ const SESSION_STATUS_URL = BASE + '/v4/session/status';
 const SESSION_DELETE_URL = BASE + '/v4/session/delete';
 const WG_SET_URL = BASE + '/v4/session/wg/set';
 
-const ACCOUNT_RE = /^(i-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}|ivpn[A-Za-z0-9]{8})$/;
+const ACCOUNT_RE = /^(i-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}|ivpn[A-Za-z0-9]{8})$/s;
 
 function fail(code, message, retry_after) {
 	let e = { code: code, message: message };
@@ -31,7 +31,7 @@ function clean_msg(v, fallback) {
 
 function retry_after(res) {
 	let v = (type(res.headers) == 'object') ? res.headers['retry-after'] : null;
-	return (plain(v) && match(v, /^[0-9]+$/)) ? int(v) : null;
+	return (plain(v) && match(v, /^[0-9]+$/s)) ? int(v) : null;
 }
 
 function account_id_of(v) {

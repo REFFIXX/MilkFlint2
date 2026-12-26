@@ -222,7 +222,7 @@ function collect(now) {
 	last.radar = radar;
 
 	for (let ap in split(trim(output("ubus list 'hostapd.*'")), '\n'))
-		if (match(ap, /^hostapd\.[A-Za-z0-9_.-]+$/))
+		if (match(ap, /^hostapd\.[A-Za-z0-9_.-]+$/s))
 			for (let mac, s in ask(ap, 'get_clients')?.clients ?? {})
 				if (type(s.signal) == 'int' && s.signal < 0 && w.mac_ok(lc(mac))) {
 					const old = week.signal[lc(mac)] ?? [ 0, 0 ];

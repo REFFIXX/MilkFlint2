@@ -56,7 +56,7 @@ function tcp_cc() {
 
 function read_int(path) {
 	const v = trim(readfile(path) ?? '');
-	return match(v, /^[0-9]+$/) ? +v : 0;
+	return match(v, /^[0-9]+$/s) ? +v : 0;
 }
 
 function remember_default_ct() {
@@ -95,13 +95,13 @@ function status() {
 		tcpCcs: tcp_ccs(),
 		conntrackMax: read_int('/proc/sys/net/netfilter/nf_conntrack_max'),
 		conntrackCount: read_int('/proc/sys/net/netfilter/nf_conntrack_count'),
-		conntrackSetting: match(ct_saved, /^[0-9]+$/) ? ct_saved : '',
+		conntrackSetting: match(ct_saved, /^[0-9]+$/s) ? ct_saved : '',
 		sqmOn: sqm_on(),
 	};
 }
 
 function set_governor(name) {
-	if (!match(name, /^[a-z0-9_]+$/))
+	if (!match(name, /^[a-z0-9_]+$/s))
 		return false;
 	const allowed = governors();
 	let ok = false;
@@ -112,7 +112,7 @@ function set_governor(name) {
 		return false;
 	let wrote = false;
 	for (let cpu in lsdir('/sys/devices/system/cpu') ?? []) {
-		if (!match(cpu, /^cpu[0-9]+$/))
+		if (!match(cpu, /^cpu[0-9]+$/s))
 			continue;
 		if (system(`printf '%s' '${name}' > /sys/devices/system/cpu/${cpu}/cpufreq/scaling_governor 2>/dev/null`) == 0)
 			wrote = true;
@@ -126,7 +126,7 @@ function set_governor(name) {
 }
 
 function set_tcp_cc(name) {
-	if (!match(name, /^[a-z0-9_]+$/))
+	if (!match(name, /^[a-z0-9_]+$/s))
 		return false;
 	const allowed = tcp_ccs();
 	let ok = false;
@@ -162,7 +162,7 @@ function set_conntrack_max(raw) {
 		}
 		return true;
 	}
-	if (!match(v, /^[0-9]+$/))
+	if (!match(v, /^[0-9]+$/s))
 		return false;
 	const n = +v;
 	if (n < 16384 || n > 524288)

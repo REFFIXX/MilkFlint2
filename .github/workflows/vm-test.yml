@@ -5,8 +5,8 @@ name: VM test
 # settings kept (milkflint/vm-tests). A release waits for this:
 # build-openwrt.yml calls it. To test a branch, push it as vm-test/<name>.
 #
-# Never add pull_request here: all of it runs on a person's own PC, which has KVM
-# and QEMU (package qemu-system-x86, and the runner's user in the group kvm).
+# Never add pull_request here: the images are built on a person's own PC. The
+# test itself runs on GitHub's machines.
 on:
   workflow_call:
     inputs:
@@ -22,16 +22,15 @@ on:
 permissions:
   contents: read
 
-# one tree, so one build at a time
-concurrency:
-  group: openwrt-vm-build-tree
-  cancel-in-progress: false
-
 jobs:
-  test:
-    name: Build, turn on, restart, upgrade
+  images:
+    name: Build the VM images
     if: github.repository == 'REFFIXX/MilkFlint2'
     runs-on: [self-hosted, linux, x64, milkflint2]
+    # one tree, so one build at a time
+    concurrency:
+      group: openwrt-vm-build-tree
+      cancel-in-progress: false
     timeout-minutes: 240
     defaults:
       run:
@@ -48,29 +47,71 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
 
-      # The runner of MilkFlint4 is on the same PC, and one build needs all of it
       - name: Wait for the other build on this PC
         run: scripts/wait-for-pc.sh
-
-      - name: QEMU with KVM
-        run: test -w /dev/kvm && qemu-system-x86_64 --version
 
       - name: Build this commit, and the last release if it is not kept yet
         run: |
           rm -rf vm-images
           milkflint/vm-tests/build-images.sh vm-images
 
-      - name: The browser of this checkout
+      - name: Upload the images
+        uses: actions/upload-artifact@v4
+        with:
+          name: vm-images
+          path: vm-images/*
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error
+
+  test:
+    name: Turn on, restart, upgrade
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: QEMU with KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 >/dev/null
+          test -w /dev/kvm
+
+      - name: pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.12.1
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: milkflint/ui/pnpm-lock.yaml
+
+      - name: Browser
         working-directory: milkflint/ui
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
           pnpm install --frozen-lockfile
-          pnpm exec playwright install chromium
+          pnpm exec playwright install --with-deps chromium
+
+      - name: Download the images
+        uses: actions/download-artifact@v4
+        with:
+          name: vm-images
+          path: vm-images
 
       - name: Test
         run: |
           cat vm-images/old.txt
-          export PATH="$HOME/.local/bin:$PATH"
           python3 milkflint/vm-tests/run.py vm-images --out vm-test-results
 
       - name: Keep the logs and pictures of a failed test

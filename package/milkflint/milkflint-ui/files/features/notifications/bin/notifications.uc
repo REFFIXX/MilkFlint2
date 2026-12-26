@@ -21,8 +21,8 @@ export function load() {
 
 export function valid(c) {
 	return type(c.server) == 'string' &&
-		match(c.server, /^https?:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/[A-Za-z0-9._~!$&'()*+,;=:@%-]*)?$/) &&
-		type(c.topic) == 'string' && (!c.enabled || match(c.topic, /^[A-Za-z0-9_-]{1,128}$/)) &&
+		match(c.server, /^https?:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/[A-Za-z0-9._~!$&'()*+,;=:@%-]*)?$/s) &&
+		type(c.topic) == 'string' && (!c.enabled || match(c.topic, /^[A-Za-z0-9_-]{1,128}$/s)) &&
 		type(c.token) == 'string' && !match(c.token, /[\r\n]/);
 };
 
@@ -57,7 +57,7 @@ function quote(s) {
 // curl reads the authorization header from a root-only temporary config file,
 // keeping bearer tokens out of process arguments and logs.
 export function publish(c, title, body) {
-	if (!valid(c) || !c.server || !match(c.topic, /^[A-Za-z0-9_-]{1,128}$/))
+	if (!valid(c) || !c.server || !match(c.topic, /^[A-Za-z0-9_-]{1,128}$/s))
 		return false;
 	const dir = mkdtemp('/tmp/milkflint-notifications.XXXXXX');
 	if (!dir || !chmod(dir, 0o700))

@@ -74,7 +74,7 @@ function wall_ms() {
 }
 
 const valid_host = (s) => type(s) == 'string' && length(s) <= 253 &&
-	match(s, /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/);
+	match(s, /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/s);
 
 let req = null;
 try {
@@ -83,7 +83,7 @@ try {
 catch (e) {
 	// no run
 }
-if (type(req) != 'object' || type(req.id) != 'string' || !match(req.id, /^[0-9a-f]{12}$/))
+if (type(req) != 'object' || type(req.id) != 'string' || !match(req.id, /^[0-9a-f]{12}$/s))
 	exit(1);
 const RUN = `${DIR}/runs/${req.id}`;
 const pid = +replace(readlink('/proc/self') ?? '', /^.*\//, '');

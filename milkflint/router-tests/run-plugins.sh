@@ -27,4 +27,4 @@ docker run --rm --network none \
 	-v "$root/acl:/usr/share/rpcd/acl.d:ro" \
 	-v "$root/libexec:/usr/libexec/milkflint:ro" \
 	-v "$here:/tests:ro" \
-	milkflint-router-tests-plugins ash -c 'ash /tests/plugins.sh && ash /tests/cloudflared.sh && ash /tests/packages.sh && PATH=/tmp/mesh-bin:$PATH ucode /tests/mesh-status.uc /tmp/mesh-bin'
+	milkflint-router-tests-plugins ash -c 'ash /tests/plugins.sh && ucode /tests/bad-input.uc && ash /tests/cloudflared.sh && ash /tests/packages.sh && PATH=/tmp/mesh-bin:$PATH ucode /tests/mesh-status.uc /tmp/mesh-bin'

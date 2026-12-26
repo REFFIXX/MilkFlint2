@@ -18,7 +18,7 @@ import { GoLink } from '@/components/page-kit';
 import type { ClientsData, Device } from './api';
 import { formatFirstSeen } from './first-seen';
 import { DEVICE_ICONS, iconChanges } from './icons';
-import { connectionText, deviceLabel, editChanges, nameError, placeLabel, reservedIp, reserveError } from './model';
+import { connectionText, deviceLabel, editChanges, nameError, placeLabel, reservedIp, reserveError, startName } from './model';
 import { formatLiveSpeed } from './speed';
 
 export function DeviceSheet({
@@ -35,7 +35,7 @@ export function DeviceSheet({
   onClose: () => void;
   onSave: (changes: Change[]) => void;
 }): ReactElement {
-  const [name, setName] = useState(device.name ?? '');
+  const [name, setName] = useState(startName(device.name));
   const [icon, setIcon] = useState(device.icon ?? '');
   const [reserve, setReserve] = useState(reservedIp(device.reservation) !== undefined);
   const [ip, setIp] = useState(device.ip ?? '');

@@ -71,7 +71,7 @@ const NETQUALITY = '/tmp/milkflint/netquality.json';
 
 const args = {};
 for (let a in ARGV) {
-	const m = match(a, /^([a-z]+)=(.*)$/);
+	const m = match(a, /^([a-z]+)=(.*)$/s);
 	if (m)
 		args[m[1]] = m[2];
 }
@@ -104,10 +104,10 @@ function wan_port() {
 	const p = popen('uci -q get network.wan.device 2>/dev/null', 'r');
 	let dev = trim(p?.read('all') ?? '');
 	p?.close();
-	if (!match(dev, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/))
+	if (!match(dev, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/s))
 		return 'eth1';
 	dev = split(dev, '.')[0];
-	return (dev == '' || dev == 'eth0' || !match(dev, /^[A-Za-z0-9][A-Za-z0-9_-]*$/)) ? 'eth1' : dev;
+	return (dev == '' || dev == 'eth0' || !match(dev, /^[A-Za-z0-9][A-Za-z0-9_-]*$/s)) ? 'eth1' : dev;
 }
 const WAN = wan_port();
 const IFB = 'ifb4' + WAN;
@@ -456,7 +456,7 @@ function fw_trouble(what) {
 }
 
 function on_log_line(line) {
-	const m = match(line, /^(.{24}) \[([0-9]+)\.([0-9]+)\] (.*)$/);
+	const m = match(line, /^(.{24}) \[([0-9]+)\.([0-9]+)\] (.*)$/s);
 	if (!m) {
 		system_log?.file.write(line);
 		return;
@@ -470,7 +470,7 @@ function on_log_line(line) {
 	let wrote = false;
 	// the line's level, tag and message, "daemon.info dnsmasq[123]: ...",
 	// taken apart once for every reader below (null: not such a line)
-	const t = match(m[4], /^[a-z0-9]+\.([a-z]+) ([^:\[ ]+)(\[[0-9]+\])?: (.*)$/);
+	const t = match(m[4], /^[a-z0-9]+\.([a-z]+) ([^:\[ ]+)(\[[0-9]+\])?: (.*)$/s);
 	// the DNS log: lookups are timed and kept out of system.log, the DNS
 	// services' lines copied
 	let is_lookup = false;
@@ -892,7 +892,7 @@ const TC = `echo '@ ${WAN}'; tc -s -j qdisc show dev ${WAN}; echo; echo '@ ${IFB
 function cpu_times() {
 	const out = {};
 	for (let l in lines_of('/proc/stat')) {
-		const m = match(l, /^cpu([0-9]+) +(.*)$/);
+		const m = match(l, /^cpu([0-9]+) +(.*)$/s);
 		if (!m)
 			continue;
 		const f = map(split(m[2], ' '), (x) => int(x));
@@ -965,7 +965,7 @@ function find_net_threads() {
 function proc_times(pids) {
 	const out = {};
 	for (let pid in pids) {
-		const m = match(trim(readfile(`/proc/${pid}/stat`) ?? ''), /^[0-9]+ \((.*)\) (.*)$/);
+		const m = match(trim(readfile(`/proc/${pid}/stat`) ?? ''), /^[0-9]+ \((.*)\) (.*)$/s);
 		if (!m)
 			continue;
 		const f = split(m[2], ' ');
@@ -1030,7 +1030,7 @@ const HOPS = regexp(`^(${WAN}|${IFB}|br-lan|phy[0-9]+-ap[0-9]+)$`);
 function if_counts() {
 	const out = {};
 	for (let l in lines_of('/proc/net/dev')) {
-		const m = match(l, /^ *([^ :]+): *(.*)$/);
+		const m = match(l, /^ *([^ :]+): *(.*)$/s);
 		if (!m || !match(m[1], HOPS))
 			continue;
 		const f = map(split(m[2], / +/), (x) => int(x));
@@ -1325,7 +1325,7 @@ function counters(conn, minute) {
 function softirqs() {
 	const out = {};
 	for (let l in lines_of('/proc/softirqs')) {
-		const m = match(l, /^ *([A-Z_]+): +(.*)$/);
+		const m = match(l, /^ *([A-Z_]+): +(.*)$/s);
 		if (m)
 			out[m[1]] = map(split(trim(m[2]), / +/), (x) => int(x));
 	}
@@ -1614,7 +1614,7 @@ const rrm = { pid: null, objs: null, since: 0, offset: stat(RRM_EVENTS)?.size ??
 // the subscriber's two processes: ubus, and the awk that filters for it
 function rrm_stop() {
 	for (let pid in split(trim(readfile(RRM_PID) ?? ''), ' '))
-		if (match(pid, /^[0-9]+$/) && stat(`/proc/${pid}`) != null)
+		if (match(pid, /^[0-9]+$/s) && stat(`/proc/${pid}`) != null)
 			system(`kill ${pid} 2> /dev/null`);
 	rrm.pid = null;
 	unlink(RRM_PID);

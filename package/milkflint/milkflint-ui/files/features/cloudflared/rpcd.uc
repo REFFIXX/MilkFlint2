@@ -34,7 +34,7 @@ function parse(text) {
 // The token is base64 of {"a": account, "t": tunnel id, "s": secret}.
 // Returns the tunnel's id, which is not a secret, or null for anything else.
 function tunnel_of(token) {
-	if (type(token) != 'string' || length(token) > 4096 || !match(token, /^[A-Za-z0-9+\/]+=*$/))
+	if (type(token) != 'string' || length(token) > 4096 || !match(token, /^[A-Za-z0-9+\/]+=*$/s))
 		return null;
 	const raw = b64dec(token);
 	const data = raw != null ? parse(raw) : null;
@@ -43,7 +43,7 @@ function tunnel_of(token) {
 	for (let key in [ 'a', 't', 's' ])
 		if (type(data[key]) != 'string' || data[key] == '')
 			return null;
-	return match(data.t, /^[0-9A-Fa-f-]{36}$/) ? data.t : null;
+	return match(data.t, /^[0-9A-Fa-f-]{36}$/s) ? data.t : null;
 }
 
 function installed() {
@@ -52,7 +52,7 @@ function installed() {
 
 function installing() {
 	const pid = trim(readfile(INSTALL_PID) ?? '');
-	return match(pid, /^[0-9]+$/) != null && stat(`/proc/${pid}`) != null;
+	return match(pid, /^[0-9]+$/s) != null && stat(`/proc/${pid}`) != null;
 }
 
 function install_error() {

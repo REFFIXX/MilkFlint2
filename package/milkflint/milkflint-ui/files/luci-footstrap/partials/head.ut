@@ -31,7 +31,7 @@
 	   path — the served path is fixed. Whitelisted to hex so a hand-edited config cannot inject
 	   markup into an inline script that interpolates it. */
 	function _sd_token(v) {
-		return (type(v) == 'string' && match(v, /^[a-f0-9]{6,64}$/)) ? v : '';
+		return (type(v) == 'string' && match(v, /^[a-f0-9]{6,64}$/s)) ? v : '';
 	}
 	/* how far the content column may grow past --fs-content-max's 1280px default.
 	   header.ut's FS_AXES carries 'content_width', so a saved router default reaches this. */
@@ -44,7 +44,7 @@
 	   (Do not write that block's tag name in a comment: the inline scripts are found by matching
 	   the opening tag, so a mention in prose would match too.) */
 	function _sd_color(v) {
-		if (type(v) == 'string' && match(lc(v), /^#[0-9a-f]{6}$/))
+		if (type(v) == 'string' && match(lc(v), /^#[0-9a-f]{6}$/s))
 			return lc(v);
 		let n = int(v);
 		return (n >= 1 && n <= 360) ? `${n}` : '';
@@ -58,7 +58,7 @@
 	 * they have no hue mode, so _sd_color's number branch would let a bare '0' through as a
 	 * value. */
 	function _sd_hex(v) {
-		return (type(v) == 'string' && match(lc(v), /^#[0-9a-f]{6}$/)) ? lc(v) : '';
+		return (type(v) == 'string' && match(lc(v), /^#[0-9a-f]{6}$/s)) ? lc(v) : '';
 	}
 	let _sd_card = _sd_hex(fs_defaults.card);
 	let _sd_ctrl = _sd_hex(fs_defaults.control);
@@ -101,7 +101,7 @@
 	   open at the end refuses the value. */
 	function _sd_family(v) {
 		if (!(type(v) == 'string' && length(v) >= 1 && length(v) <= 120 &&
-			match(v, /^[A-Za-z0-9 ,._"'-]+$/)))
+			match(v, /^[A-Za-z0-9 ,._"'-]+$/s)))
 			return '';
 		let q = '';
 		for (let c in split(v, '')) {
