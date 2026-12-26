@@ -51,6 +51,7 @@ Say hello to the drop. It is half full of milk, it smiles, and it wears the numb
 
 ### Other pages
 
+- **Throughput** on Home shows the real speed with hardware offload on, for the internet over a VLAN or PPPoE, and for Wi-Fi.
 - **Weekly Report**: a report that you clear stays cleared.
 - **USB sharing** no longer asks the router without a pause when a format of a disk ends in an odd way.
 
@@ -71,6 +72,8 @@ Say hello to the drop. It is half full of milk, it smiles, and it wears the numb
 
 - **ralexander87**, for the theme, the device list, and the packages.
 - **Format88**, for the device names.
+- **donmimo**, for finding why Throughput was too low.
+- **MilesTEG1**, for the security review.
 
 ## Upgrade
 
