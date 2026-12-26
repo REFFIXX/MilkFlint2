@@ -52,6 +52,7 @@ test('anything that isn’t a whole certificate gives nothing, never a throw', (
   const der = fromBase64(OWN);
   for (let n = 0; n < der.length; n++)
     assert.equal(parseCertificate(der.subarray(0, n)), undefined, `the first ${String(n)} bytes`);
+  assert.equal(parseCertificate(fromBase64('not base64!')), undefined);
   assert.equal(parseCertificate(new TextEncoder().encode('-----BEGIN CERTIFICATE-----')), undefined);
   assert.equal(parseCertificate(Uint8Array.from([0x30, 0x84, 0xff, 0xff, 0xff, 0xff])), undefined);
   // a byte flipped anywhere: a certificate or nothing

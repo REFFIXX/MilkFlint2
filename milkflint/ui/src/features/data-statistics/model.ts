@@ -1,13 +1,14 @@
 // What the Data usage page shows from nlbwmon's table: the rows for the view
 // (the router's own traffic isn't a device's), one device's when a link
 // asked for it, and their totals.
+import { decodePart } from '@/lib/router';
 import type { UsageRow } from './api';
 
 export type View = 'devices' | 'apps';
 
 /** A MAC address from the page's path (#/data-statistics/<mac>), lower case; anything else: none. */
 export function macFromPath(sub: string): string | undefined {
-  const mac = decodeURIComponent(sub).trim().toLowerCase();
+  const mac = decodePart(sub).trim().toLowerCase();
   return /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/.test(mac) ? mac : undefined;
 }
 

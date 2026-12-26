@@ -18,8 +18,22 @@ on() {
 	X
 	rpc milkflint.mwan3 control '{"action":"enable"}' @.ok
 }
+# The line goes away and is back while mwan3 still handles that, and the
+# "disconnected" event comes last (one in a hundred times by itself; here always).
+short_break() {
+	echo '[ "$ACTION" = disconnected ] && [ "$INTERFACE" = wanb ] && sleep 4; true' >/etc/hotplug.d/iface/14-vm-late
+	ifdown wanb
+	local n=0
+	while [ $n -lt 30 ] && [ "$(cat /var/run/mwan3track/wanb/STATUS)" != offline ]; do sleep 1; n=$((n + 1)); done
+	ifup wanb
+	sleep 8
+}
+used() { [ "$(cat /var/run/mwan3/iface_state/wanb)" = online ] && [ "$(seen_as)" = 203.0.113.1 ]; }
 check() {
 	want "it starts with the router" 'enabled mwan3'
 	want "both lines are up" '[ "$(rpc mwan3 status @.interfaces.wan.status)" = online ] && [ "$(rpc mwan3 status @.interfaces.wanb.status)" = online ]' 120
 	never "a line that comes up leaves the VPN its rules" 'ifup wanb; sleep 12; ! ip rule | grep -q "^901:"'
+	short_break
+	want "a line that dropped for a moment is used again" used 60
+	rm -f /etc/hotplug.d/iface/14-vm-late
 }

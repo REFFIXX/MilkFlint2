@@ -66,6 +66,26 @@ function read_json(path) {
 	}
 }
 
+// Runs fn while nobody else reads and writes STATE and the sets. The page, the
+// service, and fw4's include all change the same list: without this, a pause
+// that was set just as another one ended was refused, or lost.
+export function locked(fn) {
+	mkdir(RUN);
+	const f = open(`${RUN}/device-control.lock`, 'w', 0o600);
+	f?.lock('x');
+	let out, thrown;
+	try {
+		out = fn();
+	}
+	catch (e) {
+		thrown = e;
+	}
+	f?.close();
+	if (thrown)
+		die(thrown);
+	return out;
+};
+
 export function read_clock() {
 	return read_json(CLOCK);
 };
