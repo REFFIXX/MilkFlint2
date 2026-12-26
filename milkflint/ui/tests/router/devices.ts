@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadClients } from '@/features/clients/api';
+import { editChanges, nameError, startName } from '@/features/clients/model';
 import { MAC, startRouter, until } from './router.ts';
 
 const router = await startRouter();
@@ -24,6 +25,18 @@ test('its address is there once it has talked to the router', async () => {
   assert.ok(router.online('phone'));
   const phone = (await loadClients()).data.devices.find((d) => d.mac === MAC.phone);
   assert.equal(phone?.ip, '192.168.1.101');
+});
+
+test('a device that calls itself LG_Smart_Fridge2_open can be saved, and the DNS server knows the name', async () => {
+  const name = startName('LG_Smart_Fridge2_open');
+  assert.equal(name, 'LG_Smart_Fridge2_open');
+  assert.equal(nameError(name), undefined);
+  await router.save(editChanges(undefined, MAC.phone, name, true, '192.168.1.150'));
+  await until('dnsmasq answers for the name', () =>
+    router.sh(`nslookup ${name}.lan 127.0.0.1 2>&1 || true`).includes('192.168.1.150'),
+  );
+  const phone = (await loadClients()).data.devices.find((d) => d.mac === MAC.phone);
+  assert.equal(phone?.name, name);
 });
 
 test('the cable out: it is not online any more', async () => {

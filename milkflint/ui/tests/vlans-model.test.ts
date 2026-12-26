@@ -3,13 +3,12 @@ import { test } from 'node:test';
 import {
   deleteVlanChanges,
   draftFromVlan,
-  movePortToVlanChanges,
-  moveSsidToVlanChanges,
   newVlanDraft,
   parseVlanState,
   saveVlanChanges,
   validateVlanDraft,
 } from '../src/features/vlans/model.ts';
+import { buildPendingChanges } from '../src/features/vlans/pending.ts';
 import { networkNames } from '../src/features/network-devices/names.ts';
 import { flint2Devices, flint2Ports } from './flint2-ports.ts';
 import { portRoleChanges } from '../src/features/internet/model.ts';
@@ -192,9 +191,9 @@ test('deleteVlanChanges safely returns physical ports and Wi-Fi SSIDs back to Ma
   assert.deepEqual(net44.taggedPorts, ['lan5']);
   assert.equal(draftFromVlan(net44, state).label, 'Homelab');
 
-  const moves = movePortToVlanChanges('lan2', 'vlan44', state);
+  const moves = buildPendingChanges(state, { ports: { ['lan2']: 'vlan44' }, ssids: {} });
   assert.ok(moves.some((c) => c.op === 'set' && c.section === 'br_vlan44'));
-  const ssidMoves = moveSsidToVlanChanges('MilkFlint-IoT::vlan44', 'lan', state);
+  const ssidMoves = buildPendingChanges(state, { ports: {}, ssids: { ['MilkFlint-IoT::vlan44']: 'lan' } });
   assert.deepEqual(ssidMoves, [{ op: 'set', config: 'wireless', section: 'iot_2g', values: { network: 'lan' } }]);
 
   const del = deleteVlanChanges(net44, state);
@@ -596,7 +595,7 @@ test('saveVlanChanges preserves CIDR list ipaddr, locks Guest Wi-Fi SSIDs, and p
     multiSave.some((c) => c.config === 'wireless' && 'section' in c && c.section === 'guest_2g'),
     false,
   );
-  assert.deepEqual(moveSsidToVlanChanges('Guest::guest2', 'vlan44', state), []);
+  assert.deepEqual(buildPendingChanges(state, { ports: {}, ssids: { ['Guest::guest2']: 'vlan44' } }), []);
 });
 
 test('a VLAN with its own DNS server gets no redirect of port 53, and gets it back without that server', () => {

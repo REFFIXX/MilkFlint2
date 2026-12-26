@@ -1214,58 +1214,6 @@ export function saveVlanChanges(d: VlanDraft, state: VlanState): Change[] {
   return changes;
 }
 
-/** Quick single-port untagged bind/move from the card grid. */
-export function movePortToVlanChanges(port: string, targetId: string, state: VlanState): Change[] {
-  if (port === state.wanPort) return [];
-  const target = state.networks.find((n) => n.id === targetId);
-  if (target === undefined) return [];
-  const alreadyHere = target.untaggedPorts.includes(port);
-  const nextUntagged = alreadyHere ? target.untaggedPorts.filter((p) => p !== port) : [...target.untaggedPorts, port];
-  if (alreadyHere && target.kind !== 'main') {
-    // Unbinding an untagged port from a non-main VLAN returns it to Main Network (`lan`).
-    const main = state.networks.find((n) => n.kind === 'main');
-    if (main !== undefined) {
-      return applyPortAssignments(
-        main.id,
-        main.bridgeName,
-        main.bridgeSection,
-        main.vid,
-        [...main.untaggedPorts, port],
-        main.taggedPorts,
-        state,
-      );
-    }
-  }
-  return applyPortAssignments(
-    target.id,
-    target.bridgeName,
-    target.bridgeSection,
-    target.vid,
-    nextUntagged,
-    target.taggedPorts,
-    state,
-  );
-}
-
-/** Quick single-SSID bind/move from the card grid. Matches strictly by `group.key`. */
-export function moveSsidToVlanChanges(groupKey: string, targetId: string, state: VlanState): Change[] {
-  const group = state.ssids.find((g) => g.key === groupKey);
-  if (group === undefined || isGuestSsid(group)) return [];
-  const mainId = state.networks.find((n) => n.kind === 'main')?.id ?? 'lan';
-  const managedIds = new Set(state.networks.map((n) => n.id));
-  const alreadyHere = group.networks.includes(targetId);
-  return group.sections.flatMap((secName): Change[] => {
-    const sec = state.wirelessSections.find((s) => s['.name'] === secName);
-    if (sec === undefined) return [];
-    const currentNets = list(sec, 'network');
-    const network =
-      alreadyHere && targetId !== mainId
-        ? nextWifiNetwork(currentNets, { remove: targetId, fallback: mainId })
-        : nextWifiNetwork(currentNets, { add: targetId, managedIds });
-    return [{ op: 'set', config: 'wireless', section: secName, values: { network } }];
-  });
-}
-
 /** Delete a custom VLAN safely: return its physical ports and Wi-Fi SSIDs to Main Network (`lan`). */
 export function deleteVlanChanges(net: VlanNetwork, state: VlanState): Change[] {
   if (net.kind === 'main' || net.kind === 'guest') return [];
@@ -1288,10 +1236,11 @@ export function deleteVlanChanges(net: VlanNetwork, state: VlanState): Change[] 
     if (c !== undefined) changes.push(c);
   }
 
-  // Return bound Wi-Fi SSIDs to lan.
+  // Its Wi-Fi goes home, unless it is in another network too.
   for (const s of state.wirelessSections) {
     if (s['.type'] === 'wifi-iface' && list(s, 'network').includes(net.id)) {
-      changes.push({ op: 'set', config: 'wireless', section: s['.name'], values: { network: 'lan' } });
+      const network = nextWifiNetwork(list(s, 'network'), { remove: net.id, fallback: main?.id ?? 'lan' });
+      changes.push({ op: 'set', config: 'wireless', section: s['.name'], values: { network } });
     }
   }
 
