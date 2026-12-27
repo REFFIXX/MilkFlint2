@@ -246,6 +246,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/require-green-check.py
 
+      - name: The commit this is made from has to be green
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/sync-from-milkflint4.py --source-green
+
       - name: Download the firmware
         uses: actions/download-artifact@v4
         with:

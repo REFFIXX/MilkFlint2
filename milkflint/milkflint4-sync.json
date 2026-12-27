@@ -1,5 +1,5 @@
 {
-  "commit": "544063d5c47e2db188e8baf409807054a52a5374",
+  "commit": "ca57be5909c9e7d0c9da4d61607b4052a83f04a7",
   "words": [
     ["MilkFlint4", "MilkFlint2"],
     ["milkflint4", "milkflint2"],
@@ -19,6 +19,7 @@
     ".github",
     "scripts/check-image.py",
     "scripts/check-milkflint.py",
+    "scripts/check-router.py",
     "scripts/release-prep.py",
     "scripts/require-green-check.py",
     "scripts/upstream-watch.py",
@@ -33,6 +34,7 @@
     "scripts/projects.py",
     "milkflint/milkflint4-sync.json",
     "milkflint/own-changes.json",
+    "milkflint/router.json",
     "milkflint/logo.svg",
     "milkflint/milkui",
     ".github/workflows/milkui.yml",

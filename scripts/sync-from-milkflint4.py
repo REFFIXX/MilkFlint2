@@ -20,6 +20,11 @@ The built UI (htdocs) is not merged: build it again afterwards.
 Says which shared files differ more from MilkFlint4 than milkflint/own-changes.json
 allows. A fix that both routers can use goes into MilkFlint4 first: here it would
 stay unseen there. Only what is about this board is accepted.
+
+    python3 scripts/sync-from-milkflint4.py --source-green
+
+A release waits for this: the MilkFlint4 commit that this tree has passed all its own
+tests, with the VM test. So a bug that is known there does not come out here.
 """
 
 from __future__ import annotations
@@ -32,6 +37,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -155,6 +161,55 @@ def drift(state: dict, accept: bool) -> int:
     return 0
 
 
+# without one of these the commit is not tested, however green the rest is
+NEEDED = ("Wiring", "UI", "VM test / Turn on, restart, upgrade")
+
+
+def not_green(runs: list[dict]) -> list[str]:
+    """What is wrong with the checks of a commit. The newest run of each name counts, and a skipped one does not."""
+    newest: dict[str, dict] = {}
+    for run in sorted(runs, key=lambda run: run["id"]):
+        if run["conclusion"] != "skipped":
+            newest[run["name"]] = run
+    wrong = [f"{name}: {run['conclusion'] or run['status']}" for name, run in sorted(newest.items()) if run["conclusion"] != "success"]
+    return wrong + [f"{name}: it did not run" for name in NEEDED if name not in newest]
+
+
+def source_green(state: dict) -> int:
+    runs: list[dict] = []
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "milkflint-release-gate"}
+    if os.environ.get("GH_TOKEN"):
+        headers["Authorization"] = f"Bearer {os.environ['GH_TOKEN']}"
+    for page in range(1, 11):
+        url = f"https://api.github.com/repos/REFFIXX/MilkFlint4/commits/{state['commit']}/check-runs?per_page=100&page={page}"
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as answer:
+            part = json.load(answer)["check_runs"]
+        runs += part
+        if len(part) < 100:
+            break
+    wrong = not_green(runs)
+    for line in wrong:
+        print(f"::error::MilkFlint4 {state['commit'][:12]}, which this tree is made from: {line}")
+    if not wrong:
+        print(f"MilkFlint4 {state['commit'][:12]} passed all its tests")
+    return 1 if wrong else 0
+
+
+def self_test() -> int:
+    ok = [{"id": i, "name": name, "status": "completed", "conclusion": "success"} for i, name in enumerate(NEEDED)]
+    cases = {
+        "green": not not_green(ok),
+        "a failed one": len(not_green([*ok, {"id": 9, "name": "x", "status": "completed", "conclusion": "failure"}])) == 1,
+        "one that runs": len(not_green([*ok, {"id": 9, "name": "UI", "status": "in_progress", "conclusion": None}])) == 1,
+        "failed, and then passed": not not_green([{**ok[0], "conclusion": "failure"}, {**ok[0], "id": 9}, *ok[1:]]),
+        "a skipped one": not not_green([*ok, {"id": 9, "name": "UI", "status": "completed", "conclusion": "skipped"}]),
+        "no VM test": len(not_green(ok[:2])) == 1,
+    }
+    bad = [name for name, good in cases.items() if not good]
+    print(f"sync-from-milkflint4: self-test {'missed ' + ', '.join(bad) if bad else 'ok'}")
+    return 1 if bad else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--from", dest="source", default=REMOTE, help="the MilkFlint4 repository")
@@ -163,7 +218,13 @@ def main() -> int:
     parser.add_argument("--release", action="store_true", help="also set the next version, with a draft of its notes")
     parser.add_argument("--drift", action="store_true", help="only check that no shared file drifts away from MilkFlint4")
     parser.add_argument("--accept", action="store_true", help="with --drift: write down what differs now")
+    parser.add_argument("--source-green", action="store_true", help="only check that the MilkFlint4 commit of this tree passed its tests")
+    parser.add_argument("--self-test", action="store_true")
     options = parser.parse_args()
+    if options.self_test:
+        return self_test()
+    if options.source_green:
+        return source_green(json.loads(STATE.read_text()))
     if options.drift:
         return drift(json.loads(STATE.read_text()), options.accept)
     if git("status", "--porcelain", "--untracked-files=no").strip():

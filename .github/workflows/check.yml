@@ -37,11 +37,14 @@ jobs:
           python3 scripts/check-milkflint.py --self-test
           python3 scripts/check-milkflint.py
           python3 scripts/check-image.py --self-test
+          python3 scripts/check-router.py --self-test
+          python3 scripts/check-router.py
           python3 scripts/release-prep.py --self-test
           python3 scripts/release-prep.py --check
           python3 scripts/require-green-check.py --self-test
           python3 scripts/upstream-watch.py --self-test
           python3 scripts/sync-from-milkflint4.py --drift
+          python3 scripts/sync-from-milkflint4.py --self-test
 
       - name: Compile-check router ucode plugins and scripts
         run: |

@@ -190,6 +190,7 @@ jobs:
           make defconfig
           # defconfig drops a package without a word
           python3 scripts/check-image.py config milkflint/diffconfig .
+          python3 scripts/check-router.py
           for opt in DEVEL AUTOREMOVE CCACHE DRIVER_11AX_SUPPORT; do
             if ! grep -qx "CONFIG_${opt}=y" .config; then
               echo "::error::Missing CONFIG_${opt}=y in .config after make defconfig"
@@ -215,6 +216,8 @@ jobs:
           du -sh .ccache || true
           rootfs="$(realpath build_dir/target-*/root-mediatek)"
           python3 scripts/check-image.py image milkflint/diffconfig . "$rootfs"
+          # only what this router has
+          python3 scripts/check-router.py image "$rootfs" bin/targets/mediatek/filogic/*-squashfs-*.bin
           for f in lib/modules/*/mt7915e.ko lib/firmware/mediatek/mt7986_wa.bin lib/firmware/mediatek/mt7986_wm.bin lib/firmware/mediatek/mt7986_rom_patch.bin lib/firmware/mediatek/mt7986_wo_0.bin usr/sbin/wpad lib/modules/*/tun.ko lib/modules/*/inet_diag.ko lib/modules/*/netlink_diag.ko lib/modules/*/cls_flower.ko lib/modules/*/cls_bpf.ko lib/modules/*/act_vlan.ko lib/modules/*/ip6_gre.ko lib/modules/*/nft_tproxy.ko lib/modules/*/nft_socket.ko lib/modules/*/tcp_bbr.ko usr/sbin/tailscaled usr/bin/flint4-geoip usr/sbin/mkfs.ext4 usr/sbin/mkfs.exfat usr/sbin/sfdisk usr/sbin/blkid www/milkflint/index.html usr/share/ucode/burrow/provider/airvpn.uc usr/share/ucode/burrow/provider/ivpn.uc etc/apk/keys/openwrt-snapshots.pem; do
             if ! compgen -G "${rootfs}/${f}" >/dev/null; then
               echo "::error::Missing required file in rootfs: ${f}"
@@ -398,6 +401,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/require-green-check.py
+
+      - name: The commit this is made from has to be green
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/sync-from-milkflint4.py --source-green
 
       - name: Download firmware
         uses: actions/download-artifact@v4

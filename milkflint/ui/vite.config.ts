@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { basename, dirname } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -66,6 +68,43 @@ function stableEntry(): Plugin {
         .replace(/<link rel="stylesheet" crossorigin href="[^"]+">/g, '')
         .replace(/<link rel="modulepreload"[^>]*>/g, '')
         .replace('</head>', `${loader}\n  </head>`);
+    },
+  };
+}
+
+/**
+ * What this router does not have (milkflint/router.json). A page that needs it is not
+ * in the build, and lib/product.ts keeps it out of the menu. MilkUI runs on every
+ * router, so its build (milkflint/milkui/build.py) has all pages.
+ */
+function missing(): string[] {
+  if (process.env['EVERY_ROUTER'] === '1') return [];
+  const file = readFileSync(new URL('../router.json', import.meta.url), 'utf8');
+  const router = JSON.parse(file) as { wifi: string[]; screen: boolean };
+  return [...(router.wifi.length === 0 ? ['wifi'] : []), ...(router.screen ? [] : ['display'])];
+}
+const lacks = missing();
+
+/** Leaves those pages out, and lists the ones that are in, for scripts/check-router.py. */
+function pagesOfThisRouter(): Plugin {
+  const none = '\0milkflint-no-page';
+  return {
+    name: 'milkflint-pages',
+    apply: 'build',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (source !== './page' || importer === undefined || basename(importer) !== 'feature.ts') return undefined;
+      const text = readFileSync(importer, 'utf8');
+      return lacks.some((part) => new RegExp(`needs: \\{[^}]*\\b${part}: true`).test(text)) ? none : undefined;
+    },
+    load: (id) => (id === none ? 'export {};' : undefined),
+    generateBundle(_options, bundle) {
+      const pages = Object.values(bundle)
+        .flatMap((file) => (file.type === 'chunk' ? file.moduleIds : []))
+        .filter((id) => /\/src\/features\/[a-z0-9-]+\/page\.tsx$/.test(id))
+        .map((id) => basename(dirname(id)))
+        .sort();
+      this.emitFile({ type: 'asset', fileName: 'pages.json', source: `${JSON.stringify(pages)}\n` });
     },
   };
 }
@@ -149,7 +188,8 @@ const vm = process.env['MILKFLINT_VM'] ?? 'http://127.0.0.1:8088';
 
 export default defineConfig({
   base: '/milkflint/',
-  plugins: [themeStyles(), react(), tailwindcss(), stableEntry(), benchDevEndpoint()],
+  define: { 'import.meta.env.VITE_LACKS': JSON.stringify(lacks.join(' ')) },
+  plugins: [pagesOfThisRouter(), themeStyles(), react(), tailwindcss(), stableEntry(), benchDevEndpoint()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

@@ -54,3 +54,12 @@ test('a package is missing only when the router says so', () => {
   assert.equal(fits({ package: 'burrow' }, bare), false);
   assert.equal(fits({ package: 'burrow' }, { ...bare, packages: {} }), true);
 });
+
+test('a page for a part that the firmware’s router never has is not there, also before the router has said', () => {
+  const none = new Set(['wifi', 'display']);
+  assert.equal(fits({ wifi: true }, undefined, none), false);
+  assert.equal(fits({ wifi: true }, flint, none), false);
+  assert.equal(fits({ display: true }, undefined, none), false);
+  assert.equal(fits({ wifi: true }, undefined, new Set([''])), true);
+  assert.equal(fits(undefined, undefined, none), true);
+});

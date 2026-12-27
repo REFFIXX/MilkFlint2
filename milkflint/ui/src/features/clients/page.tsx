@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useApply } from '@/hooks/use-apply';
+import { useWifi } from '@/lib/device';
 import { href, useSubPath } from '@/lib/router';
 import { macFromPath } from '../data-statistics/model';
 import { errorMessage } from '@/lib/utils';
@@ -25,9 +26,10 @@ import { canClear, type DeviceCounts, deviceCounts, matches, placeLabel } from '
 import { useClients } from './use-clients';
 
 function DevicesAnswer({ counts }: { counts: DeviceCounts }): ReactElement {
+  const wifi = useWifi();
   const offline = counts.known - counts.online;
   return (
-    <Answer columns={3}>
+    <Answer columns={wifi ? 3 : 2}>
       <AnswerCell
         title="Online"
         value={
@@ -39,13 +41,15 @@ function DevicesAnswer({ counts }: { counts: DeviceCounts }): ReactElement {
       >
         {offline > 0 ? `${String(offline)} offline` : undefined}
       </AnswerCell>
-      <AnswerCell
-        title="Wi-Fi"
-        value={<Figure>{counts.wifi}</Figure>}
-        action={<GoLink href={href('wifi')}>Wi-Fi networks</GoLink>}
-      >
-        {counts.bands.length === 0 ? undefined : counts.bands.map((b) => `${String(b.count)} on ${b.band}`).join(' · ')}
-      </AnswerCell>
+      {wifi && (
+        <AnswerCell
+          title="Wi-Fi"
+          value={<Figure>{counts.wifi}</Figure>}
+          action={<GoLink href={href('wifi')}>Wi-Fi networks</GoLink>}
+        >
+          {counts.bands.length === 0 ? undefined : counts.bands.map((b) => `${String(b.count)} on ${b.band}`).join(' · ')}
+        </AnswerCell>
+      )}
       <AnswerCell title="Wired" value={<Figure>{counts.wired}</Figure>} />
     </Answer>
   );
@@ -60,6 +64,7 @@ function GroupHeading({ title, count }: { title: string; count: number }): React
 }
 
 export function ClientsPage(): ReactElement {
+  const wifi = useWifi();
   const { data, error, loading, refresh } = useClients();
   const { state, apply } = useApply(refresh);
   const mode = useRouterMode();
@@ -269,9 +274,9 @@ export function ClientsPage(): ReactElement {
                   {query.trim() === '' && activeFilter === 'all' ? (
                     <>
                       <p className="text-muted-foreground">
-                        No devices yet. They show up here when they join the Wi-Fi or plug into a LAN port.
+                        No devices yet. They show up here when they {wifi && 'join the Wi-Fi or '}plug into a LAN port.
                       </p>
-                      <GoLink href={href('wifi')}>Wi-Fi networks</GoLink>
+                      {wifi && <GoLink href={href('wifi')}>Wi-Fi networks</GoLink>}
                     </>
                   ) : (
                     <>

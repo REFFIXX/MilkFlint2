@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useLoad } from '@/hooks/use-load';
 import { formatBytes, formatDuration, formatNumber, formatPercent } from '@/lib/format';
+import { useWifi } from '@/lib/device';
 import { href } from '@/lib/router';
 import { errorMessage } from '@/lib/utils';
 import { loadNames } from '../data-statistics/api';
@@ -32,6 +33,7 @@ function Empty({ children }: { children: string }): ReactElement {
 }
 
 function WeekCards({ week, before, names }: { week: Week; before: Week | undefined; names: Map<string, string> }): ReactElement {
+  const wifi = useWifi();
   const name = (mac: string): string => names.get(mac) ?? `${UNNAMED_DEVICE} (${mac})`;
   const more = change(week, before);
   const blocked = week.firewall + week.dns_blocked;
@@ -85,19 +87,23 @@ function WeekCards({ week, before, names }: { week: Week; before: Week | undefin
             )}
           </CardContent>
         </Card>
-        <Card>
-          <CardHeading title="Wi-Fi health" />
-          <CardContent>
-            {week.weak.length === 0 && <Empty>Every device had a good signal.</Empty>}
-            {week.weak.map((d) => (
-              <InfoRow key={d.mac} label={name(d.mac)}>
-                Weak, {String(d.signal)} dBm
+        {wifi && (
+          <Card>
+            <CardHeading title="Wi-Fi health" />
+            <CardContent>
+              {week.weak.length === 0 && <Empty>Every device had a good signal.</Empty>}
+              {week.weak.map((d) => (
+                <InfoRow key={d.mac} label={name(d.mac)}>
+                  Weak, {String(d.signal)} dBm
+                </InfoRow>
+              ))}
+              <InfoRow label="Radar on a 5 GHz channel">
+                {week.radar === 0 ? 'None' : `${formatNumber(week.radar)} times`}
               </InfoRow>
-            ))}
-            <InfoRow label="Radar on a 5 GHz channel">{week.radar === 0 ? 'None' : `${formatNumber(week.radar)} times`}</InfoRow>
-            <GoLink href={href('wifi-health')}>Wi-Fi Health</GoLink>
-          </CardContent>
-        </Card>
+              <GoLink href={href('wifi-health')}>Wi-Fi Health</GoLink>
+            </CardContent>
+          </Card>
+        )}
         <Card>
           <CardHeading title="Security" />
           <CardContent>

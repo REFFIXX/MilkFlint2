@@ -1,0 +1,14 @@
+{
+  "devices": ["glinet_gl-mt6000"],
+  "ports": ["eth1", "lan1", "lan2", "lan3", "lan4", "lan5"],
+  "wan": "eth1",
+  "wifi": ["2g", "5g"],
+  "mlo": false,
+  "screen": false,
+  "fan_steps": false,
+  "hardware": [
+    "kmod-mt7915e",
+    "kmod-mt7986-firmware",
+    "mt7986-wo-firmware"
+  ]
+}

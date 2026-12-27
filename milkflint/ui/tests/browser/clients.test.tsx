@@ -28,6 +28,9 @@ vi.mock('@/features/clients/api', async (importOriginal) => ({
     }),
 }));
 
+const radio = vi.hoisted(() => ({ wifi: true }));
+vi.mock('@/lib/device', async (importOriginal) => ({ ...(await importOriginal<object>()), useWifi: () => radio.wifi }));
+
 afterEach(async () => {
   await cleanup();
   forget.mockReset();
@@ -67,4 +70,20 @@ test('a clear that the router refuses says so', async () => {
   );
   await screen.getByRole('button', { name: 'Clear 1 device' }).click();
   await expect.element(screen.getByText('The router could not clear the offline devices.')).toBeVisible();
+});
+
+test('a router without Wi-Fi does not speak of it', async () => {
+  radio.wifi = false;
+  try {
+    devices = [device('02:00:00:00:00:01', 'laptop', { online: true, ip: '192.168.1.20' })];
+    const screen = await render(
+      <TooltipProvider>
+        <ClientsPage />
+      </TooltipProvider>,
+    );
+    await expect.element(screen.getByText('laptop').first()).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('Wi-Fi');
+  } finally {
+    radio.wifi = true;
+  }
 });

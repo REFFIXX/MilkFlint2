@@ -21,6 +21,9 @@ vi.mock('@/lib/ubus', async (importOriginal) => ({
   },
 }));
 
+const radio = vi.hoisted(() => ({ wifi: true }));
+vi.mock('@/lib/device', async (importOriginal) => ({ ...(await importOriginal<object>()), useWifi: () => radio.wifi }));
+
 afterEach(async () => {
   await cleanup();
   router.calls = [];
@@ -87,4 +90,21 @@ test('off, it says how to turn it on', async () => {
   router.report = { enabled: false, now: start, week: null, reports: [] };
   const screen = await draw();
   await expect.element(screen.getByText(/Weekly Report is off/)).toBeVisible();
+});
+
+test('a router without Wi-Fi has no Wi-Fi in its report', async () => {
+  radio.wifi = false;
+  try {
+    router.report = {
+      enabled: true,
+      now: start + 86400,
+      week: { ...quiet, start, since: start, end: start + 86400 },
+      reports: [],
+    };
+    const screen = await draw();
+    await expect.element(screen.getByText('Security')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('Wi-Fi');
+  } finally {
+    radio.wifi = true;
+  }
 });
