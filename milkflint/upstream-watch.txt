@@ -9,12 +9,18 @@
 # fixes: the newest commit of that package that names a CVE. Most packages never
 #       publish an advisory. A newer one stops the build until someone has taken
 #       the fix, or found that this image is not affected, and recorded it as seen.
+# board: the newest commit of a part of this router: radio firmware, Wi-Fi drivers, the rules for each country, U-Boot, and the Flint 2's own file.
+#       Only a reminder in each build: look first if it breaks anything, then record it as seen.
+#
+# MilkFlint4 looks at the kernel, security, and fixes every six hours, also when nothing is
+# built. This firmware takes those fixes from there.
 
 hold ubus openwrt/openwrt main package/system/ubus/Makefile PKG_SOURCE_VERSION
 hold uci openwrt/openwrt main package/system/uci/Makefile PKG_SOURCE_VERSION
 hold netifd openwrt/openwrt main package/network/config/netifd/Makefile PKG_SOURCE_VERSION
 hold hostapd openwrt/openwrt main package/network/services/hostapd/Makefile PKG_SOURCE_VERSION
 hold mt76 openwrt/openwrt main package/kernel/mt76/Makefile PKG_SOURCE_VERSION
+hold kernel openwrt/openwrt main target/linux/generic/kernel-6.18 LINUX_VERSION-6.18
 take adguardhome openwrt/packages master net/adguardhome/Makefile PKG_VERSION
 take usteer openwrt/packages master net/usteer/Makefile PKG_SOURCE_VERSION
 take mesh11sd openwrt/packages master net/mesh11sd/Makefile PKG_VERSION
@@ -29,3 +35,14 @@ fixes fixes-hostapd openwrt/openwrt package/network/services/hostapd
 fixes fixes-busybox openwrt/openwrt package/utils/busybox
 fixes fixes-openssl openwrt/openwrt package/libs/openssl
 fixes fixes-mbedtls openwrt/openwrt package/libs/mbedtls
+fixes fixes-curl openwrt/packages net/curl
+fixes fixes-samba openwrt/packages net/samba4
+fixes fixes-minidlna openwrt/packages multimedia/minidlna
+fixes fixes-miniupnpd openwrt/packages net/miniupnpd
+fixes fixes-tailscale openwrt/packages net/tailscale
+board board-flint2 openwrt/openwrt target/linux/mediatek/dts/mt7986a-glinet-gl-mt6000.dts
+board board-mt76 openwrt/openwrt package/kernel/mt76
+board board-mac80211 openwrt/openwrt package/kernel/mac80211
+board board-regdb openwrt/openwrt package/firmware/wireless-regdb
+board board-mediatek-firmware openwrt/openwrt package/firmware/linux-firmware/mediatek.mk
+board board-uboot openwrt/openwrt package/boot/uboot-mediatek

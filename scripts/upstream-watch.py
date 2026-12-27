@@ -7,6 +7,10 @@ goes on. Do not update a package because of a notice.
 
 The build stops for a new security advisory or security fix nobody has read, for
 a missing decision, and for a record that does not match what this tree builds.
+
+With --security (the workflow security-watch.yml, every six hours) it looks only at
+security: the advisories, the fixes, and the kernel. There a newer kernel is a problem
+too, because each of its releases fixes security bugs. It changes nothing by itself.
 """
 
 from __future__ import annotations
@@ -46,10 +50,10 @@ def load_watch() -> list[dict[str, str]]:
                 raise SystemExit(f"{WATCH.name}:{lineno}: expected `security name repo`")
             rows.append({"policy": "security", "name": parts[1], "repo": parts[2]})
             continue
-        if parts[0] == "fixes":
+        if parts[0] in {"fixes", "board"}:
             if len(parts) != 4:
-                raise SystemExit(f"{WATCH.name}:{lineno}: expected `fixes name repo path`")
-            rows.append({"policy": "fixes", "name": parts[1], "repo": parts[2], "path": parts[3]})
+                raise SystemExit(f"{WATCH.name}:{lineno}: expected `{parts[0]} name repo path`")
+            rows.append({"policy": parts[0], "name": parts[1], "repo": parts[2], "path": parts[3]})
             continue
         if len(parts) != 6 or parts[0] not in {"hold", "take"}:
             raise SystemExit(
@@ -112,6 +116,8 @@ def judge(
         if decision != "seen":
             return "a security fix must be recorded as seen"
         return None
+    if policy == "board":
+        return None if decision == "seen" else "a board change must be recorded as seen"
     if policy == "hold":
         if decision not in {"taken", "hold"}:
             return "decision must be taken or hold"
@@ -171,7 +177,7 @@ def api(url: str, token: str) -> tuple[int, object]:
 
 
 def field(text: str, key: str, label: str) -> str:
-    match = re.search(rf"^{re.escape(key)}:=(\S+)", text, re.M)
+    match = re.search(rf"^{re.escape(key)}\s*:?=\s*(\S+)", text, re.M)
     if match is None:
         raise RuntimeError(f"{label} has no {key}")
     return match.group(1)
@@ -220,6 +226,18 @@ def live_fix(repo: str, path: str, token: str) -> str:
     return newest_fix(body)
 
 
+def live_board(repo: str, path: str, token: str) -> str:
+    """The newest commit of a part of the router, by its first 10 digits."""
+    status, body = api(f"https://api.github.com/repos/{repo}/commits?path={path}&per_page=1", token)
+    if status != 200 or not isinstance(body, list) or not body:
+        raise RuntimeError(f"{repo} {path}: no commit list (HTTP {status})")
+    return body[0]["sha"][:10]
+
+
+def for_security(row: dict[str, str]) -> bool:
+    return row["policy"] in {"security", "fixes"} or row["name"] == "kernel"
+
+
 def tree_version(row: dict[str, str]) -> str | None:
     if row["policy"] != "hold":
         return None
@@ -229,7 +247,7 @@ def tree_version(row: dict[str, str]) -> str | None:
     return field(path.read_text(errors="replace"), row["key"], str(path.relative_to(ROOT)))
 
 
-def report(rows: list[dict[str, str]], accepted: dict[str, tuple[str, str]], token: str) -> list[str]:
+def report(rows: list[dict[str, str]], accepted: dict[str, tuple[str, str]], token: str, security: bool = False) -> list[str]:
     problems: list[str] = []
     for row in rows:
         name = row["name"]
@@ -238,12 +256,14 @@ def report(rows: list[dict[str, str]], accepted: dict[str, tuple[str, str]], tok
                 live = live_advisories(row["repo"], token)
             elif row["policy"] == "fixes":
                 live = live_fix(row["repo"], row["path"], token)
+            elif row["policy"] == "board":
+                live = live_board(row["repo"], row["path"], token)
             else:
                 live = live_version(row)
             tree = tree_version(row)
         except (urllib.error.URLError, RuntimeError, TimeoutError, OSError) as exc:
             print(f"{name} lookup-failed")
-            if row["policy"] in {"security", "fixes"}:
+            if row["policy"] in {"security", "fixes"} or security:
                 problems.append(f"{name}: {exc}")
             else:
                 notice(f"{name}: could not look up the upstream version ({exc})")
@@ -253,7 +273,15 @@ def report(rows: list[dict[str, str]], accepted: dict[str, tuple[str, str]], tok
         tree_note = f" tree={tree}" if tree else ""
         print(f"{name} upstream={live}{tree_note} recorded={recorded or '-'} {decision or '-'}")
         if moved(row["policy"], live, recorded):
-            notice(f"{name}: upstream has {live}. This build does not use it.")
+            if security:
+                problem = problem or f"{live} is out, and this tree has {tree or recorded}. Its releases carry security fixes"
+            elif row["policy"] == "board":
+                notice(
+                    f"{name}: this part of the router changed upstream. Look if it breaks anything before you take it: "
+                    f"https://github.com/{row['repo']}/commits/HEAD/{row['path']}"
+                )
+            else:
+                notice(f"{name}: upstream has {live}. This build does not use it.")
         if problem:
             problems.append(f"{name}: {problem}")
             print(f"  write `{name} {live} {suggest(row['policy'], tree, live)}` in milkflint/upstream-accepted.txt")
@@ -265,7 +293,7 @@ def notice(message: str) -> None:
 
 
 def suggest(policy: str, tree: str | None, live: str) -> str:
-    if policy in {"security", "fixes"}:
+    if policy in {"security", "fixes", "board"}:
         return "seen"
     if policy == "take":
         return "take"
@@ -316,6 +344,8 @@ def self_test() -> int:
         ("hold", "abc", None, None, "abc", "no decision"),
         ("fixes", "abc", "abc", "seen", None, None),
         ("fixes", "new", "abc", "seen", None, "security fix new"),
+        ("board", "new", "abc", "seen", None, None),
+        ("board", "abc", None, None, None, "no decision"),
     ]
     ok = retry_self_test()
     log = [
@@ -325,7 +355,10 @@ def self_test() -> int:
     if newest_fix(log) != "2" * 10 or newest_fix(log[:1]) != "-":
         ok = False
         print("self-test newest_fix")
-    if not moved("take", "2", "1") or moved("hold", "1", "1") or moved("security", "GHSA-2", "GHSA-1"):
+    if field("LINUX_VERSION-6.18 = .68\n", "LINUX_VERSION-6.18", "") != ".68" or field("A:=1\nB:=2\n", "B", "") != "2":
+        ok = False
+        print("self-test field")
+    if not moved("board", "2", "1") or not moved("take", "2", "1") or moved("hold", "1", "1") or moved("security", "GHSA-2", "GHSA-1"):
         ok = False
         print("self-test moved")
     for policy, live, recorded, decision, tree, needle in cases:
@@ -347,7 +380,9 @@ def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "--self-test":
         return self_test()
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
-    problems = report(load_watch(), load_accepted(), token)
+    security = "--security" in sys.argv[1:]
+    rows = [row for row in load_watch() if not security or for_security(row)]
+    problems = report(rows, load_accepted(), token, security)
     if problems:
         print(f"upstream-watch: {len(problems)} problem(s)")
         for message in problems:
@@ -355,7 +390,7 @@ def main() -> int:
         print(
             "Read each new advisory or fix first. If it does not affect this image, record it as seen in "
             "milkflint/upstream-accepted.txt. If it does, take that fix alone. "
-            "Do not move mt76, hostapd, netifd, or a feed pin to get past this check: see AGENTS.md, Upgrading the core."
+            "Do not move mt76, hostapd, netifd, or a feed pin to get past this check: see docs/DEVELOPMENT.md, Builds, pins and release authority."
         )
         return 1
     print("upstream-watch: ok")

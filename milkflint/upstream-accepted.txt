@@ -25,6 +25,8 @@ uci 74f6277aabffc943d026f406df57c22595134c42 hold
 netifd 58202c3dcd34f5dab9e9ecc60ef82adcbae29d36 hold
 hostapd 96e58eab7e597c0e4ba5cc5a931df9b4b20057e6 hold
 mt76 8ff5a5a13ace9dc7156bd53644243b30d9ef7df9 hold
+# The kernel is the one of OpenWrt main. A newer one of the same line fixes security bugs.
+kernel .68 taken
 adguardhome 1.0.3 take
 usteer e6549816573ec55f77aa5228db1d59db7299eb24 take
 mesh11sd 7.3.1 take
@@ -42,3 +44,18 @@ fixes-hostapd - seen
 fixes-busybox 7685ee42dc seen
 fixes-openssl c3911edfb7 seen
 fixes-mbedtls 2d7bcf13d8 seen
+# These are in the packages feed at its pin of 24 December 2026.
+fixes-curl d12888cb89 seen
+fixes-samba c9c5f62e30 seen
+fixes-minidlna 77b4067754 seen
+fixes-miniupnpd - seen
+fixes-tailscale - seen
+
+# The parts of the Flint 2 as this tree has them, at 204b548ec5. A newer one is a reminder
+# to look, and never a reason to take it without a test.
+board-flint2 f3ce0c29ea seen
+board-mt76 610d5b986c seen
+board-mac80211 e57dd03d4c seen
+board-regdb 6bfbb7ef9d seen
+board-mediatek-firmware 86367d6d4e seen
+board-uboot 926431a09e seen
