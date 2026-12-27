@@ -1,0 +1,48 @@
+#!/bin/sh
+# Gets the country list (and the networks, when there is room) of DB-IP Lite for Live Traffic, for
+# a router whose image has none. A person asks for it on that page. CC BY 4.0, https://db-ip.com
+#   geo-fetch    what went wrong is in $STATE, which is gone when all is well
+
+DIR=/usr/share/milkflint/geoip
+STATE=/var/run/milkflint/geo-fetch
+# KB on the flash for the unpacked file, and as much to spare
+COUNTRY_ROOM=20000
+ASN_ROOM=60000
+
+mkdir -p /var/run/milkflint "$DIR"
+exec 9> /var/run/milkflint/geo-fetch.lock
+flock -n 9 || exit 0
+say() { echo "$1" > "$STATE"; }
+room() { df -k "$DIR" | awk 'END { print $(NF - 2) }'; }
+
+# fetch KIND FILE: this month's, or the one before while the new one is not there yet
+fetch() {
+	local year month before try
+	year=$(date -u +%Y)
+	month=$(date -u +%m)
+	before=$((${month#0} - 1))
+	[ "$before" -gt 0 ] || { before=12; set -- "$1" "$2" "$((year - 1))"; }
+	for try in "$year-$month" "${3:-$year}-$(printf %02d "$before")"; do
+		if uclient-fetch -q --timeout=60 -O - "https://download.db-ip.com/free/dbip-$1-lite-$try.mmdb.gz" 2> /dev/null | gunzip -c > "$DIR/$2.new" 2> /dev/null &&
+			# this is at the end of a whole one
+			tail -c 131072 "$DIR/$2.new" | grep -qaF MaxMind.com; then
+			mv "$DIR/$2.new" "$DIR/$2"
+			return 0
+		fi
+		rm -f "$DIR/$2.new"
+	done
+	return 1
+}
+
+say busy
+trap 'rm -f "$DIR"/*.new' EXIT
+if [ "$(room)" -lt "$COUNTRY_ROOM" ]; then
+	say room
+	exit 1
+fi
+if ! fetch country GeoLite2-Country.mmdb; then
+	say failed
+	exit 1
+fi
+[ "$(room)" -lt "$ASN_ROOM" ] || fetch asn GeoLite2-ASN.mmdb
+rm -f "$STATE"

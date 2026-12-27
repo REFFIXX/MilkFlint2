@@ -40,6 +40,7 @@ const empty: Form = {
   attack: true,
   weekly: true,
   interface_down: false,
+  public_address: false,
 };
 
 const EVENTS: readonly { alert: Alert; label: string; why: string; recommended: string }[] = [
@@ -54,6 +55,12 @@ const EVENTS: readonly { alert: Alert; label: string; why: string; recommended: 
     label: 'The internet goes down',
     why: 'While the line is down, a message can’t reach your phone. When it is back, you get one with how long it was away. With a second line or your own server at home, you also get one when it goes down.',
     recommended: 'On',
+  },
+  {
+    alert: 'public_address',
+    label: 'The public address changes',
+    why: 'When your provider gives a line of the router another IPv4 address, also after an outage or a restart. You get the new one and the one before. Useful with a VPN or a server at home. If the router is behind another router, or your provider shares one address among many homes, it has no public address of its own to watch.',
+    recommended: 'On, if you reach your home from outside',
   },
   {
     alert: 'attack',
@@ -125,6 +132,7 @@ export function NotificationsPage(): ReactElement {
         attack: form.attack,
         weekly: form.weekly,
         interface_down: form.interface_down,
+        public_address: form.public_address,
       });
       setEdit(undefined);
       loadedSettings.reload();

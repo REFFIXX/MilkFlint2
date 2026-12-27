@@ -24,6 +24,7 @@ import { ApplyStatus } from '@/components/apply-status';
 import { CardHeading } from '@/components/card-heading';
 import { Field } from '@/components/field';
 import { PageHeader } from '@/components/layout/page-header';
+import { NeedsPackage } from '@/components/needs-package';
 import { Note } from '@/components/note';
 import { FormSkeleton, LoadError } from '@/components/page-states';
 import { SaveBar } from '@/components/save-bar';
@@ -35,6 +36,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { useApply } from '@/hooks/use-apply';
 import { useLoad } from '@/hooks/use-load';
+import { ADDON } from '@/lib/product';
 import { usePoll } from '@/hooks/use-poll';
 import { isUplinkInterface, prefixLength } from '@/lib/api/network';
 import { bool, getConfig, list, type Section, str } from '@/lib/api/uci';
@@ -533,7 +535,9 @@ export function DnsPage(): ReactElement {
                           icon: modes[m].icon,
                           hint:
                             m === 'encrypted' && !data.proxyInstalled
-                              ? 'Needs the dnsproxy package, which isn’t in this firmware.'
+                              ? ADDON
+                                ? 'Your provider can’t read it. Install it below first.'
+                                : 'Needs the dnsproxy package, which isn’t in this firmware.'
                               : modes[m].hint,
                           ...(m === 'encrypted' && data.proxyInstalled
                             ? { badge: <Badge variant="secondary">Recommended</Badge> }
@@ -544,6 +548,14 @@ export function DnsPage(): ReactElement {
                           set('mode', m);
                         }}
                       />
+                      {ADDON && !data.proxyInstalled && (
+                        <NeedsPackage
+                          page="dns"
+                          name="Encrypted DNS"
+                          what="Your internet provider can then no longer read which names you look up. It needs a small program (dnsproxy), about 14 MB."
+                          onDone={reload}
+                        />
+                      )}
                     </section>
 
                     {chosen && (
@@ -934,6 +946,7 @@ export function DnsPage(): ReactElement {
         )}
       </div>
       <SaveBar
+        canTry
         visible={dirty}
         busy={state.phase === 'applying'}
         invalid={invalid}

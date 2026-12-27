@@ -1,5 +1,5 @@
 on() {
-	for ap in $(uci show wireless | sed -n 's/^wireless\.\(default_[^.=]*\)=wifi-iface$/\1/p'); do
+	for ap in $(uci show wireless | sed -n 's/^wireless\.\(default_[^.=]*\|guest_[^.=]*\)=wifi-iface$/\1/p'); do
 		uci -q batch <<-X
 			set wireless.$ap.ieee80211r='1'
 			set wireless.$ap.ieee80211k='1'
@@ -24,6 +24,7 @@ on() {
 check() {
 	is milkflint.roaming.apply_all 1
 	want "the networks announce fast roaming" 'grep -hqE "^mobility_domain=[0-9a-f]{4}$" /var/run/hostapd-*.conf' 90
+	want "the guest network too" 'awk "/^(interface|bss)=/ { s = m = 0 } /^ssid2?=.*VM Guest/ { s = 1 } /^mobility_domain=/ { m = 1 } s && m { found = 1 } END { exit !found }" /var/run/hostapd-*.conf' 90
 	want "the router helps devices to move" 'running usteerd'
 	want "a weak device is asked to move, without a deadline" '[ "$(ubus call usteer get_config | jsonfilter -e @.aggressiveness -e @.roam_scan_snr | tr "\n" " ")" = "1 -75 " ]' 20
 }

@@ -18,6 +18,7 @@ const router = vi.hoisted(() => ({
     attack: true,
     weekly: true,
     interface_down: false,
+    public_address: false,
   },
   saves: [] as unknown[],
   tests: [] as unknown[],
@@ -53,6 +54,7 @@ beforeEach(() => {
     attack: true,
     weekly: true,
     interface_down: false,
+    public_address: false,
   };
   router.saves = [];
   router.tests = [];
@@ -121,5 +123,6 @@ test('each alert has its own switch, and a save keeps the others', async () => {
     firmware: true,
     weekly: true,
     interface_down: false,
+    public_address: false,
   });
 });

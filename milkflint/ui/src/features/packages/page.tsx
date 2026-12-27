@@ -22,6 +22,7 @@ import { formatBytes } from '@/lib/format';
 import { call } from '@/lib/ubus';
 import { cn, errorMessage } from '@/lib/utils';
 import { AfterUpgradeCard } from './after-upgrade';
+import { FromFileCard } from './from-file';
 
 const installedPkgSchema = z.object({
   name: z.string(),
@@ -168,7 +169,7 @@ export function PackagesPage(): ReactElement {
           <AlertTitle>Kernel modules stay built into firmware</AlertTitle>
           <AlertDescription>
             <p>
-              Kernel packages (<code>kmod-*</code>) from public snapshots do not match MilkFlint2’s kernel 6.18 and are blocked
+              Kernel packages (<code>kmod-*</code>) from public snapshots do not match the kernel of this router and are blocked
               here. Core packages patched by MilkFlint2 ({pinnedCount} pinned) are locked so upgrades cannot break Wi-Fi or the
               UI.
             </p>
@@ -288,7 +289,14 @@ export function PackagesPage(): ReactElement {
           )}
         </TabPanel>
 
-        <TabPanel prefix="pkg" id="search" value={tab}>
+        <TabPanel prefix="pkg" id="search" value={tab} className="flex flex-col gap-4">
+          <FromFileCard
+            busy={busy !== undefined}
+            onDone={(outcome) => {
+              setLog(outcome);
+              if (outcome.ok) reload();
+            }}
+          />
           <Card>
             <CardHeading
               title="Install a package"
@@ -301,7 +309,7 @@ export function PackagesPage(): ReactElement {
                     id="pkg-search"
                     label="Package name"
                     {...explain(
-                      'Searches available user-space tools such as tcpdump, htop, or iperf3. Snapshot kernel modules (kmod-*) are shown as blocked so they cannot mismatch kernel 6.18.',
+                      'Searches available user-space tools such as tcpdump, htop, or iperf3. Snapshot kernel modules (kmod-*) are shown as blocked so they cannot mismatch the kernel.',
                       [],
                       { recommended: 'Click Update index before searching on a fresh boot' },
                     )}

@@ -764,7 +764,7 @@ export function RemoteAccessPage(): ReactElement {
         ) : loading || data === undefined || form === undefined || saved === undefined ? (
           <FormSkeleton />
         ) : !data.installed ? (
-          <NoWireGuard />
+          <NoWireGuard onDone={reload} />
         ) : (
           <>
             <Answer

@@ -56,3 +56,4 @@ tailscale off
 usbmode on
 usteer on
 wsdd2 off
+milkflint-wifi-uplink on

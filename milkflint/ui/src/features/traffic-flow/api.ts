@@ -87,6 +87,8 @@ const probeSchema = z.object({
 export const trafficSnapshotSchema = z.object({
   ts: z.number(),
   geoSource: z.enum(['maxmind', 'dbip-lite', 'none']),
+  /** Getting the country list: busy, or why it did not work. */
+  geoFetch: z.enum(['', 'busy', 'failed', 'room']).catch(''),
   homeCc: z.string(),
   wan: z.object({
     device: z.string(),
@@ -154,6 +156,12 @@ export function getTrafficSnapshot(filter: TrafficFilter = {}): Promise<TrafficS
     { cc, asn, device, proto: port?.proto ?? '', port: port?.port ?? 0 },
     trafficSnapshotSchema,
   );
+}
+
+/** Gets the free country list of DB-IP. The next snapshots say how it goes. */
+export async function getCountryList(): Promise<void> {
+  const { ok } = await call('milkflint.trafficflow', 'get_geo', {}, z.object({ ok: z.boolean() }));
+  if (!ok) throw new Error('The router could not start the download.');
 }
 
 /** Whether a connection is one the filter asks for: for what was read before the filter changed, and for a replay. */

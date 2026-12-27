@@ -22,6 +22,7 @@ import { href } from '@/lib/router';
 import { withSqmSync } from '../sqm/sync';
 import { loadAllGuests, loadGuest } from './api';
 import { GUEST_IDS, type GuestId, isIotNetwork } from './guest';
+import { VlanCard } from './vlan-card';
 import {
   blankNet,
   type Errors,
@@ -210,6 +211,7 @@ export function GuestWifiPage({ scope = 'guest' }: { scope?: 'guest' | 'iot' } =
                 onRemove={remove}
               />
               <div className="flex flex-col gap-4">
+                {setUp && <VlanCard key={current.id} id={current.id} />}
                 {setUp && <ConnectedNow guests={guests?.[current.id]} on={currentNet.form.enabled} />}
                 <WhatItGets
                   form={current}

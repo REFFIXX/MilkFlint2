@@ -43,6 +43,8 @@ const statusSchema = z.object({
   configured: z.boolean().optional(),
   mode: z.enum(['router', 'ap']).optional(),
   running: z.boolean().optional(),
+  /** Set up by its owner, without this page: it stays as it is. */
+  theirs: z.object({ file: z.string(), url: z.string().nullable(), dns_port: z.number() }).optional(),
   memory_kb: z.number().nullish(),
   /** The installed package's version, e.g. 1.0.0-r1. */
   version: z.string().nullish(),
@@ -118,6 +120,7 @@ export const OPEN_URL = '/cgi-bin/milkflint-adguardhome';
 
 const errors: Record<string, string> = {
   not_installed: 'AdGuard Home isn’t in this firmware.',
+  theirs: 'An AdGuard Home with its own settings runs already. Stop that one first.',
   not_configured: 'Turn it on first: that writes its settings.',
   not_running: 'AdGuard Home isn’t running right now.',
   access_point: 'In access point mode the main router answers DNS.',

@@ -2,7 +2,15 @@ import { z } from 'zod';
 import { call } from '@/lib/ubus';
 
 /** What the router can tell a phone about, by its option there. */
-export const ALERTS = ['new_device', 'internet_down', 'firmware', 'attack', 'weekly', 'interface_down'] as const;
+export const ALERTS = [
+  'new_device',
+  'internet_down',
+  'firmware',
+  'attack',
+  'weekly',
+  'interface_down',
+  'public_address',
+] as const;
 export type Alert = (typeof ALERTS)[number];
 
 const settings = z.object({
@@ -16,6 +24,7 @@ const settings = z.object({
   attack: z.boolean(),
   weekly: z.boolean(),
   interface_down: z.boolean(),
+  public_address: z.boolean(),
 });
 export type NotificationSettings = z.output<typeof settings>;
 

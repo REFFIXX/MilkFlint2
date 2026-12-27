@@ -4,14 +4,15 @@
 //     and the busiest of them (all, or those of one country, network, device or port)
 //   - cached GeoIP + ASN lookups (prefers user's MaxMind DB in /usr/share/GeoIP,
 //     falls back to bundled DB-IP Lite CC BY 4.0 DB in /usr/share/milkflint/geoip)
-//   - live WAN Mbps delta (/proc/net/dev), per-core CPU % (/proc/stat)
+//   - live WAN Mbps delta (/proc/net/dev, also the port under a VLAN or PPPoE WAN), per-core CPU % (/proc/stat)
 //   - live SQM / CAKE delay & drops (tc -s qdisc) and WAN latency (/tmp/milkflint/quality.json)
 //   - recent blocked inbound probes from Firewall Log (/tmp/log-viewer/events.json if present)
 'use strict';
 
-import { access, open, popen, readfile } from 'fs';
+import { access, mkdir, open, popen, readfile, stat, writefile } from 'fs';
 import { cursor } from 'uci';
 import { connect } from 'ubus';
+import * as geo from '/usr/libexec/milkflint/geo.uc';
 
 // rpcd runs one call at a time, so this stays short: one pass over the table with
 // split() (a regex for each line took 50 times as long), and what is known from the
@@ -30,10 +31,21 @@ catch (e) {
 }
 const MAX_CT_LINES = 16000;
 const MAX_GEO_BATCH = 200;
+// without the program of Firewall Log this plugin reads the list itself, a few each time
+const GEO_PROGRAM = '/usr/bin/flint2-geoip';
+const MAX_GEO_OWN = 40;
+const GEO_FETCH = '/usr/libexec/milkflint/geo-fetch';
+const GEO_FETCH_STATE = '/var/run/milkflint/geo-fetch';
 const MAX_GEO_CACHE = 6000;
 const GEO_TTL = 6 * 3600;
 const GEO_MISS_TTL = 300;
 const MAX_FLOWS_OUT = 80;
+
+// "busy" for long is one that was killed before its end
+function geo_fetch_state() {
+	const said = trim(readfile(GEO_FETCH_STATE) ?? '');
+	return (said == 'busy' && time() - (stat(GEO_FETCH_STATE)?.mtime ?? 0) > 1200) ? 'failed' : said;
+}
 
 let last = null;
 let geo_cache = {};
@@ -208,6 +220,37 @@ function geo_source() {
 	return { mode: 'none', dir: '' };
 }
 
+// what the program of Firewall Log says about addresses, one JSON object a line
+function geo_ask(ips, src) {
+	const res = sh_rc(`timeout 2 env GEOIP_DB_DIR='${src.dir}' ${GEO_PROGRAM} --batch '${join("' '", ips)}' 2>/dev/null`);
+	const found = [];
+	for (let line in split(res.out, '\n')) {
+		try {
+			push(found, json(line));
+		}
+		catch (e) {
+			continue;
+		}
+	}
+	return { found, ok: res.rc == 0 };
+}
+
+// the same, read here
+function geo_read(ips, src) {
+	const country = geo.open_db(`${src.dir}/GeoLite2-Country.mmdb`);
+	const asn = geo.open_db(`${src.dir}/GeoLite2-ASN.mmdb`);
+	const found = map(ips, (ip) => {
+		const where = geo.lookup(country, ip)?.country, who = geo.lookup(asn, ip);
+		return {
+			ip, country_code: where?.iso_code, country_name: where?.names?.en,
+			asn: who?.autonomous_system_number, asn_organization: who?.autonomous_system_organization
+		};
+	});
+	geo.close_db(country);
+	geo.close_db(asn);
+	return { found, ok: country != null };
+}
+
 // where these addresses are: from memory, and for up to MAX_GEO_BATCH new ones from the database
 function resolve_geo(ips, src, now) {
 	if (src.mode != geo_mode) {
@@ -216,6 +259,8 @@ function resolve_geo(ips, src, now) {
 	}
 	if (src.mode == 'none')
 		return;
+	const program = access(GEO_PROGRAM, 'x') == true;
+	const most = program ? MAX_GEO_BATCH : MAX_GEO_OWN;
 	const todo = [];
 	for (let ip in ips) {
 		const hit = geo_cache[ip];
@@ -224,25 +269,18 @@ function resolve_geo(ips, src, now) {
 		if (!is_valid_ip(ip))
 			continue;
 		push(todo, ip);
-		if (length(todo) >= MAX_GEO_BATCH)
+		if (length(todo) >= most)
 			break;
 	}
-	if (!length(todo) || access('/usr/bin/flint4-geoip', 'x') != true)
+	if (!length(todo))
 		return;
 	if (length(geo_cache) > MAX_GEO_CACHE)
 		geo_cache = {};
-	const res = sh_rc(`timeout 2 env GEOIP_DB_DIR='${src.dir}' /usr/bin/flint4-geoip --batch '${join("' '", todo)}' 2>/dev/null`);
+	const res = program ? geo_ask(todo, src) : geo_read(todo, src);
 	// what the database does not know, and for a short time only if it did not answer
 	for (let ip in todo)
-		geo_cache[ip] = { cc: '', country: '', asn: '', org: '', ts: now, miss: res.rc != 0 };
-	for (let line in split(res.out, '\n')) {
-		let obj = null;
-		try {
-			obj = json(line);
-		}
-		catch (e) {
-			continue;
-		}
+		geo_cache[ip] = { cc: '', country: '', asn: '', org: '', ts: now, miss: !res.ok };
+	for (let obj in res.found) {
 		if (type(obj) != 'object' || type(obj.ip) != 'string')
 			continue;
 		geo_cache[obj.ip] = {
@@ -267,10 +305,24 @@ function short_ip(ip) {
 	return index(ip, ':') < 0 ? ip : (arrtoip(iptoarr(ip) ?? []) ?? ip);
 }
 
+// The port under a VLAN (lan2 for lan2.300), else the device itself. A dot alone is no VLAN: phy0.1-sta0 is a radio.
+function port_under(bus, dev) {
+	let st = null;
+	try {
+		st = bus?.call('network.device', 'status', { name: dev });
+	}
+	catch (e) {
+		// an interface like pppoe-wan has no network device of its own
+	}
+	if ((st?.type == '8021q' || st?.type == '8021ad') && st.parent)
+		return st.parent;
+	return replace(dev, /\.\d+$/s, '');
+}
+
 // The internet connections (each interface that has a default route in the main table: a
 // second WAN or a USB modem too), the router's own addresses, and the home's IPv6 networks.
 function networks(bus) {
-	const devs = [], own = {}, lan6 = {};
+	const devs = [], ports = [], own = {}, lan6 = {};
 	let first = '';
 	for (let i in bus?.call('network.interface', 'dump', {})?.interface ?? []) {
 		for (let p in i['ipv6-prefix-assignment'] ?? [])
@@ -285,10 +337,14 @@ function networks(bus) {
 			continue;
 		if (index(devs, dev) < 0)
 			push(devs, dev);
+		// With hardware flow offload, forwarded bytes stay on the port under a VLAN or PPPoE WAN.
+		const port = port_under(bus, i.device ?? dev);
+		if (port != '' && port != dev && index(devs, port) < 0 && index(ports, port) < 0)
+			push(ports, port);
 		if (first == '')
 			first = i['ipv4-address']?.[0]?.address ?? '';
 	}
-	return { devs, own, lan6, ip: first };
+	return { devs, ports, own, lan6, ip: first };
 }
 
 function read_cpu() {
@@ -587,7 +643,7 @@ function snapshot(req) {
 	const dt = last ? at - last.at : 0;
 	const fresh = !last || dt >= SAMPLE_MIN;
 	const usable = last != null && fresh && dt <= SAMPLE_MAX;
-	const next = fresh ? { at, bytes: {}, speeds: {}, cpu: read_cpu(), wan: read_dev_bytes(net.devs), devs: join(' ', net.devs), cores: [], total: 0, down: 0, up: 0 } : last;
+	const next = fresh ? { at, bytes: {}, speeds: {}, cpu: read_cpu(), wan: read_dev_bytes(net.devs), wan_port: read_dev_bytes(net.ports), devs: join(' ', net.devs), wan_ports: join(' ', net.ports), cores: [], total: 0, down: 0, up: 0 } : last;
 	if (usable) {
 		for (let k in sort(keys(next.cpu))) {
 			const cur = next.cpu[k], old = last.cpu[k];
@@ -598,9 +654,11 @@ function snapshot(req) {
 			else
 				push(next.cores, pct);
 		}
-		if (next.devs == last.devs) {
-			next.down = max(0, next.wan[0] - last.wan[0]) / dt;
-			next.up = max(0, next.wan[1] - last.wan[1]) / dt;
+		if (next.devs == last.devs && next.wan_ports == last.wan_ports) {
+			// The larger of the WAN device and its port: both count the same bytes without
+			// offload, and with offload only the port counts them (and other VLANs on it too).
+			next.down = max(max(0, next.wan[0] - last.wan[0]), max(0, next.wan_port[0] - last.wan_port[0])) / dt;
+			next.up = max(max(0, next.wan[1] - last.wan[1]), max(0, next.wan_port[1] - last.wan_port[1])) / dt;
 		}
 	}
 
@@ -804,6 +862,8 @@ function snapshot(req) {
 	return {
 		ts: now,
 		geoSource: gsrc.mode,
+		// getting the list: busy, or why it did not work (failed, room)
+		geoFetch: (gsrc.mode == 'none') ? geo_fetch_state() : '',
 		homeCc: home_country(net),
 		wan: {
 			device: join(', ', net.devs),
@@ -858,6 +918,17 @@ return {
 		snapshot: {
 			args: { cc: '', asn: '', device: '', proto: '', port: 0 },
 			call: snapshot
+		},
+
+		// Gets the country list, for a router whose image has none.
+		get_geo: {
+			call: function() {
+				if (geo_source().mode != 'none')
+					return { ok: true };
+				mkdir('/var/run/milkflint', 0o755);
+				writefile(GEO_FETCH_STATE, 'busy\n');
+				return { ok: system([ 'start-stop-daemon', '-S', '-b', '-x', GEO_FETCH ]) == 0 };
+			}
 		}
 	}
 };

@@ -62,7 +62,8 @@ export function clear() {
 	rmdir(DIR);
 };
 
-export function arm(configs, seconds) {
+// trial: a person tries the change, so only they can keep it, not a page that still answers
+export function arm(configs, seconds, trial) {
 	clear();
 	mkdir(PARENT, 0o700);
 	if (!access(DIR) && !mkdir(DIR, 0o700))
@@ -73,15 +74,23 @@ export function arm(configs, seconds) {
 			clear();
 			return null;
 		}
+	// a new change: word of an older one that went back is out of date
+	unlink(UNDONE);
 	const id = `${boot()}-${uptime()}-${time()}`;
 	// last: without this file there is nothing to undo
-	if (!put(STATE, sprintf('%J', { id, configs, until: uptime() + seconds, boot: boot(), release: release() }))) {
+	if (!put(STATE, sprintf('%J', { id, configs, trial: trial === true, until: uptime() + seconds, boot: boot(), release: release() }))) {
 		clear();
 		return null;
 	}
 	// fsync keeps the files, and this their new names
 	system([ 'sync' ]);
 	return id;
+};
+
+// Back now, and not at the end of the time: the timer sees it within a second.
+export function hurry() {
+	const s = load();
+	return s != null && put(STATE, sprintf('%J', { ...s, until: 0 }));
 };
 
 // The old files back; the names of those that differed.
@@ -100,7 +109,7 @@ export function undo() {
 	system([ 'sync' ]);
 	clear();
 	if (length(back))
-		put(UNDONE, sprintf('%J', { at: time(), configs: back }));
+		put(UNDONE, sprintf('%J', { at: time(), configs: back, trial: s.trial === true }));
 	return back;
 };
 

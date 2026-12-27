@@ -12,6 +12,7 @@ import {
   Maximize2Icon,
   Minimize2Icon,
   PowerIcon,
+  TypeIcon,
 } from 'lucide-react';
 import { type ComponentProps, type CSSProperties, type ReactElement, useCallback, useEffect, useRef, useState } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
@@ -19,6 +20,7 @@ import { PopOut } from '@/components/pop-out';
 import { copyText } from '@/lib/copy-text';
 import { cn } from '@/lib/utils';
 import { terminalTheme, terminalVars } from '@/theme/terminal';
+import { fontStack, savedFont, saveFont } from './font';
 import { glide } from './glide';
 import { Shell, type ShellState } from './shell';
 
@@ -88,6 +90,8 @@ export function TerminalPage(): ReactElement {
   const [above, setAbove] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [textSize, setTextSize] = useState(savedTextSize);
+  const [font, setFont] = useState(savedFont);
+  const [choosing, setChoosing] = useState(false);
   /** Counts the shells: a new number opens a new one. */
   const [round, setRound] = useState(0);
 
@@ -105,7 +109,7 @@ export function TerminalPage(): ReactElement {
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const term = new Terminal({
       theme: terminalTheme,
-      fontFamily: getComputedStyle(place).fontFamily,
+      fontFamily: fontStack(savedFont(), getComputedStyle(place).fontFamily),
       fontSize: savedTextSize(),
       lineHeight: 1.25,
       cursorBlink: !calm,
@@ -217,6 +221,17 @@ export function TerminalPage(): ReactElement {
     }
   }, [textSize]);
 
+  useEffect(() => {
+    const term = termRef.current;
+    const place = placeRef.current;
+    if (term === null || place === null) return;
+    const stack = fontStack(font, getComputedStyle(place).fontFamily);
+    if (term.options.fontFamily === stack) return;
+    term.options.fontFamily = stack;
+    fitRef.current?.fit();
+    saveFont(font);
+  }, [font]);
+
   const paste = (text: string): void => {
     termRef.current?.paste(text);
     termRef.current?.focus();
@@ -224,10 +239,12 @@ export function TerminalPage(): ReactElement {
   const askPaste = (): void => {
     // plain http has no way to read the clipboard, so there you paste it in a field
     if (!window.isSecureContext || !('clipboard' in navigator)) {
+      setChoosing(false);
       setPasting(true);
       return;
     }
     navigator.clipboard.readText().then(paste, () => {
+      setChoosing(false);
       setPasting(true);
     });
   };
@@ -300,6 +317,16 @@ export function TerminalPage(): ReactElement {
               >
                 <AArrowUpIcon />
               </BarButton>
+              <BarButton
+                title="Font"
+                aria-expanded={choosing}
+                onClick={() => {
+                  setPasting(false);
+                  setChoosing(!choosing);
+                }}
+              >
+                <TypeIcon />
+              </BarButton>
               <span className="mx-1 h-4 w-px bg-[var(--term-line)]" />
               <BarButton title="Close this shell and open a new one" disabled={state === 'opening'} onClick={restart}>
                 <PowerIcon />
@@ -349,6 +376,62 @@ export function TerminalPage(): ReactElement {
                     Open a new shell
                   </BarButton>
                 </div>
+              )}
+              {choosing && (
+                <form
+                  className="absolute inset-x-3 bottom-3 rounded-lg border border-[var(--term-line)] bg-[var(--term-raised)] p-3 shadow-lg transition-[opacity,translate] duration-300 motion-safe:starting:translate-y-3 motion-safe:starting:opacity-0"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const own = new FormData(e.currentTarget).get('font');
+                    setChoosing(false);
+                    if (typeof own === 'string') setFont(own.trim());
+                    termRef.current?.focus();
+                  }}
+                >
+                  <label className="block text-sm">
+                    Font of this computer
+                    <input
+                      name="font"
+                      defaultValue={font}
+                      placeholder="JetBrainsMono Nerd Font"
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={200}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Escape') return;
+                        setChoosing(false);
+                        termRef.current?.focus();
+                      }}
+                      ref={(field) => {
+                        field?.focus();
+                      }}
+                      className="mt-1.5 w-full rounded-md bg-[var(--term-ground)] p-2.5 font-mono text-sm text-[var(--term-text)] outline-none placeholder:text-[var(--term-dim)] focus-visible:outline-2 focus-visible:outline-[var(--term-cyan)]"
+                    />
+                  </label>
+                  <p className="mt-2 text-xs text-[var(--term-dim)]">
+                    Empty is the usual font. Icons of a prompt come from a common Nerd Font, when this computer has one. The
+                    choice stays in this browser.
+                  </p>
+                  <div className="mt-2 flex justify-end gap-2">
+                    <BarButton
+                      title="Cancel"
+                      className="px-3"
+                      onClick={() => {
+                        setChoosing(false);
+                        termRef.current?.focus();
+                      }}
+                    >
+                      Cancel
+                    </BarButton>
+                    <BarButton
+                      type="submit"
+                      title="Use this font"
+                      className="bg-[var(--term-pink)] px-3 font-medium text-[var(--term-ground)] hover:bg-[var(--term-text)] hover:text-[var(--term-ground)]"
+                    >
+                      Use it
+                    </BarButton>
+                  </div>
+                </form>
               )}
               {pasting && (
                 <form

@@ -27,7 +27,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useApply } from '@/hooks/use-apply';
 import { useLoad } from '@/hooks/use-load';
 import { type Section, str } from '@/lib/api/uci';
-import { href } from '@/lib/router';
+import { href, useSubPath } from '@/lib/router';
 import { cn } from '@/lib/utils';
 import { speedText } from '../dashboard/ports';
 import { isIotNetwork } from '../wifi-guest/guest';
@@ -60,6 +60,15 @@ export function VlansPage(): ReactElement {
   const [deleteTarget, setDeleteTarget] = useState<VlanNetwork>();
   const [highlightedId, setHighlightedId] = useState<string>();
   const [toastSource, setToastSource] = useState<'grid' | 'dialog'>('grid');
+
+  // #/vlans/guest2, from the page of that network: its settings are open at once
+  const wanted = useSubPath();
+  const [opened, setOpened] = useState('');
+  if (data !== undefined && wanted !== opened) {
+    setOpened(wanted);
+    const net = data.networks.find((n) => n.id === wanted);
+    if (net !== undefined) setDialogDraft(draftFromVlan(net, data));
+  }
 
   const onApplied = useCallback(() => {
     setPending(EMPTY_PENDING);
@@ -371,7 +380,7 @@ export function VlansPage(): ReactElement {
                                   isTaggedHere
                                     ? `Tagged 802.1Q trunk (${p.device}.${String(net.vid ?? '')}) — edit VLAN to change`
                                     : taggedOther !== undefined
-                                      ? `${p.label} is tagged in ${taggedOther.label}. On MT7531 DSA without vlan_filtering=1, remove that tagged trunk before binding ${p.label} untagged here.`
+                                      ? `${p.label} is tagged in ${taggedOther.label}. Edit that VLAN first.`
                                       : isUntaggedHere
                                         ? isMain
                                           ? `${p.label} is on Main Network`
@@ -592,6 +601,7 @@ export function VlansPage(): ReactElement {
       })()}
 
       <SaveBar
+        canTry
         visible={dirty}
         busy={busy}
         invalid={mainLockoutRisk}

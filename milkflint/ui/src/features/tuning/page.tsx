@@ -20,6 +20,8 @@ import { useLoad } from '@/hooks/use-load';
 import { formatNumber } from '@/lib/format';
 import { call } from '@/lib/ubus';
 import { errorMessage } from '@/lib/utils';
+import { memorySchema } from './memory';
+import { MemoryCard } from './memory-card';
 import { applyFlowChoice, CONNTRACK_PRESETS, hardwareAllowed, steeringValue } from './model';
 
 const schema = z.object({
@@ -37,6 +39,7 @@ const schema = z.object({
   sqmOn: z.boolean(),
   blocked: z.boolean().optional(),
   warnings: z.array(z.string()).optional(),
+  memory: memorySchema.optional(),
 });
 
 type TuningStatus = z.output<typeof schema>;
@@ -355,6 +358,7 @@ export function TuningPage(): ReactElement {
             </CardContent>
           </Card>
         )}
+        {live?.memory !== undefined && <MemoryCard memory={live.memory} onDone={reload} />}
       </div>
       <SaveBar
         visible={dirty}

@@ -13,7 +13,10 @@ vi.mock('@/lib/api/uci', async (importOriginal) => ({
   getConfig: (name: string) =>
     Promise.resolve(
       name === 'wireless'
-        ? [{ '.name': 'wifinet0', '.type': 'wifi-iface', mode: 'ap', ssid: 'Home', device: 'radio0', network: 'lan' }]
+        ? [
+            { '.name': 'wifinet0', '.type': 'wifi-iface', mode: 'ap', ssid: 'Home', device: 'radio0', network: 'lan' },
+            { '.name': 'guest_radio0', '.type': 'wifi-iface', mode: 'ap', ssid: 'Visitors', device: 'radio0', network: 'guest' },
+          ]
         : name === 'usteer'
           ? [{ '.name': 'cfg01', '.type': 'usteer', enabled: '0' }]
           : [],
@@ -58,4 +61,18 @@ test('one switch turns roaming on; the parts are folded away and can be changed'
   await expect.element(screen.getByText('Partly on')).toBeVisible();
   await screen.getByRole('button', { name: 'Turn on all of them' }).click();
   await expect.element(screen.getByText('Partly on')).not.toBeInTheDocument();
+});
+
+test('a guest network has a switch of its own, apart from the main Wi-Fi', async () => {
+  const screen = await render(
+    <TooltipProvider>
+      <WifiRoamingPage />
+    </TooltipProvider>,
+  );
+  const guests = screen.getByRole('switch', { name: 'Roaming on Guests' });
+  await expect.element(guests).not.toBeChecked();
+  await guests.click();
+  await expect.element(guests).toBeChecked();
+  await expect.element(screen.getByRole('switch', { name: 'Smooth roaming' })).not.toBeChecked();
+  await expect.element(screen.getByRole('button', { name: /Save/ })).toBeVisible();
 });

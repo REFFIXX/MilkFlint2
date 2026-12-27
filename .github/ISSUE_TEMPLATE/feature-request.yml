@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest an improvement to MilkFlint2
+type: Feature
+labels:
+  - enhancement
+  - "board:triage"
+body:
+  - type: markdown
+    attributes:
+      value: Write one idea in each request. Search the open and closed issues first.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: Describe the problem, and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired behavior
+      description: Tell us what you want to see or do. Name the page, if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: More information
+      description: For example, your version, what you do now instead, links, or a screenshot without private data.

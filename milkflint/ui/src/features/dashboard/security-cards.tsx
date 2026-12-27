@@ -102,6 +102,13 @@ export function AdGuardCard(): ReactElement {
     );
   }
   const words = adguardState(data);
+  if (data.theirs !== undefined) {
+    return (
+      <Widget aside={<StateBadge tone={tone(words.tone)}>{words.label}</StateBadge>}>
+        <OffNote action={link}>Your own AdGuard Home answers lookups. Its numbers are in its own web interface.</OffNote>
+      </Widget>
+    );
+  }
   if (!data.installed || data.enabled !== true || data.mode === 'ap') {
     return (
       <Widget aside={<StateBadge tone={tone(words.tone)}>{words.label}</StateBadge>}>

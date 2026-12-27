@@ -13,7 +13,7 @@ export const RESTORE_PATH = '/usr/libexec/milkflint/device-control-restore';
 export const GLOBAL_SECTIONS = [PAUSED_SET, EXTRA_SET, PAUSE_RULE, RESTORE_INCLUDE] as const;
 
 const PERSON_ID = /^devctl_[a-z0-9]{4}$/;
-const RULE_NAME = /^(devctl_[a-z0-9]{4})_(always|w([0-9]{1,2})(?:_(guest[23]?))?(_am)?)$/;
+const RULE_NAME = /^(devctl_[a-z0-9]{4})_(always|w([0-9]{1,2})(?:_(guest[2-8]?))?(_am)?)$/;
 
 export function isPersonId(id: string): boolean {
   return PERSON_ID.test(id);

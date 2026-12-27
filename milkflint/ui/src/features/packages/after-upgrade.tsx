@@ -2,7 +2,6 @@
 // it is putting back right now, and the ones it could not.
 import { LoaderCircleIcon, RotateCcwIcon } from 'lucide-react';
 import { type ReactElement, useEffect, useState } from 'react';
-import { z } from 'zod';
 import { CardHeading } from '@/components/card-heading';
 import { explain } from '@/components/explain';
 import { Field } from '@/components/field';
@@ -14,18 +13,12 @@ import { Switch } from '@/components/ui/switch';
 import { usePoll } from '@/hooks/use-poll';
 import { call } from '@/lib/ubus';
 import { errorMessage } from '@/lib/utils';
+import { getRestoreStatus, statusSchema } from './status';
 import { whyNot } from './why-not';
-
-const statusSchema = z.object({
-  enabled: z.boolean(),
-  added: z.array(z.object({ name: z.string(), file: z.boolean() })),
-  pending: z.array(z.string()),
-  failed: z.array(z.object({ name: z.string(), reason: z.string() })),
-});
 
 /** `changed` is a new value after each install or removal, and the list is read again. */
 export function AfterUpgradeCard({ changed }: { changed: unknown }): ReactElement | null {
-  const { data, refresh } = usePoll(() => call('milkflint.packages', 'restore_status', {}, statusSchema), 10_000);
+  const { data, refresh } = usePoll(getRestoreStatus, 10_000);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -64,19 +57,26 @@ export function AfterUpgradeCard({ changed }: { changed: unknown }): ReactElemen
           <ul className="flex flex-wrap gap-2" aria-label="Packages you added">
             {data.added.map((p) => (
               <li key={p.name}>
-                <Badge variant={p.file ? 'outline' : 'secondary'} className="font-mono">
+                <Badge variant={p.file && !p.copy ? 'warning' : 'secondary'} className="font-mono">
                   {p.name}
-                  {p.file && <span className="font-sans text-muted-foreground"> · from a file</span>}
+                  {p.file && <span className="font-sans"> · {p.copy ? 'from a file' : 'does not come back'}</span>}
                 </Badge>
               </li>
             ))}
           </ul>
         )}
+        {data.enabled && data.added.some((p) => p.file && !p.copy) && (
+          <p className="text-sm text-muted-foreground">
+            One that does not come back was installed from a file outside this page. Install it from its file under{' '}
+            <strong className="font-medium text-foreground">Install New</strong>, and the router keeps a copy for the next
+            upgrade.
+          </p>
+        )}
         <Field
           id="pkg-restore"
           label="Put my packages back"
           {...explain(
-            'A firmware upgrade replaces the whole system, so packages you added are gone after it. With this on, the router installs them again once it is online, from the same package sources. It needs Keep settings. A package installed from a file has no source, so it can only be named here.',
+            'A firmware upgrade replaces the whole system, so packages you added are gone after it. With this on, the router installs them again once it is online, from the same package sources, or from the file that you installed them from. It needs Keep settings.',
             ['milkflint.packages.restore'],
             { recommended: 'On' },
           )}

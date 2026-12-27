@@ -73,6 +73,8 @@ test('this week and the one before, on a phone', async () => {
   };
   const screen = await draw();
   await expect.element(screen.getByText('laptop')).toBeInTheDocument();
+  // AdGuard Home gave no numbers, so nothing is said of it
+  await expect.element(screen.getByText(/200 by banIP$/)).toBeInTheDocument();
   await expect.element(screen.getByText('90%')).toBeInTheDocument();
   await expect.element(screen.getByText('Weak, -82 dBm')).toBeInTheDocument();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);

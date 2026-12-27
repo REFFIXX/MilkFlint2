@@ -4,7 +4,7 @@
 // blocking mismatched snapshot kmod-* installs and protecting runtime deps.
 'use strict';
 
-import { access, popen, readfile } from 'fs';
+import { access, popen, readfile, stat, statvfs, unlink, writefile } from 'fs';
 import { cursor } from 'uci';
 import * as kept from '/usr/libexec/milkflint/packages-keep.uc';
 
@@ -12,6 +12,9 @@ const DB = '/lib/apk/db/installed';
 const WORLD = '/etc/apk/world';
 const MAX_OUTPUT = 8000;
 const MAX_RESULTS = 80;
+// The page uploads a package here.
+const UPLOAD = '/tmp/milkflint-package.apk';
+const MAX_FILE = 64 * 1024 * 1024;
 
 // Packages essential to the router/UI/SSH that must never be removed or
 // overwritten from public snapshot feeds via this UI.
@@ -78,6 +81,34 @@ const OF_FIRMWARE = {
 };
 const ADDON = access('/usr/share/milkflint/addon') == true;
 
+// What a page of MilkUI can install by itself, on someone's own OpenWrt: nothing else can be asked
+// for this way. `mb`: the room it takes. `off`: its service starts with the install, but its page
+// has a switch, so it waits for that.
+const NEED = {
+	'adguardhome': { packages: [ 'adguardhome' ], mb: 40, off: 'adguardhome' },
+	'banip': { packages: [ 'banip' ], mb: 3, off: 'banip' },
+	'data-statistics': { packages: [ 'nlbwmon' ], mb: 2 },
+	'zram': { packages: [ 'zram-swap' ], mb: 1 },
+	'dns': { packages: [ 'dnsproxy' ], mb: 14, off: 'dnsproxy' },
+	'mwan3': { packages: [ 'mwan3' ], mb: 2, off: 'mwan3' },
+	'sqm': { packages: [ 'sqm-scripts' ], mb: 2 },
+	'tailscale': { packages: [ 'tailscale' ], mb: 40, off: 'tailscale' },
+	'upnp': { packages: [ 'miniupnpd-nftables' ], mb: 2, off: 'miniupnpd' },
+	'wireguard': { packages: [ 'kmod-wireguard', 'wireguard-tools' ], mb: 2 },
+};
+const NEED_STATE = '/tmp/milkflint-need';
+
+function need_busy() {
+	const pid = trim(readfile(NEED_STATE + '.pid') ?? '');
+	return match(pid, /^[0-9]+$/s) != null && stat(`/proc/${pid}`) != null;
+}
+
+function need_status() {
+	const busy = need_busy();
+	const said = busy ? '' : trim(readfile(NEED_STATE) ?? '');
+	return { busy, page: trim(readfile(NEED_STATE + '.page') ?? ''), ok: said == 'ok', error: said == 'ok' ? '' : said };
+}
+
 function is_protected(name) {
 	return !!PROTECTED[name] || (!ADDON && (!!OF_FIRMWARE[name] || match(name, /-wo-firmware$/) != null));
 }
@@ -102,7 +133,8 @@ function read_pins() {
 		if (t == '' || substr(t, 0, 1) == '!')
 			continue;
 		const m = match(t, /^([A-Za-z0-9][A-Za-z0-9._+-]*)(@[A-Za-z0-9._-]+)?([=<>~]+)(.+)$/s);
-		if (m)
+		// name><Q1...: installed from a file, which holds nothing back
+		if (m && m[3] != '><')
 			pins[m[1]] = m[3] + m[4];
 	}
 	return pins;
@@ -203,11 +235,52 @@ function search_packages(query) {
 	return { results: sort(out, (a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0) };
 }
 
+// Name, version and fingerprint of a package file, or null. The first lines
+// have them; the list of its files, which can be long, comes after.
+function read_file(path) {
+	const p = popen(`apk adbdump -- ${sh_quote(path)} 2>/dev/null`, 'r');
+	if (!p)
+		return null;
+	const out = {};
+	for (let i = 0; i < 200; i++) {
+		const line = p.read('line');
+		if (!line || index(line, 'paths:') == 0)
+			break;
+		const m = match(line, /^  (name|version|hashes): ([^ \n]+)\n?$/s);
+		if (m && out[m[1]] == null)
+			out[m[1]] = m[2];
+	}
+	p.close();
+	return valid_pkg(out.name) && match(out.hashes ?? '', /^[0-9a-f]{40}$/s) ? out : null;
+}
+
+function install_file() {
+	const size = stat(UPLOAD)?.size;
+	if (!size)
+		return { ok: false, output: 'The file did not arrive. Try again.' };
+	if (size > MAX_FILE)
+		return { ok: false, output: 'That file is too big for a package.' };
+	const file = read_file(UPLOAD);
+	if (!file)
+		return { ok: false, output: 'This is not a package for this router. It needs an .apk file for OpenWrt 25.12 or later; an .ipk file is for older versions.' };
+	if (is_kmod(file.name))
+		return { ok: false, output: 'Blocked: a kernel module only works with the firmware it was made for.' };
+	if (is_protected(file.name) || read_pins()[file.name] != null)
+		return { ok: false, output: `Blocked: ${file.name} is part of the firmware.` };
+	const r = run_apk(`apk add --allow-untrusted -- ${UPLOAD}`, 180);
+	if (!r.ok)
+		return { ...r, name: file.name };
+	const fs = statvfs('/etc');
+	const room = fs ? fs.bavail * fs.frsize : 0;
+	const kept_copy = room > size + 8 * 1024 * 1024 && kept.keep_copy(file.name, file.hashes, UPLOAD);
+	return { ...r, name: file.name, version: file.version, copy: kept_copy };
+}
+
 // What an upgrade does with the packages someone added.
 function restore_status() {
 	return {
 		enabled: cursor().get('milkflint', 'packages', 'restore') != '0',
-		added: map(kept.added(), (p) => ({ name: p.name, file: p.file })),
+		added: map(kept.added(), (p) => ({ name: p.name, file: p.file, copy: p.print != null })),
 		pending: kept.pending(),
 		failed: kept.failed()
 	};
@@ -266,7 +339,7 @@ return {
 				if (is_kmod(name))
 					return {
 						ok: false,
-						output: 'Blocked: snapshot kmod-* kernel modules do not match MilkFlint2’s kernel 6.18.'
+						output: 'Blocked: snapshot kmod-* kernel modules do not match the kernel of this router.'
 					};
 				if (is_protected(name))
 					return {
@@ -280,6 +353,38 @@ return {
 						output: `${name} is pinned to MilkFlint2’s built-in version (${pins[name]}).`
 					};
 				return run_apk(`apk add -- ${sh_quote(name)}`, 60);
+			}
+		},
+		need_status: {
+			call: need_status
+		},
+		need: {
+			args: { page: '' },
+			call: function(req) {
+				const page = req.args.page;
+				const what = type(page) == 'string' && exists(NEED, page) ? NEED[page] : null;
+				if (!ADDON || !what)
+					return { ...need_status(), error: 'This page has nothing to install.' };
+				if (need_busy())
+					return { ...need_status(), error: 'Another package is being installed. Wait for it to finish.' };
+				const fs = statvfs('/etc');
+				const room = fs ? int(fs.bavail * fs.frsize / 1048576) : 0;
+				if (room < what.mb)
+					return { ...need_status(), error: `There is ${room} MB free on the router, and this needs about ${what.mb} MB.` };
+				unlink(NEED_STATE);
+				writefile(NEED_STATE + '.page', page);
+				const off = what.off ? ` && { /etc/init.d/${what.off} stop; /etc/init.d/${what.off} disable; true; }` : '';
+				const log = NEED_STATE + '.log';
+				system(`(apk --wait 60 update >${log} 2>&1; if apk --wait 60 add ${join(' ', what.packages)} >${log} 2>&1${off}; then echo ok >${NEED_STATE}; else tail -c 800 ${log} >${NEED_STATE}; fi; rm -f ${log}) </dev/null >/dev/null 2>&1 & echo $! > ${NEED_STATE}.pid`);
+				return need_status();
+			}
+		},
+		// the file that the page has uploaded
+		install_file: {
+			call: function() {
+				const r = install_file();
+				unlink(UPLOAD);
+				return r;
 			}
 		},
 		remove: {
@@ -299,7 +404,10 @@ return {
 						ok: false,
 						output: `${name} is pinned to MilkFlint2’s built-in build and cannot be removed here.`
 					};
-				return run_apk(`apk del -- ${sh_quote(name)}`, 60);
+				const r = run_apk(`apk del -- ${sh_quote(name)}`, 60);
+				if (r.ok)
+					kept.clean();
+				return r;
 			}
 		}
 	}

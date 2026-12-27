@@ -15,12 +15,18 @@ on:
     # None of these reach the image or its VM test. GitHub does not use this list
     # for a tag, so a release always builds.
     paths-ignore:
+      - .claude/**
       - .cursor/**
+      - .github/ISSUE_TEMPLATE/**
+      - .github/pull_request_template.md
       - .github/workflows/check.yml
       - .github/workflows/network-tests.yml
       - .github/workflows/router-tests.yml
       - AGENTS.md
+      - CLAUDE.md
+      - CONTRIBUTING.md
       - README.md
+      - SECURITY.md
       - docs/**
       - milkflint/milkflint4-sync.json
       - milkflint/own-changes.json
@@ -40,7 +46,8 @@ permissions:
 
 # one tree, so one build at a time, and a new push does not stop a build halfway
 concurrency:
-  group: openwrt-build-tree
+  # a tag has its own place: main, pushed in the same moment, would take it away
+  group: openwrt-build-${{ github.ref_type }}
   cancel-in-progress: false
 
 jobs:
@@ -79,7 +86,7 @@ jobs:
         run: echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" >> "$GITHUB_ENV"
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -184,7 +191,7 @@ jobs:
 
       - name: Upload the log of a failed build
         if: failure() && steps.build.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: openwrt-build-log
           path: ${{ runner.temp }}/build.log
@@ -205,7 +212,7 @@ jobs:
           sha256sum -- *.bin | tee sha256sums.txt
 
       - name: Upload the firmware
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: openwrt-gl-mt6000
           path: out/*
@@ -237,9 +244,11 @@ jobs:
     permissions:
       contents: write
       actions: write # to run a failed check once more
+      id-token: write # to sign where the firmware comes from
+      attestations: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Require a green check on this commit
         env:
@@ -252,7 +261,7 @@ jobs:
         run: python3 scripts/sync-from-milkflint4.py --source-green
 
       - name: Download the firmware
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: openwrt-gl-mt6000
           path: out
@@ -265,8 +274,13 @@ jobs:
           test -f "$notes"
           echo "notes=$notes" >> "$GITHUB_OUTPUT"
 
+      - name: Sign where the firmware comes from
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/*.bin
+
       - name: Publish release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           name: MilkFlint2 ${{ github.ref_name }}
           body_path: ${{ steps.rel.outputs.notes }}

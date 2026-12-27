@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  guestNetworks,
   listApIfaces,
   otherAccessPoints,
   ownNames,
@@ -26,6 +27,8 @@ const form: RoamingForm = {
   ieee80211k: true,
   bssTransition: true,
   usteer: false,
+  guests: [],
+  guestsShared: false,
 };
 
 const wireless = [
@@ -248,4 +251,56 @@ test('an upgrade writes the same steering values as the page', () => {
     'utf8',
   );
   for (const [option, value] of Object.entries(STEERING)) assert.ok(script.includes(`${option}=${value}`), option);
+});
+
+const withGuests = [
+  section('wifi-iface', 'wifinet0', { mode: 'ap', ssid: 'Home', device: 'radio0', network: 'lan' }),
+  section('wifi-iface', 'guest_radio0', { mode: 'ap', ssid: 'Visitors', device: 'radio0', network: 'guest' }),
+  section('wifi-iface', 'guest_radio1', { mode: 'ap', ssid: 'Visitors', device: 'radio1', network: 'guest' }),
+  section('wifi-iface', 'guest2_radio0', {
+    mode: 'ap',
+    ssid: 'Things',
+    device: 'radio0',
+    network: 'guest2',
+    ieee80211k: '1',
+  }),
+];
+const labels = [section('guest_network', 'guest2', { label: 'IoT' })];
+const written = (f: RoamingForm): Record<string, Record<string, unknown>> =>
+  Object.fromEntries(
+    toChanges(f, withGuests, []).flatMap((c) => (c.op === 'set' && c.config === 'wireless' ? [[c.section, c.values]] : [])),
+  );
+
+test('each guest and IoT network has roaming of its own', () => {
+  assert.deepEqual(guestNetworks(withGuests, labels), [
+    { id: 'guest', label: 'Guests', ssid: 'Visitors' },
+    { id: 'guest2', label: 'IoT', ssid: 'Things' },
+  ]);
+  const now = readForm(withGuests, [], []);
+  assert.deepEqual(now.guests, ['guest2']);
+
+  const all = { ieee80211r: '1', ieee80211k: '1', bss_transition: '1' };
+  const none = { ieee80211r: '0', ieee80211k: '0', bss_transition: '0' };
+  // the main Wi-Fi off, one guest network on, the other off
+  const swapped = written({ ...now, guests: ['guest'] });
+  // each router has a guest network of its own: no 802.11r, which would keep an address that is wrong on the next one
+  assert.deepEqual(swapped['guest_radio0'], { ...all, ieee80211r: '0' });
+  assert.deepEqual(swapped['guest_radio1'], { ...all, ieee80211r: '0' });
+  assert.deepEqual(written({ ...now, guests: ['guest'], guestsShared: true })['guest_radio0'], all);
+  assert.deepEqual(swapped['guest2_radio0'], none);
+  assert.equal(swapped['wifinet0']?.['ieee80211r'], '0');
+
+  // the main Wi-Fi without 802.11r: the guest networks neither, and its roaming ID stays its own
+  const main = written({ ...form, ieee80211r: false, guests: ['guest'], guestsShared: true });
+  assert.deepEqual(main['guest_radio0'], { ...all, ieee80211r: '0' });
+  assert.equal(written({ ...form, guests: ['guest'] })['guest_radio0']?.['mobility_domain'], undefined);
+
+  // the main Wi-Fi with 802.11r alone, and separate guest networks: there k and v do the work
+  assert.deepEqual(
+    written({ ...form, ieee80211r: true, ieee80211k: false, bssTransition: false, guests: ['guest'] })['guest_radio0'],
+    { ...all, ieee80211r: '0' },
+  );
+
+  // a guest network without roaming is not touched
+  assert.equal(written({ ...now, guests: [] })['guest_radio0'], undefined);
 });

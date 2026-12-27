@@ -25,14 +25,24 @@ import { ADDON, OPENWRT_IMAGES } from '@/lib/product';
 import { cn, errorMessage } from '@/lib/utils';
 import { type RestartPhase, waitForRouterAndReload } from '../backup-reset/api';
 import { BackupFirst } from '../backup-reset/backup-first';
+import { getRestoreStatus, lostByUpgrade } from '../packages/status';
+import { AddonCard } from './addon-card';
 import { type Check, checkImage, discardImage, startUpgrade, uploadImage, type Validation, validateImage } from './api';
+import { NewestCard } from './newest-card';
+import { BuildCard } from './build-card';
 import { erasedText, type KeepChoice, keepChoice } from './keep';
 
+type Origin = 'file' | 'build' | 'release';
+const ORIGINS: Record<Origin, string> = {
+  file: 'Compare the SHA-256 with the one on the download page before installing.',
+  build: 'OpenWrt’s build service made it with your packages, and its checksum is right.',
+  release: 'It is the newest release, and its checksum is the one on GitHub.',
+};
 type Stage =
   | { kind: 'idle' }
   | { kind: 'uploading'; name: string; progress: number }
   | { kind: 'checking'; name: string }
-  | { kind: 'ready'; name: string; validation: Validation; check: Check; choice: KeepChoice }
+  | { kind: 'ready'; name: string; from: Origin; validation: Validation; check: Check; choice: KeepChoice }
   | { kind: 'upgrading'; since: number; phase: RestartPhase }
   | { kind: 'error'; message: string };
 
@@ -115,6 +125,19 @@ function RunningNow({
             <Note tone="success" icon={<CheckCircle2Icon />} title="Upgrade finished">
               The router restarted {formatDuration(outcome.uptime)} ago and runs{' '}
               {firmwareName(board?.release) ?? 'the new firmware'}.
+              {!ADDON && /^\d+\.\d+\.\d+$/.test(board?.release?.version ?? '') && (
+                <>
+                  {' '}
+                  <a
+                    href={`${RELEASES}/tag/v${board?.release?.version ?? ''}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium link"
+                  >
+                    What is new
+                  </a>
+                </>
+              )}
             </Note>
           ) : (
             <Note tone="warning" icon={<TriangleAlertIcon />} title="The router didn’t restart">
@@ -156,6 +179,17 @@ export function UpgradePage(): ReactElement {
   const [dragging, setDragging] = useState(false);
   const [outcome, setOutcome] = useState<{ restarted: boolean; uptime: number }>();
   const running = board?.release?.distribution;
+  // packages that someone added, and that this upgrade takes away for good
+  const [lost, setLost] = useState<string[]>([]);
+  const isReady = stage.kind === 'ready';
+  useEffect(() => {
+    if (!isReady) return;
+    void getRestoreStatus()
+      .then((status) => {
+        setLost(lostByUpgrade(status));
+      })
+      .catch(() => undefined);
+  }, [isReady]);
 
   // After an upgrade's reload (and signing in again): did the router restart?
   // If it was up for longer than since Install, it didn't.
@@ -179,28 +213,42 @@ export function UpgradePage(): ReactElement {
       .catch(() => undefined);
   }, []);
 
+  // the image is on the router: does it fit, and what does it do with the settings?
+  const inspect = useCallback(
+    async (name: string, from: Origin = 'file'): Promise<void> => {
+      setForce(false);
+      setStage({ kind: 'checking', name });
+      try {
+        const [validation, check] = await Promise.all([validateImage(), checkImage()]);
+        const choice = keepChoice({ running, image: name, allowBackup: validation.allow_backup, addon: ADDON });
+        setKeep(choice.keep);
+        setStage({ kind: 'ready', name, from, validation, check, choice });
+      } catch (err) {
+        setStage({ kind: 'error', message: errorMessage(err) });
+      }
+    },
+    [running],
+  );
+
   const upload = useCallback(
     async (file: File): Promise<void> => {
       if (file.size > MAX_IMAGE_BYTES) {
         setStage({ kind: 'error', message: `${file.name} is ${formatBytes(file.size)}, too big for a firmware image.` });
         return;
       }
-      setForce(false);
       try {
         setStage({ kind: 'uploading', name: file.name, progress: 0 });
+        // a download that still runs would take the place of this file
+        await discardImage().catch(() => undefined);
         await uploadImage(file, (progress) => {
           setStage({ kind: 'uploading', name: file.name, progress });
         });
-        setStage({ kind: 'checking', name: file.name });
-        const [validation, check] = await Promise.all([validateImage(), checkImage()]);
-        const choice = keepChoice({ running, image: file.name, allowBackup: validation.allow_backup, addon: ADDON });
-        setKeep(choice.keep);
-        setStage({ kind: 'ready', name: file.name, validation, check, choice });
+        await inspect(file.name);
       } catch (err) {
         setStage({ kind: 'error', message: errorMessage(err) });
       }
     },
-    [running],
+    [inspect],
   );
 
   // A firmware file dropped anywhere on the page is uploaded while the drop
@@ -293,12 +341,21 @@ export function UpgradePage(): ReactElement {
         title="Upgrade"
         description={
           ADDON
-            ? 'Install a new OpenWrt image. It replaces the whole system, so install MilkUI again after it.'
-            : 'Install a new firmware image. Upgrading from MilkFlint2 keeps your settings; coming from stock, OpenWrt, or older MilkFlint starts with Keep settings off.'
+            ? 'Update MilkUI, or OpenWrt below it. MilkUI comes back by itself after an upgrade of OpenWrt that keeps your settings.'
+            : 'Install a new firmware image. Upgrading from MilkFlint keeps your settings, unless you choose to erase them.'
         }
       />
       <div className="flex flex-col gap-4">
         <RunningNow board={board} outcome={stage.kind === 'idle' ? outcome : undefined} />
+
+        {ADDON && canDrop && (
+          <>
+            <AddonCard />
+            {board !== undefined && <BuildCard board={board} onImage={(name) => void inspect(name, 'build')} />}
+          </>
+        )}
+
+        {!ADDON && canDrop && <NewestCard releases={RELEASES} onImage={(name) => void inspect(name, 'release')} />}
 
         <Card>
           <CardHeading
@@ -343,7 +400,7 @@ export function UpgradePage(): ReactElement {
                 </dl>
                 {ready.validation.valid ? (
                   <Note tone="success" icon={<CheckCircle2Icon />} title="The image fits this router">
-                    Compare the SHA-256 with the one on the download page before installing.
+                    {ORIGINS[ready.from]}
                   </Note>
                 ) : (
                   <Note tone="destructive" icon={<XCircleIcon />} title="This image doesn’t look right for this router">
@@ -397,6 +454,15 @@ export function UpgradePage(): ReactElement {
                     </Field>
                   )}
                 </div>
+                {keep && lost.length > 0 && (
+                  <Note tone="warning" icon={<TriangleAlertIcon />} title="These packages do not come back by themselves">
+                    <span className="font-mono">{lost.join(', ')}</span>. To keep them, go to{' '}
+                    <a href={href('packages')} className="font-medium link">
+                      Software & Packages
+                    </a>{' '}
+                    before you install this.
+                  </Note>
+                )}
                 {erasing && (
                   <Note tone="warning" icon={<TriangleAlertIcon />} title="Installing this erases every setting">
                     {erasedText(ready.choice.kind)}

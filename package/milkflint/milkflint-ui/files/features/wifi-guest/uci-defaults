@@ -25,7 +25,7 @@ ensure_pool() {
 	uci -q get "dhcp.$id.dhcpv4" >/dev/null || uci set "dhcp.$id.dhcpv4=server"
 }
 
-for id in guest guest2 guest3; do
+for id in guest guest2 guest3 guest4 guest5 guest6 guest7 guest8; do
 	ensure_pool "$id"
 	kind=$(uci -q get "milkflint.$id.kind")
 	label=$(uci -q get "milkflint.$id.label")
@@ -42,7 +42,7 @@ done
 
 [ -f /etc/config/milkflint ] || touch /etc/config/milkflint
 if [ -z "$(uci -q get milkflint.defaults.guest_dhcp)" ]; then
-	for id in guest guest2 guest3; do
+	for id in guest guest2 guest3 guest4 guest5 guest6 guest7 guest8; do
 		[ "$(uci -q get "dhcp.$id.ignore")" = 1 ] || continue
 		uci set "dhcp.$id.ignore=0"
 	done

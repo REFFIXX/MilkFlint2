@@ -17,6 +17,7 @@ import {
 import { type ReactElement, type ReactNode, useState } from 'react';
 import { ApplyStatus } from '@/components/apply-status';
 import { explain } from '@/components/explain';
+import { NeedsPackage } from '@/components/needs-package';
 import { CardHeading } from '@/components/card-heading';
 import { Field } from '@/components/field';
 import { PageHeader } from '@/components/layout/page-header';
@@ -404,6 +405,46 @@ function SetupSection({
   );
 }
 
+/** An AdGuard Home that its owner set up without this page. */
+function OwnersCard({ s, header }: { s: AdGuardStatus; header: ReactElement }): ReactElement {
+  const state = describeState(s);
+  const url = s.theirs?.url ?? undefined;
+  return (
+    <>
+      {header}
+      <Card className="gap-0 py-0">
+        <div className="flex flex-col items-start gap-3 p-5">
+          <Badge variant={BADGE[state.tone]}>{state.label}</Badge>
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 className="text-lg font-semibold tracking-tight">Your own AdGuard Home is running</h2>
+            <p className="max-w-prose text-sm text-muted-foreground">{state.text}</p>
+          </div>
+        </div>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t px-5 py-4 sm:grid-cols-3">
+          <Stat label="Memory">{s.memory_kb === null || s.memory_kb === undefined ? '–' : formatBytes(s.memory_kb * 1024)}</Stat>
+          <Stat label="Version">{versionLabel(s.version)}</Stat>
+          <Stat label="Its settings">
+            <span className="font-mono text-xs break-all">{s.theirs?.file}</span>
+          </Stat>
+        </dl>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-5 py-4">
+          {url !== undefined && (
+            <Button asChild>
+              <a href={url} target="_blank" rel="noreferrer">
+                Open AdGuard Home <ExternalLinkIcon />
+              </a>
+            </Button>
+          )}
+          <p className="max-w-prose min-w-0 text-sm text-muted-foreground">
+            Its lists, rules, and numbers are there. Content Filtering and the numbers on Home need an AdGuard Home that this page
+            set up.
+          </p>
+        </div>
+      </Card>
+    </>
+  );
+}
+
 /** What it's doing now, in one line over the state's sentence. */
 function headline(s: AdGuardStatus): string {
   if (s.mode === 'ap') return 'Not used in access point mode';
@@ -607,31 +648,40 @@ export function AdGuardHomePage(): ReactElement {
     return (
       <>
         {header}
-        <Alert>
-          <PackageIcon />
-          <AlertTitle>Not in this firmware</AlertTitle>
-          <AlertDescription>
-            <p>
-              AdGuard Home’s package isn’t installed on this router. MilkFlint’s releases include it, off until you turn it on:
-              upgrade to get it. Until then, the DNS page can send lookups to a filtering DNS service instead.
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="sm" asChild>
-                <a href={href('upgrade')}>
-                  Upgrade <ChevronRightIcon />
-                </a>
-              </Button>
-              <Button size="sm" variant="outline" asChild>
-                <a href={href('dns')}>
-                  DNS page <ChevronRightIcon />
-                </a>
-              </Button>
-            </div>
-          </AlertDescription>
-        </Alert>
+        <NeedsPackage
+          page="adguardhome"
+          name="AdGuard Home"
+          what="AdGuard Home blocks ads and trackers for every device. It stays off until you turn it on, and takes about 40 MB."
+          onDone={refresh}
+        >
+          <Alert>
+            <PackageIcon />
+            <AlertTitle>Not in this firmware</AlertTitle>
+            <AlertDescription>
+              <p>
+                AdGuard Home’s package isn’t installed on this router. MilkFlint’s releases include it, off until you turn it on:
+                upgrade to get it. Until then, the DNS page can send lookups to a filtering DNS service instead.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button size="sm" asChild>
+                  <a href={href('upgrade')}>
+                    Upgrade <ChevronRightIcon />
+                  </a>
+                </Button>
+                <Button size="sm" variant="outline" asChild>
+                  <a href={href('dns')}>
+                    DNS page <ChevronRightIcon />
+                  </a>
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
+        </NeedsPackage>
       </>
     );
   }
+
+  if (s.theirs !== undefined) return <OwnersCard s={s} header={header} />;
 
   const broken = (s.settings ?? []).filter((x) => x.breaks);
   const notes = (s.settings ?? []).filter((x) => !x.breaks);

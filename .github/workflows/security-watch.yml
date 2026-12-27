@@ -1,0 +1,36 @@
+name: Security watch
+
+# Looks every six hours for a new advisory, a new fix with a CVE, and a newer kernel, so
+# that nobody has to wait for the next build to hear of one. Red until somebody has read
+# the news and taken the fix, or recorded it in milkflint/upstream-accepted.txt. It
+# changes and builds nothing. The other firmwares get their fixes from this repository.
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-watch
+
+jobs:
+  look:
+    name: New security fixes
+    if: github.repository == 'REFFIXX/MilkFlint2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Advisories, fixes, and the kernel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          python3 scripts/upstream-watch.py --security | tee /tmp/watch.txt || {
+            { echo '### New security fixes'; echo '```'; sed -n '/problem(s)/,$p' /tmp/watch.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }

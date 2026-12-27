@@ -8,6 +8,7 @@ import { SlidersHorizontalIcon, TriangleAlertIcon } from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useState } from 'react';
 import { ApplyStatus } from '@/components/apply-status';
 import { PageHeader } from '@/components/layout/page-header';
+import { NeedsPackage } from '@/components/needs-package';
 import { FormSkeleton, LoadError } from '@/components/page-states';
 import { SaveBar } from '@/components/save-bar';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -217,14 +218,21 @@ export function SqmPage(): ReactElement {
               />
             )}
             {!data.installed && (
-              <Alert variant="warning">
-                <TriangleAlertIcon />
-                <AlertTitle>SQM isn&apos;t installed</AlertTitle>
-                <AlertDescription>
-                  The sqm-scripts package is missing from this firmware image. Install it with apk or upgrade to a MilkFlint
-                  image.
-                </AlertDescription>
-              </Alert>
+              <NeedsPackage
+                page="sqm"
+                name="Smart Queue"
+                what="Smart Queue keeps games and calls smooth while the line is full. It stays off until you turn it on."
+                onDone={reload}
+              >
+                <Alert variant="warning">
+                  <TriangleAlertIcon />
+                  <AlertTitle>SQM isn&apos;t installed</AlertTitle>
+                  <AlertDescription>
+                    The sqm-scripts package is missing from this firmware image. Install it with apk or upgrade to a MilkFlint
+                    image.
+                  </AlertDescription>
+                </Alert>
+              </NeedsPackage>
             )}
             {offloadOn && form.enabled && !form.offloadOff && (
               <Alert variant="warning">

@@ -5,6 +5,7 @@ import { type ReactElement, useState } from 'react';
 import { z } from 'zod';
 import { ApplyStatus } from '@/components/apply-status';
 import { explain } from '@/components/explain';
+import { NeedsPackage } from '@/components/needs-package';
 import { Field } from '@/components/field';
 import { PageHeader } from '@/components/layout/page-header';
 import { FormSkeleton, LoadError } from '@/components/page-states';
@@ -73,10 +74,17 @@ export function TailscalePage(): ReactElement {
         ) : (
           <>
             {!data.installed && (
-              <Alert>
-                <AlertTitle>Tailscale is not installed</AlertTitle>
-                <AlertDescription>This firmware image does not include the Tailscale program.</AlertDescription>
-              </Alert>
+              <NeedsPackage
+                page="tailscale"
+                name="Tailscale"
+                what="Tailscale joins your devices into one private network. It stays off until you turn it on, and takes about 40 MB."
+                onDone={refresh}
+              >
+                <Alert>
+                  <AlertTitle>Tailscale is not installed</AlertTitle>
+                  <AlertDescription>This firmware image does not include the Tailscale program.</AlertDescription>
+                </Alert>
+              </NeedsPackage>
             )}
             <Card>
               <CardContent>

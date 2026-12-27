@@ -1,95 +1,83 @@
 name: Bug report
-description: Create a bug report to help us improve
+description: Something in MilkFlint2 does not work on a Flint 2 (GL-MT6000)
+type: Bug
 labels:
   - bug
-  - bug-report
-  - to-triage
+  - "board:triage"
 body:
-  - type: textarea
-    id: description
+  - type: markdown
     attributes:
-      label: Describe the bug
-      description: A clear and concise description of the bug.
-    validations:
-      required: true
+      value: |
+        Write one report for each problem. The [contribution guide](https://github.com/REFFIXX/MilkFlint2/blob/main/CONTRIBUTING.md#report-a-bug) shows an example of a useful report.
+
+        **This report is public.** Remove passwords, keys, tokens, Wi-Fi names, and public IP addresses.
   - type: input
-    id: version
+    id: versions
     attributes:
-      label: OpenWrt version
-      description: |
-        The OpenWrt release or commit hash where this bug occurs (use command below).
-        ```. /etc/openwrt_release && echo $DISTRIB_REVISION```
-    validations:
-      required: true
-  - type: input
-    id: release
-    attributes:
-      label: OpenWrt release
-      description: |
-        The OpenWrt release or commit hash where this bug occurs (use command below).
-        ```. /etc/openwrt_release && echo $DISTRIB_RELEASE```
-    validations:
-      required: true
-  - type: input
-    id: target
-    attributes:
-      label: OpenWrt target/subtarget
-      description: |
-        The OpenWrt target and subtarget where this bug is observed (use command below).
-        ```. /etc/openwrt_release && echo $DISTRIB_TARGET```
-    validations:
-      required: true
-  - type: input
-    id: device
-    attributes:
-      label: Device
-      description: |
-        The device exhibiting this bug (if unsure, use command below).
-        ```cat /tmp/sysinfo/model```
+      label: MilkFlint2 version
+      description: See System → About This Router.
+      placeholder: "3.2.11"
     validations:
       required: true
   - type: dropdown
-    id: image_kind
+    id: install
     attributes:
-      label: Image kind
+      label: How did you install this version?
       options:
-        - Official downloaded image
-        - Self-built image
+        - Upgrade, with Keep settings on
+        - Upgrade or first install, with Keep settings off
+        - I built the image myself
+        - I do not know
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
       label: Steps to reproduce
-      description: Steps to reproduce the reported behaviour.
+      description: Write each click and each value. Include the settings that are different from the defaults.
+      placeholder: |
+        1. Open the page ...
+        2. Set ... to ...
+        3. Save
+    validations:
+      required: true
   - type: textarea
-    id: behaviour
+    id: actual
     attributes:
-      label: Actual behaviour
-      description: A clear and concise description of what actually happens.
+      label: What happened?
+      description: Copy the exact error text. Tell us if it occurs each time or only sometimes.
+    validations:
+      required: true
   - type: textarea
     id: expected
     attributes:
-      label: Expected behaviour
-      description: A clear and concise description of what you expected to happen.
+      label: What did you expect?
+    validations:
+      required: true
   - type: textarea
-    id: additional
+    id: changes
     attributes:
-      label: Additional info
-      description: Add any additional info you think might be helfpul.
+      label: Did it work before? What changed?
+      description: For example, the last version that worked, a new setting, or a package that you added.
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Logs, report, and screenshots
+      description: >-
+        For network problems, attach the file from Speed & Latency → Network Diagnostics → Download redacted report.
+        For other problems, copy the related lines from System → Logs. Read them before you post.
   - type: textarea
     id: diffconfig
     attributes:
-      label: Diffconfig
-      description: |
-        In case of a self-built image, please attach diffconfig.
-        ```./scripts/diffconfig.sh```
+      label: Build configuration for self-built images
+      description: If you built the image yourself, include the output of ./scripts/diffconfig.sh.
       render: text
   - type: checkboxes
-    id: terms
+    id: checks
     attributes:
-      label: Terms
-      description: By submitting this issue, you agree to the terms below.
+      label: Before you send
       options:
-        - label: I am reporting an issue for OpenWrt, not an unsupported fork.
+        - label: I searched the open and closed issues.
+          required: true
+        - label: I removed private data from the text, the files, and the screenshots.
           required: true

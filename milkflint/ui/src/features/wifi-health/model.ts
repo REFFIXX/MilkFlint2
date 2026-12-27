@@ -56,27 +56,23 @@ export interface WifiHealthSummary {
 
 const QUIET_MS = 60_000;
 
+/** By the signal alone: the rate is that of the last packet, and a device at rest sends those at the lowest one. */
 export function classifyClientLink(
   signal: number | undefined,
   noise: number | undefined,
-  txRateKbps: number | undefined,
-  rxRateKbps: number | undefined,
   inactiveMs?: number,
 ): ClientLinkAssessment {
   const snr = snrOf(signal, noise);
-  const txMbps = txRateKbps !== undefined ? Math.round(txRateKbps / 1000) : undefined;
-  const rxMbps = rxRateKbps !== undefined ? Math.round(rxRateKbps / 1000) : undefined;
-  const lowRate = txMbps !== undefined && txMbps < 72 && (rxMbps === undefined || rxMbps < 72);
 
   if (signal === undefined) {
     return {
       grade: 'unknown',
       snr,
       summary: 'Signal not reported yet.',
-      advice: 'Wait a moment for the radio to report signal and PHY rates.',
+      advice: 'Wait a moment for the radio to report the signal.',
     };
   }
-  if (signal >= -58 && (snr === undefined || snr >= 28) && !lowRate) {
+  if (signal >= -58 && (snr === undefined || snr >= 28)) {
     return {
       grade: 'strong',
       snr,
@@ -84,7 +80,7 @@ export function classifyClientLink(
       advice: 'No action needed.',
     };
   }
-  if (signal >= -70 && (snr === undefined || snr >= 18) && !lowRate) {
+  if (signal >= -70 && (snr === undefined || snr >= 18)) {
     return {
       grade: 'good',
       snr,
@@ -106,9 +102,7 @@ export function classifyClientLink(
     return {
       grade: 'weak',
       snr,
-      summary: lowRate
-        ? `Weak link (${String(signal)} dBm, ${String(txMbps)} Mbps TX) — device is holding onto a distant or congested radio.`
-        : `Weak signal (${String(signal)} dBm) — throughput may drop and latency can spike.`,
+      summary: `Weak signal (${String(signal)} dBm) — throughput may drop and latency can spike.`,
       advice: 'Move closer, switch to 2.4 GHz or another mesh AP, or enable 802.11k/v roaming + usteer.',
     };
   }

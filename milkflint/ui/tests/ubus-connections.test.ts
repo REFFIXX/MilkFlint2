@@ -13,8 +13,13 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../../package/milkflint/milkflint-ui/files/', import.meta.url));
 
-// one connection for the life of a short or single-run script, closed when it exits
-const HELD = new Set(['features/test-bench/cgi', 'features/test-bench/bin/bench-runner', 'features/test-bench/bin/bench-dns']);
+// one connection for the life of the script, closed when it exits (wifi-uplink is a service with that one)
+const HELD = new Set([
+  'features/wifi-uplink/bin/wifi-uplink',
+  'features/test-bench/cgi',
+  'features/test-bench/bin/bench-runner',
+  'features/test-bench/bin/bench-dns',
+]);
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

@@ -16,6 +16,7 @@ import { usePoll } from '@/hooks/use-poll';
 import { formatBitrate, formatBytes, formatNumber } from '@/lib/format';
 import { href } from '@/lib/router';
 import { getTrafficSnapshot, matchesFilter, type TrafficFilter, type TrafficSnapshot } from './api';
+import { CountryList } from './country-list';
 import { GlobeCanvas } from './globe-canvas';
 import { MapCanvas } from './map-canvas';
 import { PipelineCanvas } from './pipeline-canvas';
@@ -418,11 +419,11 @@ export function TrafficFlowPage(): ReactElement {
               <CardHeading title="Top countries" />
               <CardContent className="flex flex-col gap-2 pt-3">
                 {data.countries.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    {data.geoSource === 'none'
-                      ? 'GeoIP database unavailable on this router. Add a free MaxMind key in Firewall Log to enable world arcs.'
-                      : 'No geolocated public flows yet.'}
-                  </p>
+                  data.geoSource === 'none' ? (
+                    <CountryList state={data.geoFetch} />
+                  ) : (
+                    <p className="text-xs text-muted-foreground">No geolocated public flows yet.</p>
+                  )
                 ) : (
                   data.countries.slice(0, 8).map((c) => {
                     const pct = Math.max(4, Math.round((c.flows / maxCountry) * 100));
@@ -460,7 +461,7 @@ export function TrafficFlowPage(): ReactElement {
                 {data.asns.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
                     {data.geoSource === 'none'
-                      ? 'ASN labels require the bundled DB-IP Lite ASN database or a MaxMind key.'
+                      ? 'The names of the networks come with the country list, when the router has room for them.'
                       : 'No ASN data resolved yet.'}
                   </p>
                 ) : (

@@ -30,7 +30,7 @@ return {
 		},
 		set: {
 			args: { enabled: false, server: '', topic: '', token: '', token_set: false,
-				new_device: false, interface_down: false, internet_down: false, firmware: false, attack: false, weekly: false },
+				new_device: false, interface_down: false, internet_down: false, firmware: false, attack: false, weekly: false, public_address: false },
 			call: function(req) {
 				const a = req.args, c = notify.load();
 				if (type(a.enabled) != 'bool' || type(a.server) != 'string' || type(a.topic) != 'string' ||

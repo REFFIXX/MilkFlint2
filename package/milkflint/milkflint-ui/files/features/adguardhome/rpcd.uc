@@ -48,6 +48,40 @@ function enabled() {
 	return cursor().get('adguardhome', 'config', 'enabled') == '1';
 }
 
+// An AdGuard Home that its owner set up without this page, as MilkUI can meet one on an OpenWrt:
+// it runs, with a settings file of its own. OpenWrt starts a new package at once, so one without
+// that file is nobody's yet. It stays as it is: null when there is none.
+function theirs() {
+	if (enabled() || access(agh.CONFIG))
+		return null;
+	const pid = running_pid();
+	if (pid == null)
+		return null;
+	const args = split(readfile(`/proc/${pid}/cmdline`) ?? '', chr(0));
+	let file = cursor().get('adguardhome', 'config', 'config_file');
+	for (let i = 0; i < length(args); i++) {
+		const m = match(args[i], /^--config=(.+)$/s);
+		if (m)
+			file = m[1];
+		else if (args[i] == '--config' || args[i] == '-c')
+			file = args[i + 1];
+	}
+	const text = file ? readfile(file) : null;
+	const tree = text ? agh.yaml_parse(text) : null;
+	if (tree == null)
+		return null;
+	// "0.0.0.0:3000", or two settings in an older one
+	const http = agh.value(tree, 'http.address') ?? `${agh.value(tree, 'bind_host') ?? '0.0.0.0'}:${agh.value(tree, 'bind_port') ?? 3000}`;
+	const at = match(http, /^(.*):([0-9]+)$/s);
+	const any = at && (at[1] in [ '', '0.0.0.0', '[::]', '::' ]);
+	const local = at && match(at[1], /^(127\.|localhost$|\[?::1\]?$)/s);
+	return {
+		file,
+		url: (at && !local) ? `http://${any ? agh.lan_ip() : at[1]}:${at[2]}/` : null,
+		dns_port: int(agh.value(tree, 'dns.port') ?? 53)
+	};
+}
+
 // its statistics: one reply for every caller within 15 s
 function stats_reply() {
 	if (stats_raw && time() - stats_at < 15)
@@ -287,6 +321,12 @@ return {
 				const installed = agh.installed();
 				if (!installed)
 					return { installed: false };
+				const own = theirs();
+				if (own)
+					return {
+						installed: true, enabled: false, configured: false, running: true, theirs: own, mode: agh.router_mode(),
+						memory_kb: memory_kb(running_pid()), version: agh.package_version()
+					};
 				const text = readfile(agh.CONFIG);
 				const tree = text ? agh.yaml_parse(text) : null;
 				const users = filter(map(agh.value(tree, 'users') ?? [], (u) => u?.name), (n) => n != null && n != agh.API_USER);
@@ -352,6 +392,8 @@ return {
 			call: function(req) {
 				if (!agh.installed())
 					return { error: 'not_installed' };
+				if (theirs())
+					return { error: 'theirs' };
 				if (agh.router_mode() == 'ap')
 					return { error: 'access_point' };
 				if (readfile(agh.CONFIG) == null) {

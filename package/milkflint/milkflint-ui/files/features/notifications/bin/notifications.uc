@@ -6,7 +6,7 @@ import { chmod, mkdir, mkdtemp, open, readfile, rename, rmdir, unlink } from 'fs
 export const CONFIG = '/etc/milkflint/notifications.json';
 
 // Each alert, by its option in the settings, and if it is on for a new router.
-export const ALERTS = { new_device: true, internet_down: true, firmware: true, attack: true, weekly: true, interface_down: false };
+export const ALERTS = { new_device: true, internet_down: true, firmware: true, attack: true, weekly: true, interface_down: false, public_address: false };
 
 export function defaults() {
 	return { enabled: false, server: 'https://ntfy.sh', topic: '', token: '', ...ALERTS };

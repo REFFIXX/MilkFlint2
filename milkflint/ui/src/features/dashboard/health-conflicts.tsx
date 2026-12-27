@@ -5,6 +5,7 @@ import {
   CheckCircle2Icon,
   GaugeIcon,
   KeyRoundIcon,
+  RouterIcon,
   SparklesIcon,
   TriangleAlertIcon,
   WifiIcon,
@@ -128,7 +129,7 @@ export function FirstBootWizard({
             <XIcon className="size-4" />
           </Button>
         </div>
-        <div className={ap ? 'grid gap-2 sm:grid-cols-3' : 'grid gap-2 sm:grid-cols-2 xl:grid-cols-4'}>
+        <div className={ap ? 'grid gap-2 sm:grid-cols-2 xl:grid-cols-4' : 'grid gap-2 sm:grid-cols-2 xl:grid-cols-5'}>
           <a
             href={href('admin-password')}
             className="flex items-center gap-2 rounded-lg border bg-background/70 px-3 py-2 text-xs font-medium transition-colors hover:border-primary/50"
@@ -139,6 +140,13 @@ export function FirstBootWizard({
               <KeyRoundIcon className="size-4 shrink-0 text-warning" />
             )}
             <span>Admin password</span>
+          </a>
+          <a
+            href={href('mode')}
+            className="flex items-center gap-2 rounded-lg border bg-background/70 px-3 py-2 text-xs font-medium transition-colors hover:border-primary/50"
+          >
+            <RouterIcon className="size-4 shrink-0 text-muted-foreground" />
+            <span>{ap ? 'Access point' : 'Router or access point?'}</span>
           </a>
           <a
             href={href('time')}

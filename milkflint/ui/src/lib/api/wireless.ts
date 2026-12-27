@@ -71,6 +71,8 @@ const iwinfoInfo = z
     txpower: z.number().optional(),
     quality: z.number().optional(),
     quality_max: z.number().optional(),
+    /** dBm, of the network it has joined */
+    signal: z.number().optional(),
     noise: z.number().optional(),
     htmode: z.string().optional(),
     hwmode: z.string().optional(),

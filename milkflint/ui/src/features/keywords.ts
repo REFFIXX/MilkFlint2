@@ -7,12 +7,12 @@ import type { FeatureId } from './ids';
 export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   dashboard: 'overview status dashboard home',
   internet:
-    'wan pppoe dhcp vlan provider isp connection link speed duplex 2.5g phy port lan move wan port mt7531 switch usb modem phone tether 4g 5g lte sim apn mobile backup',
+    'wan pppoe dhcp vlan provider isp connection link speed duplex 2.5g phy port lan move wan port mt7531 switch usb modem phone tether 4g 5g lte sim apn mobile backup wwan hotspot repeater extender client wireless wisp travel hotel',
   dns: 'resolver nameserver doh dot quad9 cloudflare pi-hole encrypted',
   mode: 'access point ap bridge router mode',
   wifi: 'wireless ssid password network name channel band 2.4 5 ghz radio country transmit power dfs',
-  'wifi-guest': 'guest visitors qr isolation',
-  'wifi-iot': 'iot smart home plugs bulbs cameras hubs 2.4 ghz isolation qr',
+  'wifi-guest': 'guest visitors qr isolation vlan id trunk tagged',
+  'wifi-iot': 'iot smart home plugs bulbs cameras hubs 2.4 ghz isolation qr vlan id trunk tagged',
   'wifi-roaming': 'smooth roaming handoff access point fast transition 802.11r 802.11k 802.11v usteer mobility domain steering',
   'wifi-health': 'wifi health signal weak clients snr roaming steering disconnects link quality mesh radios',
   mesh: 'mesh 802.11s mesh11sd backhaul portal peer access point',
@@ -33,7 +33,8 @@ export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   'network-quality': 'ping jitter loss latency monitor quality',
   'network-diagnostics':
     'diagnostics ping traceroute nslookup dns lookup route table arp ndp neighbour neighbor wan health iperf iperf3 speed test',
-  notifications: 'notifications ntfy alert phone attack firmware event interface down device joined webhook push',
+  notifications:
+    'notifications ntfy alert phone public ip address change outage down attack firmware event interface down device joined webhook push',
   'burrow-vpn': 'burrow vpn wireguard mullvad proton nord rotation kill switch provider',
   tailscale: 'tailscale tailnet vpn wireguard login remote mesh subnet',
   cloudflared: 'cloudflare tunnel cloudflared argo zero trust token remote access expose cgnat',
@@ -54,7 +55,7 @@ export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   'dynamic-dns': 'dynamic dns dyndns ddns hostname domain cloudflare ddclient WAN changing address selfhosting',
   'wifi-driver':
     'airtime fairness twt target wake time spatial reuse bss colour mu edca mu-mimo mimo ofdma muru downlink uplink multicast dscp qos map beamforming driver',
-  tuning: 'flow offload packet steering rps cpu governor performance schedutil',
+  tuning: 'zram swap compressed memory ram low flow offload packet steering rps cpu governor performance schedutil',
   'usb-share': 'usb disk samba smb share mount storage dlna minidlna tizen tv media',
   'system-overview': 'hardware model firmware memory storage about',
   startup: 'init services init.d rc.local boot enable disable start stop restart reload daemon',

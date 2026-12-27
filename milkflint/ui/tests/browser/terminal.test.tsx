@@ -262,3 +262,31 @@ test('leaving the page keeps the shell', async () => {
   await cleanup();
   expect(router.calls.some((c) => c.endsWith(' close'))).toBe(false);
 });
+
+test('a font of this computer can be chosen, it stays, and icons come from a Nerd Font', async () => {
+  localStorage.removeItem('milkflint.terminal.font');
+  const fontOf = (): string => getComputedStyle(document.querySelector('.xterm-rows') ?? document.body).fontFamily;
+  const screen = await render(<TerminalPage />);
+  says(PROMPT);
+  await shows('root@Milk');
+  const usual = fontOf();
+  expect(usual).toContain('Symbols Nerd Font Mono');
+  expect(usual.endsWith('monospace')).toBe(true);
+
+  await screen.getByRole('button', { name: 'Font', exact: true }).click();
+  // a name with a quote cannot break out of the list
+  await screen.getByLabelText('Font of this computer').fill('My "Own; Font');
+  await screen.getByRole('button', { name: 'Use this font' }).click();
+  await expect.poll(fontOf).toBe(`"My Own Font", ${usual}`);
+  expect(router.typed).toBe('');
+  await cleanup();
+
+  const again = await render(<TerminalPage />);
+  await shows('root@Milk');
+  expect(fontOf()).toBe(`"My Own Font", ${usual}`);
+  await again.getByRole('button', { name: 'Font', exact: true }).click();
+  await again.getByLabelText('Font of this computer').fill('');
+  await again.getByRole('button', { name: 'Use this font' }).click();
+  await expect.poll(fontOf).toBe(usual);
+  expect(localStorage.getItem('milkflint.terminal.font')).toBeNull();
+});

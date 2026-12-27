@@ -21,6 +21,7 @@ interface PretendAdGuard {
   /** its web interface's address: by default on the host this page is at, as on the router's home address */
   url: string;
   calls: { method: string; args?: unknown }[];
+  theirs?: Api.AdGuardStatus['theirs'];
 }
 
 const SAME_HOST = `http://${window.location.hostname}:3000/`;
@@ -56,6 +57,7 @@ vi.mock('@/features/adguardhome/api', async (importOriginal) => {
         user: router.user,
         url: router.url,
         state: router.enabled ? 'active' : 'off',
+        ...(router.theirs === undefined ? {} : { theirs: router.theirs }),
         settings: [],
         networks: [],
       } as Api.AdGuardStatus),
@@ -195,4 +197,26 @@ test('opened at another address than AdGuard Home’s (Remote access, IPv6), it 
   await expect.element(screen.getByRole('button', { name: /Open AdGuard Home/ })).not.toBeInTheDocument();
   expect(open).not.toHaveBeenCalled();
   expect(router.calls).toEqual([]);
+});
+
+test('an AdGuard Home that its owner set up is shown as running, and never set up a second time', async () => {
+  router.configured = false;
+  router.enabled = false;
+  router.running = true;
+  router.theirs = { file: '/etc/adguardhome/adguardhome.yaml', url: 'http://192.168.10.2:3000/', dns_port: 53 };
+  try {
+    const screen = await render(
+      <TooltipProvider>
+        <AdGuardHomePage />
+      </TooltipProvider>,
+    );
+    await expect.element(screen.getByRole('heading', { name: 'Your own AdGuard Home is running' })).toBeVisible();
+    await expect
+      .element(screen.getByRole('link', { name: 'Open AdGuard Home' }))
+      .toHaveAttribute('href', 'http://192.168.10.2:3000/');
+    await expect.element(screen.getByText(/Not set up yet|unfiltered/)).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('switch')).not.toBeInTheDocument();
+  } finally {
+    delete router.theirs;
+  }
 });

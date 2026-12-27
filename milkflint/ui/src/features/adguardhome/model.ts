@@ -36,6 +36,15 @@ export type Tone = 'success' | 'warning' | 'muted' | 'info';
 
 /** Its state as a badge and a sentence. */
 export function describeState(s: AdGuardStatus): { tone: Tone; label: string; text: string } {
+  if (s.theirs !== undefined)
+    return {
+      tone: 'success',
+      label: 'Your own',
+      text:
+        s.theirs.dns_port === 53
+          ? 'It was set up without this page and answers lookups on this router. Nothing here changes it.'
+          : `It was set up without this page and answers lookups on port ${String(s.theirs.dns_port)}. Nothing here changes it.`,
+    };
   const state: State = s.enabled === true ? (s.state ?? 'starting') : 'off';
   if (s.mode === 'ap')
     return { tone: 'muted', label: 'Not used', text: 'In access point mode the main router answers your devices’ DNS lookups.' };

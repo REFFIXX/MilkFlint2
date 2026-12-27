@@ -1,6 +1,6 @@
 import { bool, type Change, list, type Section, str } from '@/lib/api/uci';
 import { ifaceRadios, isMloIface } from '@/lib/wifi-iface';
-import { isGuestIface } from '../wifi-guest/guest';
+import { GUEST_IDS, type GuestId, guestApsByRadio, guestLabels, isGuestIface } from '../wifi-guest/guest';
 
 export interface ApIface {
   name: string;
@@ -21,6 +21,10 @@ export interface RoamingForm {
   ieee80211k: boolean;
   bssTransition: boolean;
   usteer: boolean;
+  /** The guest and IoT networks with roaming. */
+  guests: GuestId[];
+  /** They are one network on every access point (a VLAN), so a device keeps its address and may use Fast Transition. */
+  guestsShared: boolean;
 }
 
 const isAp = (s: Section): boolean => s['.type'] === 'wifi-iface' && (str(s, 'mode') ?? 'ap') === 'ap';
@@ -53,6 +57,22 @@ export function mloApIfaces(wireless: Section[]): ApIface[] {
       device: ifaceRadios(s).join(' '),
       disabled: bool(s, 'disabled'),
     }));
+}
+
+export interface GuestRoaming {
+  id: GuestId;
+  label: string;
+  ssid: string;
+}
+
+/** The guest and IoT networks that have an access point here, each with a switch of its own. */
+export function guestNetworks(wireless: Section[], milkflint: Section[]): GuestRoaming[] {
+  const labels = guestLabels(milkflint);
+  return GUEST_IDS.flatMap((id) => {
+    const aps = guestApsByRadio(wireless, id).all;
+    const ap = aps.find((s) => !bool(s, 'disabled')) ?? aps[0];
+    return ap === undefined ? [] : [{ id, label: labels[id], ssid: str(ap, 'ssid') ?? '' }];
+  });
 }
 
 function roamingMeta(milkflint: Section[]): Section | undefined {
@@ -100,6 +120,8 @@ export function readForm(wireless: Section[], usteer: Section[], milkflint: Sect
     ieee80211k: bool(sample, 'ieee80211k'),
     bssTransition: bool(sample, 'bss_transition'),
     usteer: readUsteerEnabled(usteer),
+    guests: GUEST_IDS.filter((id) => guestApsByRadio(wireless, id).all.some(hadRoaming)),
+    guestsShared: GUEST_IDS.some((id) => guestApsByRadio(wireless, id).all.some((s) => bool(s, 'ieee80211r'))),
   };
 }
 
@@ -220,6 +242,31 @@ export function toChanges(form: RoamingForm, wireless: Section[], usteer: Sectio
         config: 'wireless',
         section: ap.name,
         values: { ieee80211r: '0', ieee80211k: '0', bss_transition: '0' },
+      });
+    }
+  }
+
+  // The guest and IoT networks: the same parts as the main Wi-Fi has, or all of
+  // them while it has none. A roaming ID typed in is for the main Wi-Fi only.
+  // Fast Transition keeps the address of a device, which is wrong on the next
+  // router when that has a guest network of its own: then only 802.11k and v.
+  const parts = form.ieee80211r || form.ieee80211k || form.bssTransition;
+  const fast = form.guestsShared && (!parts || form.ieee80211r);
+  const hints = !parts || (!fast && !form.ieee80211k && !form.bssTransition);
+  const guestValues = {
+    ieee80211r: fast ? '1' : '0',
+    ieee80211k: hints || form.ieee80211k ? '1' : '0',
+    bss_transition: hints || form.bssTransition ? '1' : '0',
+  };
+  for (const id of GUEST_IDS) {
+    const on = form.guests.includes(id);
+    for (const ap of guestApsByRadio(wireless, id).all) {
+      if (!on && !hadRoaming(ap)) continue;
+      changes.push({
+        op: 'set',
+        config: 'wireless',
+        section: ap['.name'],
+        values: on ? guestValues : { ieee80211r: '0', ieee80211k: '0', bss_transition: '0' },
       });
     }
   }

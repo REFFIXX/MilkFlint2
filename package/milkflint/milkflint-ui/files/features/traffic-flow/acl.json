@@ -5,6 +5,11 @@
 			"ubus": {
 				"milkflint.trafficflow": [ "snapshot" ]
 			}
+		},
+		"write": {
+			"ubus": {
+				"milkflint.trafficflow": [ "get_geo" ]
+			}
 		}
 	}
 }

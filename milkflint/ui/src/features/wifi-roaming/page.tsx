@@ -24,6 +24,7 @@ import { bandOf } from '@/lib/api/wireless';
 import { getRoamingStatus, reloadRoaming } from './api';
 import { supports25RoamingMesh } from './compat';
 import {
+  guestNetworks,
   listApIfaces,
   mloApIfaces,
   type RoamingForm,
@@ -98,6 +99,7 @@ export function WifiRoamingPage(): ReactElement {
   const domainError = current === undefined ? undefined : validateMobilityDomain(current.mobilityDomain);
   const selectionError = current === undefined ? undefined : validateSelection(current);
   const aps = data === undefined ? [] : listApIfaces(data.wireless);
+  const guests = data === undefined ? [] : guestNetworks(data.wireless, data.milkflint);
   const mloAps = data === undefined ? [] : mloApIfaces(data.wireless);
 
   if (error !== undefined && data === undefined) {
@@ -152,7 +154,7 @@ export function WifiRoamingPage(): ReactElement {
               id={`${id}-smooth`}
               label="Smooth roaming"
               {...explain(
-                'One switch for everything that makes the change between access points quick. It turns on Fast Transition (802.11r), neighbour reports (802.11k), hints to change (802.11v), and steering (usteer) on all your networks, except the guest networks. If an old device can no longer join, turn off Fast Transition under More settings.',
+                'One switch for everything that makes the change between access points quick. It turns on Fast Transition (802.11r), neighbour reports (802.11k), hints to change (802.11v), and steering (usteer) on all your networks. Guest and IoT networks have a switch of their own. If an old device can no longer join, turn off Fast Transition under More settings.',
                 [
                   'wireless.@wifi-iface.ieee80211r',
                   'wireless.@wifi-iface.ieee80211k',
@@ -194,6 +196,50 @@ export function WifiRoamingPage(): ReactElement {
                   </button>
                 </p>
               </Note>
+            )}
+            {guests.map((g) => (
+              <Field
+                key={g.id}
+                id={`${id}-${g.id}`}
+                label={`Roaming on ${g.label}`}
+                {...explain(
+                  `The same for the devices on ${g.ssid === '' ? g.label : g.ssid}. Your other access points need this network too, with the same name and password. If a smart-home device can no longer join, turn this off.`,
+                  ['wireless.@wifi-iface.ieee80211r', 'wireless.@wifi-iface.ieee80211k', 'wireless.@wifi-iface.bss_transition'],
+                  { recommended: 'Off, unless another access point has this network' },
+                )}
+              >
+                <Switch
+                  id={`${id}-${g.id}`}
+                  checked={current.guests.includes(g.id)}
+                  onCheckedChange={(v) => {
+                    set(
+                      'guests',
+                      v
+                        ? guests.map((x) => x.id).filter((x) => x === g.id || current.guests.includes(x))
+                        : current.guests.filter((x) => x !== g.id),
+                    );
+                  }}
+                />
+              </Field>
+            ))}
+            {guests.some((g) => current.guests.includes(g.id)) && (
+              <Field
+                id={`${id}-guests-shared`}
+                label="One guest network on all routers"
+                {...explain(
+                  'Turn this on when a VLAN joins the guest and IoT networks of your routers, so a device keeps its address when it moves. It then gets Fast Transition (802.11r) too. With a separate guest network on each router, leave it off: a device then joins the next router anew and gets an address that works there.',
+                  ['wireless.@wifi-iface.ieee80211r'],
+                  { recommended: 'Off, unless a VLAN joins them' },
+                )}
+              >
+                <Switch
+                  id={`${id}-guests-shared`}
+                  checked={current.guestsShared}
+                  onCheckedChange={(v) => {
+                    set('guestsShared', v);
+                  }}
+                />
+              </Field>
             )}
             {status?.wpadFull === false && (
               <p className="text-sm text-warning">
@@ -433,6 +479,7 @@ export function WifiRoamingPage(): ReactElement {
 
       <ApplyStatus state={state} />
       <SaveBar
+        canTry
         visible={dirty}
         busy={state.phase === 'applying'}
         invalid={loading || domainError !== undefined || selectionError !== undefined || !data.compatible}

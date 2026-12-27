@@ -1,6 +1,7 @@
 // Pieces both VPN pages use: a line of what a setting does (a tick or a
 // cross), the data a tunnel has carried each way, an answer cell, and what
 // shows when the image has no WireGuard.
+import { NeedsPackage } from '@/components/needs-package';
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, ChevronRightIcon, PackageXIcon, XIcon } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -54,22 +55,29 @@ export function Cell({ title, status, children }: { title: string; status: React
   );
 }
 
-export function NoWireGuard(): ReactElement {
+export function NoWireGuard({ onDone }: { onDone: () => void }): ReactElement {
   return (
-    <Alert>
-      <PackageXIcon />
-      <AlertTitle>WireGuard isn’t installed</AlertTitle>
-      <AlertDescription>
-        <p>
-          This router’s image has no WireGuard (kmod-wireguard and wireguard-tools), or not the VPN pages’ part of the web
-          interface. MilkFlint’s releases include both: upgrade to get them.
-        </p>
-        <Button size="sm" className="mt-2" asChild>
-          <a href={href('upgrade')}>
-            Upgrade <ChevronRightIcon />
-          </a>
-        </Button>
-      </AlertDescription>
-    </Alert>
+    <NeedsPackage
+      page="wireguard"
+      name="WireGuard"
+      what="WireGuard is a fast and safe VPN, for a way home from outside and for a VPN provider."
+      onDone={onDone}
+    >
+      <Alert>
+        <PackageXIcon />
+        <AlertTitle>WireGuard isn’t installed</AlertTitle>
+        <AlertDescription>
+          <p>
+            This router’s image has no WireGuard (kmod-wireguard and wireguard-tools), or not the VPN pages’ part of the web
+            interface. MilkFlint’s releases include both: upgrade to get them.
+          </p>
+          <Button size="sm" className="mt-2" asChild>
+            <a href={href('upgrade')}>
+              Upgrade <ChevronRightIcon />
+            </a>
+          </Button>
+        </AlertDescription>
+      </Alert>
+    </NeedsPackage>
   );
 }

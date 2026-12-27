@@ -13,7 +13,20 @@ import { keyError } from '../wifi/security';
 import { defaultGuestLabel, type GuestId, guestBridge, isIotNetwork } from './guest';
 
 /** Where a new guest network's addresses start. */
-export const ADDRESSES = ['192.168.9.1', '192.168.10.1', '192.168.20.1', '192.168.99.1', '10.99.0.1', '10.98.0.1'];
+export const ADDRESSES = [
+  '192.168.9.1',
+  '192.168.10.1',
+  '192.168.20.1',
+  '192.168.99.1',
+  '10.99.0.1',
+  '10.98.0.1',
+  '192.168.30.1',
+  '192.168.40.1',
+  '192.168.50.1',
+  '192.168.60.1',
+  '10.97.0.1',
+  '10.96.0.1',
+];
 export const PREFIX = 24;
 
 /** What a network is for decides what it starts with; after that, it's all settings. */

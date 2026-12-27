@@ -14,6 +14,7 @@ import { SeriesSwatch } from '@/components/charts/series-swatch';
 import { seriesDash } from '@/components/charts/series';
 import { Field } from '@/components/field';
 import { PageHeader } from '@/components/layout/page-header';
+import { NeedsPackage } from '@/components/needs-package';
 import { Note } from '@/components/note';
 import { FormSkeleton, LoadError } from '@/components/page-states';
 import { SaveBar } from '@/components/save-bar';
@@ -422,14 +423,21 @@ export function DataStatisticsPage(): ReactElement {
       <div className="flex flex-col gap-4">
         <ApplyStatus state={state} />
         {!installed ? (
-          <Card className="px-5 py-5">
-            <Note tone="warning" icon={<PackageXIcon />} title="Not in this firmware">
-              <p>Counting needs the nlbwmon package, which isn’t in this firmware.</p>
-              <GoLink href={href('upgrade')} className="mt-2">
-                Upgrade the firmware
-              </GoLink>
-            </Note>
-          </Card>
+          <NeedsPackage
+            page="data-statistics"
+            name="Data Usage"
+            what="A small counter (nlbwmon) adds up what each device uses."
+            onDone={onApplied}
+          >
+            <Card className="px-5 py-5">
+              <Note tone="warning" icon={<PackageXIcon />} title="Not in this firmware">
+                <p>Counting needs the nlbwmon package, which isn’t in this firmware.</p>
+                <GoLink href={href('upgrade')} className="mt-2">
+                  Upgrade the firmware
+                </GoLink>
+              </Note>
+            </Card>
+          </NeedsPackage>
         ) : off ? (
           <Card className="px-5 py-5">
             <Note tone="info" icon={<ChartColumnIcon />} title="Data Usage is off">

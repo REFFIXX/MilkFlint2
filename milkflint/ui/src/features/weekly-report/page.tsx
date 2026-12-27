@@ -50,7 +50,8 @@ function WeekCards({ week, before, names }: { week: Week; before: Week | undefin
             : `${formatNumber(week.outages.length)} ${week.outages.length === 1 ? 'outage' : 'outages'}, ${formatDuration(week.offline)} in total`}
         </AnswerCell>
         <AnswerCell title="Blocked" value={<Figure>{formatNumber(blocked)}</Figure>}>
-          {formatNumber(week.firewall)} by banIP, {formatNumber(week.dns_blocked)} by AdGuard Home
+          {formatNumber(week.firewall)} by banIP
+          {week.dns > 0 && `, ${formatNumber(week.dns_blocked)} by AdGuard Home`}
         </AnswerCell>
         <AnswerCell title="New devices" value={<Figure>{formatNumber(week.new_devices.length)}</Figure>}>
           {week.new_devices.length === 0 ? 'Nothing new connected' : 'Connected for the first time'}

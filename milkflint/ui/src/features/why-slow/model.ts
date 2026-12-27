@@ -171,6 +171,9 @@ function busyCheck(m: Measured): Check {
   return { ...base, state: 'ok', text: `No. ${formatBitrate(m.down)} down and ${formatBitrate(m.up)} up now.${most}` };
 }
 
+/** Bits a second to a device: less than the slowest usual link of Wi-Fi 4. */
+const SLOW_LINK = 72e6;
+
 function deviceCheck(d: SlowDevice): Check {
   const base = { id: 'device', title: d.name } as const;
   if (d.limitDown !== '' || d.limitUp !== '') {
@@ -189,12 +192,13 @@ function deviceCheck(d: SlowDevice): Check {
   const w = d.wifi;
   if (w === undefined) return { ...base, state: 'ok', text: 'It is on a cable, so the Wi-Fi is not the reason.' };
   const noise = w.signal !== undefined && w.snr !== undefined ? w.signal - w.snr : undefined;
-  const { grade } = classifyClientLink(w.signal, noise, w.toDevice === undefined ? undefined : w.toDevice / 1000, undefined);
+  const { grade } = classifyClientLink(w.signal, noise);
   const seen = `${w.band ?? 'Wi-Fi'}, signal ${w.signal === undefined ? 'unknown' : `${String(w.signal)} dBm`}${w.toDevice === undefined ? '' : `, link ${formatBitrate(w.toDevice)}`}`;
   if (grade === 'unknown') return { ...base, state: 'unknown', text: 'The router doesn’t know its signal yet.' };
-  if (grade === 'strong' || grade === 'good') return { ...base, state: 'ok', text: `Its Wi-Fi is good (${seen}).` };
-  // a strong signal at a low speed is often a device that saves power, or an old one
-  const near = w.signal !== undefined && w.signal >= -65;
+  const good = grade === 'strong' || grade === 'good';
+  // a good signal at a low speed is often a device that saves power, or an old one
+  const near = good && w.toDevice !== undefined && w.toDevice < SLOW_LINK;
+  if (good && !near) return { ...base, state: 'ok', text: `Its Wi-Fi is good (${seen}).` };
   return {
     ...base,
     state: grade === 'poor' ? 'bad' : 'warning',

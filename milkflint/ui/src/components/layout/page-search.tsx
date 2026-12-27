@@ -6,6 +6,8 @@ import { type PageMatch, searchPages } from '@/features/search';
 import type { Feature } from '@/features/types';
 import { useDevice } from '@/lib/device';
 import { useRouterMode } from '@/lib/router-mode';
+import { type LuciApp, luciApps } from '@/features/luci-access/apps';
+import { sections } from '@/features/sections';
 import { cn } from '@/lib/utils';
 import { useDecorativeIcons } from '@/lib/presentation';
 
@@ -33,7 +35,16 @@ export function PageSearch({
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useId();
-  const results = useMemo(() => searchPages(query, pages, groupOf), [query, pages]);
+  // the LuCI apps of this router ("podkop") are found too, and lead to where they open
+  const [apps, setApps] = useState<LuciApp[]>();
+  const parts = useMemo(
+    () => [
+      ...sections,
+      ...(apps ?? []).map((app) => ({ page: 'luci-access' as const, id: '', title: app.title, keywords: `${app.id} luci app` })),
+    ],
+    [apps],
+  );
+  const results = useMemo(() => searchPages(query, pages, groupOf, undefined, parts), [query, pages, parts]);
   const open = query.trim() !== '';
 
   useEffect(() => {
@@ -81,6 +92,9 @@ export function PageSearch({
         aria-controls={list}
         aria-activedescendant={open && results[active] !== undefined ? `${list}-${String(active)}` : undefined}
         placeholder="Find a page"
+        onFocus={() => {
+          if (apps === undefined) void luciApps().then(setApps);
+        }}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
@@ -124,7 +138,7 @@ export function PageSearch({
           {results.length === 0 && <p className="px-2.5 py-2 text-sm text-muted-foreground">No page matches “{query.trim()}”</p>}
           {results.map((r, i) => (
             <div
-              key={r.href}
+              key={`${r.href} ${r.section?.title ?? ''}`}
               id={`${list}-${String(i)}`}
               role="option"
               tabIndex={-1}

@@ -2,15 +2,15 @@
 // part of each in its usual place: an interface on a bridge of its own
 // (Network → Interfaces), a DHCP pool (DHCP and DNS), a firewall zone that
 // may only go out to the internet (Network → Firewall), and an access point
-// on each band (Network → Wireless). There can be up to three, each named
+// on each band (Network → Wireless). There can be up to eight, each named
 // after its interface: guest (the first, as the page has always made it),
-// guest2 and guest3. Shared by the Wi-Fi, SQM and Firewall pages, which
+// guest2 and so on. Shared by the Wi-Fi, SQM and Firewall pages, which
 // leave the guest networks' parts out of their own settings.
 import { bool, list, type Section, str } from '@/lib/api/uci';
 import { ifaceOnRadio, ifaceRadios, isMloIface } from '@/lib/wifi-iface';
 
 /** The guest networks' interface names, in the order they're offered. */
-export const GUEST_IDS = ['guest', 'guest2', 'guest3'] as const;
+export const GUEST_IDS = ['guest', 'guest2', 'guest3', 'guest4', 'guest5', 'guest6', 'guest7', 'guest8'] as const;
 export type GuestId = (typeof GUEST_IDS)[number];
 
 export function isGuestNetwork(name: string | undefined): name is GuestId {
@@ -41,7 +41,7 @@ export function guestLabels(milkflint: readonly Section[]): Record<GuestId, stri
     if (set !== undefined && set !== '') return set;
     return str(meta, 'kind') === 'devices' ? 'Smart home' : defaultGuestLabel(id);
   };
-  return { guest: label('guest'), guest2: label('guest2'), guest3: label('guest3') };
+  return Object.fromEntries(GUEST_IDS.map((id) => [id, label(id)])) as Record<GuestId, string>;
 }
 
 /**

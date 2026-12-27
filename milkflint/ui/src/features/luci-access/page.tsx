@@ -19,6 +19,7 @@ import { Switch } from '@/components/ui/switch';
 import { useLoad } from '@/hooks/use-load';
 import { call } from '@/lib/ubus';
 import { errorMessage } from '@/lib/utils';
+import { type LuciApp, luciApps } from './apps';
 import { LanguageField } from './language';
 
 const statusSchema = z.object({
@@ -31,19 +32,7 @@ const statusSchema = z.object({
   start: z.enum(['milkflint', 'luci']).nullish(),
 });
 
-const appSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  path: z.string(),
-  file: z.string().optional(),
-});
-
-const appsSchema = z.object({
-  apps: z.array(appSchema),
-});
-
 type LuciStatus = z.output<typeof statusSchema>;
-type LuciApp = z.output<typeof appSchema>;
 type TimerChoice = '60' | '1440' | '0';
 
 interface Loaded {
@@ -52,11 +41,8 @@ interface Loaded {
 }
 
 async function loadLuci(): Promise<Loaded> {
-  const [status, appsRes] = await Promise.all([
-    call('milkflint.luci', 'status', {}, statusSchema),
-    call('milkflint.luci', 'apps', {}, appsSchema).catch(() => ({ apps: [] })),
-  ]);
-  return { status, apps: appsRes.apps };
+  const [status, apps] = await Promise.all([call('milkflint.luci', 'status', {}, statusSchema), luciApps()]);
+  return { status, apps };
 }
 
 function inferChoice(status: LuciStatus | undefined): TimerChoice {
@@ -116,7 +102,7 @@ export function LuciAccessPage(): ReactElement {
   }, [status?.expired, on]);
 
   const toggle = useCallback(
-    async (enable: boolean, minutes = Number(duration)): Promise<void> => {
+    async (enable: boolean, minutes = Number(duration)): Promise<boolean> => {
       setBusy(true);
       setFailed(undefined);
       setNotice(undefined);
@@ -125,6 +111,7 @@ export function LuciAccessPage(): ReactElement {
         const next = await call('milkflint.luci', enable ? 'enable' : 'disable', enable ? { minutes } : {}, statusSchema);
         if (next.error !== undefined && next.error !== '') {
           setFailed(next.error);
+          return false;
         } else {
           setLocalStatus(next);
           setNowMs(Date.now());
@@ -136,8 +123,10 @@ export function LuciAccessPage(): ReactElement {
               : 'LuCI Access disabled.',
           );
         }
+        return true;
       } catch (err) {
         setFailed(errorMessage(err));
+        return false;
       } finally {
         setBusy(false);
       }
@@ -167,6 +156,27 @@ export function LuciAccessPage(): ReactElement {
     } finally {
       setBusy(false);
     }
+  };
+
+  // One press for an app while LuCI Access is off: on for an hour, then the app.
+  const openApp = async (app: LuciApp): Promise<void> => {
+    // opened by the click itself: a browser blocks a window that comes later
+    const tab = window.open('', '_blank');
+    if (!(await toggle(true, 60))) {
+      tab?.close();
+      return;
+    }
+    const address = `/cgi-bin/luci/${app.path}`;
+    for (let i = 0; i < 20; i++) {
+      await new Promise((done) => window.setTimeout(done, 1000));
+      // while the web server restarts there is no answer, and before that LuCI's address leads back here
+      const answer = await fetch('/cgi-bin/luci/', { redirect: 'manual', cache: 'no-store' }).catch(() => undefined);
+      if (answer !== undefined && answer.type !== 'opaqueredirect') break;
+    }
+    if (tab !== null) {
+      tab.opener = null;
+      tab.location.href = address;
+    } else window.location.assign(address);
   };
 
   const timerLabel = on ? formatUntil(status.until, nowMs) : undefined;
@@ -299,9 +309,9 @@ export function LuciAccessPage(): ReactElement {
                 description={
                   apps.length === 0
                     ? 'No third-party LuCI apps installed.'
-                    : on
+                    : on || beside
                       ? 'Jump straight to a third-party app without hunting through LuCI menus.'
-                      : 'Turn on LuCI Access above to launch these installed third-party apps.'
+                      : 'Press one to open it. LuCI Access goes on for an hour, and then off again by itself.'
                 }
                 action={
                   apps.length > 0 ? (
@@ -314,7 +324,7 @@ export function LuciAccessPage(): ReactElement {
               {apps.length > 0 && (
                 <CardContent className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                   {apps.map((app) =>
-                    on ? (
+                    on || beside ? (
                       <a
                         key={app.path}
                         href={`/cgi-bin/luci/${app.path}`}
@@ -329,13 +339,19 @@ export function LuciAccessPage(): ReactElement {
                         <ExternalLinkIcon className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
                       </a>
                     ) : (
-                      <div
+                      <button
                         key={app.path}
-                        className="flex items-center gap-2.5 rounded-lg border border-dashed bg-muted/20 p-3 text-sm text-muted-foreground"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void openApp(app)}
+                        className="group flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed bg-muted/20 p-3 text-left text-sm transition-colors hover:border-primary/50 hover:bg-accent/60 disabled:cursor-wait disabled:opacity-60"
                       >
-                        <AppWindowIcon className="size-4 shrink-0" />
-                        <span className="truncate font-medium">{app.title}</span>
-                      </div>
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <AppWindowIcon className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+                          <span className="truncate font-medium">{app.title}</span>
+                        </span>
+                        <ExternalLinkIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                      </button>
                     ),
                   )}
                 </CardContent>

@@ -56,6 +56,33 @@ export function save(path, state) {
 	return true;
 };
 
+// An address that the internet can reach, and not one of a network at home, of a
+// provider that shares one among many (100.64/10), or of the router itself.
+export function is_public(ip) {
+	const p = map(match(ip ?? '', /^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$/s) ?? [], (n) => +n);
+	if (!length(p) || length(filter(slice(p, 1), (n) => n > 255)))
+		return false;
+	const a = p[1], b = p[2];
+	return a > 0 && a < 224 && a != 10 && a != 127 && !(a == 172 && b >= 16 && b < 32) && !(a == 192 && b == 168) &&
+		!(a == 169 && b == 254) && !(a == 100 && b >= 64 && b < 128);
+};
+
+// Notes the public address of each line with a default route, and gives those
+// that changed: [ { line, before, now } ]. A line that is away keeps the last
+// one it had, so an outage that brings a new address is told too.
+export function moved(known, interfaces) {
+	const out = [];
+	for (let i in interfaces ?? []) {
+		const ip = i['ipv4-address']?.[0]?.address;
+		if (!i.up || !is_public(ip) || !length(filter(i.route ?? [], (r) => r.target == '0.0.0.0' && r.mask == 0)))
+			continue;
+		if (known[i.interface] != null && known[i.interface] != ip)
+			push(out, { line: i.interface, before: known[i.interface], now: ip });
+		known[i.interface] = ip;
+	}
+	return out;
+};
+
 // What a counter grew by. A counter that is smaller than before began again.
 export function grown(before, now) {
 	if (before == null)

@@ -3,17 +3,17 @@ import { test } from 'node:test';
 import { classifyClientLink, explainWifiEvent, summarizeWifiHealth } from '@/features/wifi-health/model';
 
 test('classifyClientLink separates strong, good, weak, and poor links', () => {
-  const strong = classifyClientLink(-52, -92, 1200_000, 1200_000);
+  const strong = classifyClientLink(-52, -92);
   assert.equal(strong.grade, 'strong');
   assert.equal(strong.snr, 40);
 
-  const good = classifyClientLink(-66, -90, 400_000, 300_000);
+  const good = classifyClientLink(-66, -90);
   assert.equal(good.grade, 'good');
 
-  const weak = classifyClientLink(-75, -90, 48_000, 36_000);
+  const weak = classifyClientLink(-75, -90);
   assert.equal(weak.grade, 'weak');
 
-  const poor = classifyClientLink(-84, -90, 12_000, 6_000);
+  const poor = classifyClientLink(-84, -90);
   assert.equal(poor.grade, 'poor');
 });
 
@@ -47,7 +47,7 @@ test('explainWifiEvent translates roaming, steering, disconnect, and radar lines
 test('summarizeWifiHealth flags weak clients, failed radios, and missing 11k/v under usteer', () => {
   const summary = summarizeWifiHealth({
     radios: [{ radio: 'radio1', band: '5g', up: false, retryFailed: true }],
-    assessments: [classifyClientLink(-83, -90, 12_000, 6_000)],
+    assessments: [classifyClientLink(-83, -90)],
     ifaces: [
       { name: 'default_radio1', ssid: 'Milk', disabled: false, ieee80211r: true, ieee80211k: false, bss_transition: true },
     ],
@@ -83,9 +83,16 @@ test('the lines of a real move from one access point to another', () => {
 });
 
 test('a weak device that went quiet has moved or sleeps, and is no weak client', () => {
-  assert.equal(classifyClientLink(-88, -92, 7000, 1000, 500).grade, 'poor');
-  const quiet = classifyClientLink(-88, -92, 7000, 1000, 130_000);
+  assert.equal(classifyClientLink(-88, -92, 500).grade, 'poor');
+  const quiet = classifyClientLink(-88, -92, 130_000);
   assert.equal(quiet.grade, 'unknown');
   assert.match(quiet.summary, /2 min/);
-  assert.equal(classifyClientLink(-50, -92, 200_000, 200_000, 130_000).grade, 'strong');
+  assert.equal(classifyClientLink(-50, -92, 130_000).grade, 'strong');
+});
+
+test('a strong signal is strong, also at the edge of what the grades take', () => {
+  // two devices at rest, with 6 Mbps as their last rate, were "Weak" at -32 and -37 dBm
+  assert.equal(classifyClientLink(-32, -81).grade, 'strong');
+  assert.equal(classifyClientLink(-37, -81).grade, 'strong');
+  assert.equal(classifyClientLink(-71, -92).grade, 'weak');
 });

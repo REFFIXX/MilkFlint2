@@ -63,7 +63,7 @@ const sampleData: Api.WifiHealthData = {
       generation: 6,
       connectedSeconds: 420,
       inactiveMs: 120,
-      assessment: classifyClientLink(-77, -92, 54_000, 48_000),
+      assessment: classifyClientLink(-77, -92),
     },
   ],
   events: [

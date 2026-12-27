@@ -106,8 +106,8 @@ test('a save that is one call to the router is watched too', async () => {
   mock.timers.tick(0);
   await flush();
   assert.equal(await saved, 'ok');
-  assert.deepEqual(calls, ['arm']);
+  assert.deepEqual(calls, ['status', 'arm']);
   mock.timers.tick(8000);
   await flush();
-  assert.deepEqual(calls, ['arm', 'confirm']);
+  assert.deepEqual(calls, ['status', 'arm', 'confirm']);
 });

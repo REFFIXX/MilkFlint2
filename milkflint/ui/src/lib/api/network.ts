@@ -173,6 +173,7 @@ export function isUplinkInterface(name: string): boolean {
     name === 'modem_4' ||
     name === 'modem_6' ||
     name === 'wwan' ||
+    name.startsWith('wwan_') ||
     name === 'loopback' ||
     name === 'lo'
   );

@@ -2,9 +2,11 @@
 # Alerts to a server that is inside the VM (network.sh), and the week that the
 # router adds up. The last release has fewer alerts: new ones get their defaults.
 on() {
-	ubus call milkflint.notifications set '{"enabled":true,"server":"http://11.22.33.1/cgi-bin","topic":"ntfy","token":"","token_set":false,"new_device":true,"interface_down":false,"internet_down":true,"firmware":false,"attack":true,"weekly":true}' >/dev/null 2>&1
+	local base='"enabled":true,"server":"http://11.22.33.1/cgi-bin","topic":"ntfy","token":"","token_set":false,"new_device":true,"interface_down":false' more
 	# the last release does not know the new ones
-	[ "$(rpc milkflint.notifications get @.enabled)" = true ] || ubus call milkflint.notifications set '{"enabled":true,"server":"http://11.22.33.1/cgi-bin","topic":"ntfy","token":"","token_set":false,"new_device":true,"interface_down":false}' >/dev/null
+	for more in ',"internet_down":true,"firmware":false,"attack":true,"weekly":true,"public_address":true' ',"internet_down":true,"firmware":false,"attack":true,"weekly":true' ''; do
+		[ "$(rpc milkflint.notifications get @.enabled)" = true ] || ubus call milkflint.notifications set "{$base$more}" >/dev/null 2>&1
+	done
 }
 message() { grep -qF "$1" /tmp/isp/messages; }
 check() {

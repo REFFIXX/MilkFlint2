@@ -82,6 +82,17 @@ function ensure_fw_defaults() {
 		system('uci -q set firewall.defaults=defaults');
 }
 
+// The memory, and the part of it that zram-swap keeps compressed; in MB.
+function memory() {
+	const total = match(readfile('/proc/meminfo') ?? '', /MemTotal:[ \t]+([0-9]+)/);
+	const zram = match(readfile('/proc/swaps') ?? '', /\/dev\/zram[0-9]+[ \t]+[a-z]+[ \t]+([0-9]+)[ \t]+([0-9]+)/);
+	return {
+		total: int(+(total?.[1] ?? 0) / 1024),
+		zram: zram ? int(+zram[1] / 1024) : 0,
+		zram_used: zram ? int(+zram[2] / 1024) : 0,
+	};
+}
+
 function status() {
 	const ct_saved = sh('uci -q get milkflint.tuning.conntrack_max');
 	return {
@@ -97,6 +108,7 @@ function status() {
 		conntrackCount: read_int('/proc/sys/net/netfilter/nf_conntrack_count'),
 		conntrackSetting: match(ct_saved, /^[0-9]+$/s) ? ct_saved : '',
 		sqmOn: sqm_on(),
+		memory: memory(),
 	};
 }
 

@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { ApplyStatus } from '@/components/apply-status';
 import { CardHeading } from '@/components/card-heading';
 import { explain } from '@/components/explain';
+import { NeedsPackage } from '@/components/needs-package';
 import { Field } from '@/components/field';
 import { PageHeader } from '@/components/layout/page-header';
 import { Note } from '@/components/note';
@@ -524,21 +525,28 @@ export function UpnpPage(): ReactElement {
       ) : loading && data === undefined ? (
         <FormSkeleton />
       ) : data === undefined || data === null ? (
-        <Alert variant="warning">
-          <ShieldAlertIcon />
-          <AlertTitle>Not in this firmware</AlertTitle>
-          <AlertDescription>
-            <p>
-              The miniupnpd package isn’t installed, so devices can’t open ports themselves. Open the ports a game or a console
-              needs by hand instead.
-            </p>
-            <Button variant="outline" size="sm" className="mt-2" asChild>
-              <a href={href('port-forwards')}>
-                Port Forwards <ChevronRightIcon />
-              </a>
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <NeedsPackage
+          page="upnp"
+          name="UPnP"
+          what="Games and consoles can then open the ports that they need. It stays off until you turn it on."
+          onDone={reload}
+        >
+          <Alert variant="warning">
+            <ShieldAlertIcon />
+            <AlertTitle>Not in this firmware</AlertTitle>
+            <AlertDescription>
+              <p>
+                The miniupnpd package isn’t installed, so devices can’t open ports themselves. Open the ports a game or a console
+                needs by hand instead.
+              </p>
+              <Button variant="outline" size="sm" className="mt-2" asChild>
+                <a href={href('port-forwards')}>
+                  Port Forwards <ChevronRightIcon />
+                </a>
+              </Button>
+            </AlertDescription>
+          </Alert>
+        </NeedsPackage>
       ) : (
         <UpnpContent data={data} reload={reload} />
       )}

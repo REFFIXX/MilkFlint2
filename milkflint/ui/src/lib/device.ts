@@ -116,6 +116,11 @@ export function useDevice(): Device | undefined {
   return useSyncExternalStore(subscribe, () => device);
 }
 
+/** For code outside a page: false once it is known that this router has no radio. */
+export function hasWifi(): boolean {
+  return fits({ wifi: true }, device);
+}
+
 /** Whether to speak of Wi-Fi: not on a router without a radio. */
 export function useWifi(): boolean {
   return fits({ wifi: true }, useDevice());

@@ -106,6 +106,7 @@ export function WifiDriverPage(): ReactElement {
         )}
       </div>
       <SaveArea
+        canTry
         visible={dirty}
         busy={state.phase === 'applying'}
         invalid={invalid}

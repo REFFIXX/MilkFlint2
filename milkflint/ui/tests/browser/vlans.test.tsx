@@ -171,3 +171,20 @@ test('non-main VLAN dialog prevents stealing the last port and SSID from Main Ne
   await expect.element(screen.getByRole('alert')).toBeVisible();
   await expect.element(screen.getByRole('button', { name: 'Create VLAN' })).toBeDisabled();
 });
+
+test('the link of a network’s own page opens its settings, once', async () => {
+  window.location.hash = '#/vlans/vlan44';
+  try {
+    const screen = await render(
+      <TooltipProvider>
+        <VlansPage />
+      </TooltipProvider>,
+    );
+    await expect.element(screen.getByRole('dialog')).toBeVisible();
+    await expect.element(screen.getByLabelText('Network name')).toHaveValue('Homelab Network');
+    await screen.getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+  } finally {
+    window.location.hash = '';
+  }
+});

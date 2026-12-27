@@ -2,11 +2,13 @@
 # Installs the packages again that someone had added before an upgrade. Started
 # by milkflint-packages while /etc/milkflint/packages-pending has work:
 #   package <name>[@<source>]
-#   file <name>      installed from a file, so it can only be named
+#   copy <name> <fingerprint>   installed from a file, of which the router has a copy
+#   file <name>      installed from a file that is gone, so it can only be named
 #   off <service>    a service of such a package that was turned off
 # One at a time: one that is gone from its source does not stop the others.
 PENDING=${PENDING:-/etc/milkflint/packages-pending}
 FAILED=${FAILED:-/etc/milkflint/packages-failed}
+COPIES=${COPIES:-/etc/milkflint/packages}
 ROUNDS=${ROUNDS:-24}
 PAUSE=${PAUSE:-30}
 
@@ -34,7 +36,16 @@ stay_off() {
 }
 
 add() { # <line>
-	name=${1#package }
+	copy=
+	case "$1" in
+	copy\ *)
+		name=${1#copy }
+		print=${name##* }
+		name=${name% *}
+		case "$print" in *[!0-9a-f]*) finish "$1"; return ;; esac
+		copy=$COPIES/$name-$print.apk ;;
+	*) name=${1#package } ;;
+	esac
 	bare=${name%%@*}
 	case "$bare" in
 	''|-*|*[!A-Za-z0-9._+-]*) finish "$1"; return ;;
@@ -44,7 +55,12 @@ add() { # <line>
 		finish "$1"
 		return
 	fi
-	if out=$(apk --wait 300 add -- "$name" 2>&1); then
+	if [ -n "$copy" ] && [ ! -f "$copy" ]; then
+		give_up "$1" "$bare" file
+		return
+	fi
+	# the owner chose this file when it was installed
+	if out=$(apk --wait 300 add ${copy:+--allow-untrusted} $offline -- "${copy:-$name}" 2>&1); then
 		logger -t milkflint-packages "$bare is back"
 		stay_off
 		finish "$1"
@@ -66,7 +82,17 @@ sed -n 's/^file //p' "$PENDING" | while read -r name; do
 done
 
 round=0
-while grep -q '^package ' "$PENDING" 2>/dev/null; do
+fresh=0
+# a copy is here already, and needs the internet only for what it depends on
+offline=--no-network
+todo=$(grep '^copy ' "$PENDING")
+while read -r line; do
+	[ -z "$line" ] || add "$line"
+done <<-TODO
+	$todo
+TODO
+offline=
+while grep -qE '^(package|copy) ' "$PENDING" 2>/dev/null; do
 	if ! online; then
 		sleep "$PAUSE"
 		continue
@@ -75,13 +101,13 @@ while grep -q '^package ' "$PENDING" 2>/dev/null; do
 	fresh=0
 	# fails too when only one of the sources is away, and the others have the rest
 	apk --wait 300 update >/dev/null 2>&1 && fresh=1
-	todo=$(grep '^package ' "$PENDING")
+	todo=$(grep -E '^(package|copy) ' "$PENDING")
 	while read -r line; do
 		add "$line"
 	done <<-TODO
 		$todo
 	TODO
-	grep -q '^package ' "$PENDING" 2>/dev/null || break
+	grep -qE '^(package|copy) ' "$PENDING" 2>/dev/null || break
 	wait=$((PAUSE * round))
 	[ "$wait" -le 900 ] || wait=900
 	sleep "$wait"

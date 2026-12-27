@@ -232,5 +232,5 @@ export async function loadAllGuests(): Promise<Record<GuestId, Guest[]>> {
         }),
       )
       .sort((a, b) => (b.signal ?? -200) - (a.signal ?? -200));
-  return { guest: of('guest'), guest2: of('guest2'), guest3: of('guest3') };
+  return Object.fromEntries(GUEST_IDS.map((id) => [id, of(id)])) as Record<GuestId, ReturnType<typeof of>>;
 }

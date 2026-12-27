@@ -280,6 +280,7 @@ function SettingsTab({
         </CardContent>
       </Card>
       <SaveArea
+        canTry={!moving}
         visible={dirty}
         busy={state.phase === 'applying'}
         invalid={Object.keys(errors).length > 0}

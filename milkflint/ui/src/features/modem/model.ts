@@ -67,8 +67,8 @@ function protoOf(s: Section | undefined): ModemProto | undefined {
 }
 
 /** Whether Multi-WAN has the modem as a member of a policy. */
-export function isBackup(mwan3: readonly Section[]): boolean {
-  const members = mwan3.filter((s) => s['.type'] === 'member' && isUplink(str(s, 'interface'))).map((s) => s['.name']);
+export function isBackup(mwan3: readonly Section[], isOwn = isUplink): boolean {
+  const members = mwan3.filter((s) => s['.type'] === 'member' && isOwn(str(s, 'interface'))).map((s) => s['.name']);
   return mwan3.some((s) => s['.type'] === 'policy' && list(s, 'use_member').some((m) => members.includes(m)));
 }
 
@@ -207,14 +207,38 @@ function trackedValues(ips: string[]): Record<string, string | string[]> {
   return { enabled: '1', family: 'ipv4', track_ip: ips, reliability: '1' };
 }
 
-/** Put the modem last in the policy ordinary traffic uses. */
-function backupChanges(mwan3: readonly Section[], proto: ModemProto): ModemResult {
+/** A line that stands in for the main one: the USB modem, or another Wi-Fi network (features/wifi-uplink). */
+export interface Backup {
+  /** its interface */
+  uplink: string;
+  /** the name it had before, when that can change (a dialled modem has its address on `modem_4`) */
+  stale?: string;
+  /** "the modem", in a message */
+  what: string;
+  /** names for its new member and policy */
+  member: string;
+  policy: string;
+}
+
+function modemBackup(proto: ModemProto): Backup {
   const uplink = uplinkOf(proto);
+  return {
+    uplink,
+    stale: uplink === MODEM ? `${MODEM}_4` : MODEM,
+    what: 'the modem',
+    member: 'modem_backup',
+    policy: 'wan_modem',
+  };
+}
+
+/** Put a backup last in the policy ordinary traffic uses. */
+export function backupChanges(mwan3: readonly Section[], { uplink, stale, what, member, policy: wanted }: Backup): ModemResult {
+  const isOwn = (name: string | undefined): boolean => name === uplink || (stale !== undefined && name === stale);
   const changes: Change[] = [];
   const iface = (name: string): Section | undefined => mwan3.find((s) => s['.type'] === 'interface' && s['.name'] === name);
 
   // The main connection: without a health check it always counts as up, and
-  // while it is switched off here the modem would be the first choice.
+  // while it is switched off here the backup would be the first choice.
   const wan = iface('wan');
   if (wan === undefined) {
     changes.push({ op: 'add', config: 'mwan3', type: 'interface', name: 'wan', values: trackedValues(TRACK_IPS) });
@@ -224,7 +248,7 @@ function backupChanges(mwan3: readonly Section[], proto: ModemProto): ModemResul
     changes.push({ op: 'set', config: 'mwan3', section: 'wan', values: { enabled: '1' } });
   }
 
-  // The modem. It is checked less often than the WAN: each check is mobile data.
+  // The backup. It is checked less often than the WAN: each check can be mobile data.
   if (iface(uplink) === undefined) {
     changes.push({
       op: 'add',
@@ -237,11 +261,10 @@ function backupChanges(mwan3: readonly Section[], proto: ModemProto): ModemResul
     changes.push({ op: 'set', config: 'mwan3', section: uplink, values: { enabled: '1' } });
   }
   // the kind of modem changed, and with it the interface that has the address
-  const stale = uplink === MODEM ? `${MODEM}_4` : MODEM;
-  if (iface(stale) !== undefined) changes.push({ op: 'delete', config: 'mwan3', section: stale });
+  if (stale !== undefined && iface(stale) !== undefined) changes.push({ op: 'delete', config: 'mwan3', section: stale });
   const members = mwan3.filter((s) => s['.type'] === 'member');
   for (const m of members) {
-    if (str(m, 'interface') === stale) {
+    if (stale !== undefined && str(m, 'interface') === stale) {
       changes.push({ op: 'set', config: 'mwan3', section: m['.name'], values: { interface: uplink } });
     }
   }
@@ -259,15 +282,15 @@ function backupChanges(mwan3: readonly Section[], proto: ModemProto): ModemResul
   // a copy: list() hands out the config's own array
   const next = [...list(policy, 'use_member')];
 
-  // the policy needs the main connection too, or the modem is all it has
+  // the policy needs the main connection too, or the backup is all it has
   const isMain = (m: Section): boolean => {
     const name = str(m, 'interface') ?? '';
-    if (isUplink(name)) return false;
+    if (isOwn(name)) return false;
     if (name === 'wan') return true;
     const s = iface(name);
     return s !== undefined && bool(s, 'enabled') && str(s, 'family') !== 'ipv6';
   };
-  const metrics = used.filter((m) => !isUplink(str(m, 'interface'))).map((m) => Number(str(m, 'metric') ?? '1'));
+  const metrics = used.filter((m) => !isOwn(str(m, 'interface'))).map((m) => Number(str(m, 'metric') ?? '1'));
   if (!used.some(isMain)) {
     const name = freeName(mwan3, 'wan_main');
     changes.push({
@@ -284,12 +307,12 @@ function backupChanges(mwan3: readonly Section[], proto: ModemProto): ModemResul
   if (!(metric <= MWAN3_MAX_METRIC)) {
     return {
       ok: false,
-      error: `The Multi-WAN policy ${policyName ?? ''} has a member with metric ${String(metric - 1)}. Lower it, so the modem can come after it.`,
+      error: `The Multi-WAN policy ${policyName ?? ''} has a member with metric ${String(metric - 1)}. Lower it, so ${what} can come after it.`,
     };
   }
-  const own = used.find((m) => isUplink(str(m, 'interface')));
+  const own = used.find((m) => isOwn(str(m, 'interface')));
   if (own === undefined) {
-    const name = freeName(mwan3, 'modem_backup');
+    const name = freeName(mwan3, member);
     changes.push({
       op: 'add',
       config: 'mwan3',
@@ -301,7 +324,7 @@ function backupChanges(mwan3: readonly Section[], proto: ModemProto): ModemResul
   }
 
   if (policy === undefined) {
-    const name = freeName(mwan3, 'wan_modem');
+    const name = freeName(mwan3, wanted);
     changes.push({
       op: 'add',
       config: 'mwan3',
@@ -327,12 +350,12 @@ function backupChanges(mwan3: readonly Section[], proto: ModemProto): ModemResul
 }
 
 /**
- * Take the modem out of Multi-WAN. A policy that had nothing else goes too,
+ * Take a backup out of Multi-WAN. A policy that had nothing else goes too,
  * with its rules: an empty policy would block their traffic.
  */
-function withoutBackup(mwan3: readonly Section[]): Change[] {
+export function withoutBackup(mwan3: readonly Section[], isOwn = isUplink): Change[] {
   const changes: Change[] = [];
-  const gone = new Set(mwan3.filter((s) => s['.type'] === 'member' && isUplink(str(s, 'interface'))).map((s) => s['.name']));
+  const gone = new Set(mwan3.filter((s) => s['.type'] === 'member' && isOwn(str(s, 'interface'))).map((s) => s['.name']));
   for (const p of mwan3) {
     if (p['.type'] !== 'policy') continue;
     const members = list(p, 'use_member');
@@ -351,7 +374,7 @@ function withoutBackup(mwan3: readonly Section[]): Change[] {
   }
   for (const name of gone) changes.push({ op: 'delete', config: 'mwan3', section: name });
   for (const s of mwan3) {
-    if (s['.type'] === 'interface' && isUplink(s['.name'])) {
+    if (s['.type'] === 'interface' && isOwn(s['.name'])) {
       changes.push({ op: 'delete', config: 'mwan3', section: s['.name'] });
     }
   }
@@ -372,7 +395,7 @@ export function modemChanges(configs: ModemConfigs, d: ModemDraft): ModemResult 
     return { ok: false, error: 'The firewall has no internet (wan) zone, so the modem would not be protected.' };
   }
   const backup = d.failover
-    ? backupChanges(configs.mwan3, d.proto)
+    ? backupChanges(configs.mwan3, modemBackup(d.proto))
     : { ok: true as const, changes: withoutBackup(configs.mwan3) };
   if (!backup.ok) return backup;
   const networks = list(zone, 'network');

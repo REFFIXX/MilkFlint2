@@ -1,9 +1,10 @@
 // The menu follows the router: no Wi-Fi pages without a radio, no LCD page
 // without a display, and everything while the router has not said (lib/device.ts).
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { menuFor } from '@/features';
-import { type Device, fits } from '@/lib/device';
+import { getMeshLinks } from '@/features/clients/mesh';
+import { type Device, fits, getDevice } from '@/lib/device';
 
 const bare: Device = {
   model: 'PC',
@@ -62,4 +63,26 @@ test('a page for a part that the firmware’s router never has is not there, als
   assert.equal(fits({ display: true }, undefined, none), false);
   assert.equal(fits({ wifi: true }, undefined, new Set([''])), true);
   assert.equal(fits(undefined, undefined, none), true);
+});
+
+test('usteer is asked about devices on other access points only on a router with Wi-Fi', async () => {
+  const asked: string[] = [];
+  const fetching = mock.method(globalThis, 'fetch', (_url: string, init: { body: string }) => {
+    const batch = JSON.parse(init.body) as { id: number; params: [string, string, string, object] }[];
+    const replies = batch.map(({ id, params }) => {
+      asked.push(params[1]);
+      return { jsonrpc: '2.0', id, result: [0, params[1] === 'milkflint.device' ? bare : {}] };
+    });
+    return Promise.resolve(new Response(JSON.stringify(replies)));
+  });
+  try {
+    await getMeshLinks();
+    assert.deepEqual(asked, ['usteer', 'usteer'], 'a router that has not said is asked');
+    await getDevice();
+    asked.length = 0;
+    assert.deepEqual(await getMeshLinks(), []);
+    assert.deepEqual(asked, []);
+  } finally {
+    fetching.mock.restore();
+  }
 });

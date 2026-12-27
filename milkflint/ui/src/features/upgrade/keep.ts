@@ -57,7 +57,7 @@ export function keepChoice({
           keep: true,
           allowed: true,
           kind,
-          reason: 'An OpenWrt image on OpenWrt: your settings stay. Install MilkUI again after it.',
+          reason: 'An OpenWrt image on OpenWrt: your settings stay, and MilkUI comes back by itself when the router is online.',
         }
       : {
           keep: false,

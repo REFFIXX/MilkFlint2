@@ -6,9 +6,28 @@
 // once if nft won't load it, rather than kept for the next reload or boot to
 // fail on.
 import { useCallback, useState } from 'react';
-import { applyUnchecked, applyWithRollback, type Change, confirm, firewallError, rollback, stage } from '@/lib/api/uci';
+import {
+  applyUnchecked,
+  applyWithRollback,
+  type Change,
+  confirm,
+  firewallError,
+  revertAll,
+  rollback,
+  stage,
+} from '@/lib/api/uci';
 import { noteChange } from '@/lib/history';
-import { armUndo, cancelUndo, undoPlan, watchUndo } from '@/lib/undo';
+import {
+  armUndo,
+  cancelUndo,
+  takeTrial,
+  TRIAL_RUNS,
+  TRIAL_SECONDS,
+  trialRuns,
+  undoPlan,
+  watchTrial,
+  watchUndo,
+} from '@/lib/undo';
 import { errorMessage } from '@/lib/utils';
 
 /** How long rpcd keeps a firewall change's rollback armed while nft checks it. */
@@ -62,13 +81,35 @@ export function useApply(onApplied?: () => void): {
   const apply = useCallback(
     async (changes: readonly Change[], options?: ApplyOptions): Promise<boolean> => {
       setState({ phase: 'applying' });
-      const plan = undoPlan(changes, { radar: options?.note !== undefined });
+      const trial = takeTrial();
+      const usual = undoPlan(changes, { radar: options?.note !== undefined });
+      const plan = trial
+        ? {
+            configs: [...new Set(changes.map((c) => c.config))].sort(),
+            seconds: Math.max(TRIAL_SECONDS, usual?.seconds ?? 0),
+            trial,
+          }
+        : usual;
+      const watchIt = (): void => {
+        if (plan === undefined) return;
+        if (trial) watchTrial(plan.seconds);
+        else watchUndo(plan.seconds, plan.configs.includes('wireless'));
+      };
       let armed = false;
       try {
+        if (await trialRuns()) {
+          setState({ phase: 'failed', message: TRIAL_RUNS });
+          return false;
+        }
         // a firewall that already fails its check isn't this change's doing: then it's applied like the rest
         const checkFirewall = changes.some((c) => c.config === 'firewall') && (await firewallFault()) === undefined;
         await stage(changes);
         armed = plan !== undefined && (await armUndo(plan));
+        if (trial && !armed) {
+          await revertAll(plan?.configs ?? []);
+          setState({ phase: 'failed', message: 'The router could not keep a copy of the settings, so nothing was tried.' });
+          return false;
+        }
         const applied = checkFirewall ? await applyWithRollback(FIREWALL_ROLLBACK_SECONDS) : await applyUnchecked();
         if (!applied) {
           if (armed) await cancelUndo();
@@ -85,7 +126,7 @@ export function useApply(onApplied?: () => void): {
           }
           await confirm();
         }
-        if (armed && plan !== undefined) watchUndo(plan.seconds, plan.configs.includes('wireless'));
+        if (armed) watchIt();
         if (options?.after !== undefined) {
           try {
             await options.after();
@@ -102,12 +143,17 @@ export function useApply(onApplied?: () => void): {
           }
         }
         void noteChange();
-        setState({ phase: 'done', nothingChanged: false, note: options?.note });
+        // the notice of the trial says all there is to say
+        setState(
+          trial && options?.note === undefined
+            ? { phase: 'idle' }
+            : { phase: 'done', nothingChanged: false, note: options?.note },
+        );
         onApplied?.();
         return true;
       } catch (err) {
         // the router may have applied it and be out of reach now
-        if (armed && plan !== undefined) watchUndo(plan.seconds, plan.configs.includes('wireless'));
+        if (armed) watchIt();
         setState({ phase: 'failed', message: errorMessage(err) });
         return false;
       }
@@ -120,6 +166,10 @@ export function useApply(onApplied?: () => void): {
   const applyAndMove = useCallback(async (changes: readonly Change[], newUrl: string): Promise<void> => {
     setState({ phase: 'applying' });
     try {
+      if (await trialRuns()) {
+        setState({ phase: 'failed', message: TRIAL_RUNS });
+        return;
+      }
       await stage(changes);
       const plan = undoPlan(changes, { moves: true });
       // the page at the new address confirms (resumeUndo), as this one can't reach it

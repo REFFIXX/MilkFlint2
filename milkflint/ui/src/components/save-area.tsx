@@ -23,6 +23,7 @@ export function SaveArea({
   confirm,
   onSave,
   onRevert,
+  canTry = false,
 }: {
   visible: boolean;
   busy: boolean;
@@ -35,6 +36,7 @@ export function SaveArea({
   confirm: SaveConfirm | undefined;
   onSave: () => void;
   onRevert: () => void;
+  canTry?: boolean;
 }): ReactElement | null {
   const [asking, setAsking] = useState(false);
   if (!visible && !busy) return null;
@@ -64,6 +66,7 @@ export function SaveArea({
           else setAsking(true);
         }}
         onRevert={onRevert}
+        canTry={canTry}
       />
       <Dialog open={asking && confirm !== undefined} onOpenChange={setAsking}>
         <DialogContent>

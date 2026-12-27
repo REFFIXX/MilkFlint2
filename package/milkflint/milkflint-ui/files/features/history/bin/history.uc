@@ -265,6 +265,8 @@ export function go_back(id) {
 		if (!length(configs))
 			return { ok: true, configs, seconds: 0 };
 		// uci has changes that wait for a commit in here: they were made for the settings of now
+		if (undo.load()?.trial === true && undo.left() > 0)
+			return { error: 'You are trying a change. Keep it or undo it first.' };
 		const seconds = length(filter(configs, (n) => n in [ 'network', 'wireless', 'uhttpd' ])) ? 180 : 60;
 		armed = undo.arm(configs, seconds);
 		if (armed == null)

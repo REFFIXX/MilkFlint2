@@ -1,0 +1,114 @@
+#!/usr/bin/ucode
+// wifi-uplink SECTION: the guard of "Internet over Wi-Fi".
+//
+// A radio is on one channel. While it searches for a network that is not there,
+// OpenWrt takes the radio's own access points off the air, for as long as the
+// search takes: a phone that leaves the house takes the Wi-Fi of the house with
+// it. So after a while without the other network, this pauses the search, and
+// OpenWrt starts the access points again. Then the access point listens now and
+// then, and when the network is there again, the search goes on.
+//
+// It writes no settings: a restart of the Wi-Fi starts from the beginning.
+'use strict';
+
+import { connect } from 'ubus';
+
+const section = ARGV[0];
+const EVERY_S = 5;
+// a normal join takes a few seconds, one with a radar check of the channel a minute
+const GIVE_UP_S = 40;
+const LISTEN_S = 60;
+// with another line up there is no hurry, and each time the own Wi-Fi pauses for a moment
+const LISTEN_CALM_S = 300;
+const LISTEN_MAX_S = 1800;
+
+const ubus = connect();
+let lost = 0, paused = false, listened = 0, failures = 0;
+
+function now() {
+	return clock(true)[0];
+}
+
+// the client interface, and an access point of the same radio
+function interfaces() {
+	const status = ubus.call('network.wireless', 'status');
+	// ubus itself is gone: procd starts this again
+	if (!status)
+		exit(1);
+	for (let name, radio in status) {
+		const client = filter(radio.interfaces ?? [], (i) => i.section == section && i.ifname)[0];
+		if (!client)
+			continue;
+		const ap = filter(radio.interfaces, (i) => i.config?.mode == 'ap' && i.ifname)[0];
+		return { client: client.ifname, ssid: client.config?.ssid, network: client.config?.network?.[0], ap: ap?.ifname };
+	}
+	return null;
+}
+
+function control(ifname, command) {
+	return ubus.call(`wpa_supplicant.${ifname}`, 'control', { command })?.result;
+}
+
+function joined(ifname) {
+	return match(control(ifname, 'STATUS') ?? '', /(^|\n)wpa_state=COMPLETED/) != null;
+}
+
+// another line has a default route
+function other_line(network) {
+	for (let i in ubus.call('network.interface', 'dump')?.interface ?? [])
+		if (i.up && i.interface != network && length(filter(i.route ?? [], (r) => r.target == '0.0.0.0' && r.mask == 0)))
+			return true;
+	return false;
+}
+
+function heard(w) {
+	const found = ubus.call('iwinfo', 'scan', { device: w.ap })?.results ?? [];
+	return length(filter(found, (n) => n.ssid == w.ssid)) > 0;
+}
+
+function pause_s(w) {
+	if (failures)
+		return min(LISTEN_MAX_S, LISTEN_CALM_S * (1 << min(failures - 1, 3)));
+	return other_line(w.network) ? LISTEN_CALM_S : LISTEN_S;
+}
+
+while (true) {
+	sleep(EVERY_S * 1000);
+	const w = interfaces();
+	// without an access point of its own on this radio, there is nothing to keep on the air
+	if (!w || !w.ap) {
+		lost = 0;
+		paused = false;
+		continue;
+	}
+	const at = now();
+	if (joined(w.client)) {
+		if (paused || lost)
+			warn(`${w.ssid} is there\n`);
+		lost = failures = 0;
+		paused = false;
+		continue;
+	}
+	if (!paused) {
+		lost ||= at;
+		if (at - lost < GIVE_UP_S)
+			continue;
+		if (control(w.client, 'DISABLE_NETWORK all') == 'OK') {
+			paused = true;
+			listened = at;
+			warn(`${w.ssid} is away: the own Wi-Fi on this band goes on\n`);
+		}
+		continue;
+	}
+	// asked each time: when the main line goes, there is a hurry
+	if (at - listened < pause_s(w))
+		continue;
+	if (heard(w)) {
+		// heard, and still not joined after this: a wrong password, or too far away
+		failures++;
+		lost = now();
+		paused = false;
+		control(w.client, 'ENABLE_NETWORK all');
+	}
+	listened = now();
+}

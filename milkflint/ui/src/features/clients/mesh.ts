@@ -5,6 +5,7 @@
 // remote_info is this router, and its stations already come from iwinfo.
 import { z } from 'zod';
 import { bandOf } from '@/lib/api/wireless';
+import { hasWifi } from '@/lib/device';
 import { call } from '@/lib/ubus';
 
 const nodeClient = z
@@ -84,8 +85,9 @@ export function meshLinks(
   return out;
 }
 
-/** Remote mesh stations, or none when usteer is not running. */
+/** Remote mesh stations, or none when usteer is not running. A router without Wi-Fi has no usteer to ask. */
 export function getMeshLinks(): Promise<MeshLink[]> {
+  if (!hasWifi()) return Promise.resolve([]);
   return Promise.all([
     call('usteer', 'get_clients', {}, z.record(z.string(), z.record(z.string(), nodeClient))).catch(() => ({})),
     call('usteer', 'remote_info', {}, z.record(z.string(), remoteNode)).catch(() => ({})),

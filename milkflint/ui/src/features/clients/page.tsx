@@ -180,6 +180,7 @@ export function ClientsPage(): ReactElement {
                     devices={data.devices}
                     routerIp={data.routerIp}
                     prefix={data.prefix}
+                    ap={mode === 'ap'}
                     busy={state.phase === 'applying'}
                     onApply={(changes) => apply(changes)}
                   />

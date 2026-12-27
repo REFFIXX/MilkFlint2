@@ -1,6 +1,6 @@
 #!/bin/sh
 # Loads every MilkFlint plugin in OpenWrt in Docker, and calls every method the
-# pages read. Then it tests a pause that is set while the service writes, the history of changes, the shells of the Terminal, the Cloudflare Tunnel plugin, the packages that come back after an upgrade, and the reading of the mesh. On Linux or a Mac:
+# pages read. Then it tests a pause that is set while the service writes, the history of changes, the shells of the Terminal, the Cloudflare Tunnel plugin, the packages that come back after an upgrade, the newest firmware, and the reading of the mesh. On Linux or a Mac:
 #   milkflint/router-tests/run-plugins.sh
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -22,9 +22,20 @@ chmod -R a+rX "$root"
 chmod a+x "$root"/libexec/*
 
 docker build -t milkflint-router-tests-plugins --target plugins - <"$here/Dockerfile"
-docker run --rm --network none \
-	-v "$root/plugins:/usr/share/rpcd/ucode:ro" \
-	-v "$root/acl:/usr/share/rpcd/acl.d:ro" \
-	-v "$root/libexec:/usr/libexec/milkflint:ro" \
-	-v "$here:/tests:ro" \
-	milkflint-router-tests-plugins ash -c 'ash /tests/plugins.sh && ucode /tests/bad-input.uc && ucode /tests/pause-race.uc && ucode /tests/history.uc && ucode /tests/terminal.uc && ash /tests/cloudflared.sh && ash /tests/packages.sh && PATH=/tmp/mesh-bin:$PATH ucode /tests/mesh-status.uc /tmp/mesh-bin'
+# in_openwrt COMMAND: in an OpenWrt of its own, so that two of them can run at the same time
+in_openwrt() {
+	docker run --rm --network none \
+		-v "$root/plugins:/usr/share/rpcd/ucode:ro" \
+		-v "$root/acl:/usr/share/rpcd/acl.d:ro" \
+		-v "$root/libexec:/usr/libexec/milkflint:ro" \
+		-v "$here:/tests:ro" \
+		milkflint-router-tests-plugins ash -c "$1"
+}
+# it runs with an internet that lies, so not next to the others in one OpenWrt
+in_openwrt 'ash /tests/upgrade-newest.sh' >"$root/newest" 2>&1 &
+newest=$!
+in_openwrt 'ash /tests/plugins.sh && ucode /tests/bad-input.uc && ucode /tests/pause-race.uc && ucode /tests/history.uc && ucode /tests/terminal.uc && ash /tests/cloudflared.sh && ash /tests/packages.sh && ash /tests/adguardhome.sh && ucode /tests/address.uc && ucode /tests/geo.uc && PATH=/tmp/mesh-bin:$PATH ucode /tests/mesh-status.uc /tmp/mesh-bin'
+code=0
+wait "$newest" || code=$?
+cat "$root/newest"
+exit "$code"

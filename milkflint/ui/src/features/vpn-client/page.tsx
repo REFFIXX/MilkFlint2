@@ -737,7 +737,7 @@ export function VpnClientPage(): ReactElement {
         ) : loading || data === undefined || form === undefined || saved === undefined || conn === undefined ? (
           <FormSkeleton />
         ) : !data.installed ? (
-          <NoWireGuard />
+          <NoWireGuard onDone={reload} />
         ) : (
           <>
             <Card className="gap-0 py-0">

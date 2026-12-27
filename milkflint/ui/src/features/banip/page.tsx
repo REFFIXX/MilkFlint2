@@ -9,6 +9,7 @@ import { ArrowUpCircleIcon, ChevronRightIcon, InfoIcon, PackageXIcon, SlidersHor
 import { type ReactElement, useState } from 'react';
 import { ApplyStatus } from '@/components/apply-status';
 import { PageHeader } from '@/components/layout/page-header';
+import { NeedsPackage } from '@/components/needs-package';
 import { FormSkeleton, LoadError } from '@/components/page-states';
 import { PackageUpdatesCard } from '@/components/package-updates-card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -116,21 +117,28 @@ export function BanipPage(): ReactElement {
     return (
       <>
         {header}
-        <Alert>
-          <PackageXIcon />
-          <AlertTitle>Not in this firmware</AlertTitle>
-          <AlertDescription>
-            <p>
-              banIP’s package isn’t installed on this router. MilkFlint’s images include it, off until you turn it on: install the
-              newest release to get it.
-            </p>
-            <Button size="sm" variant="outline" className="mt-2" asChild>
-              <a href={href('upgrade')}>
-                <ArrowUpCircleIcon /> Upgrade
-              </a>
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <NeedsPackage
+          page="banip"
+          name="banIP"
+          what="banIP blocks known bad addresses and whole countries, with lists that it keeps up to date. It stays off until you turn it on."
+          onDone={reload}
+        >
+          <Alert>
+            <PackageXIcon />
+            <AlertTitle>Not in this firmware</AlertTitle>
+            <AlertDescription>
+              <p>
+                banIP’s package isn’t installed on this router. MilkFlint’s images include it, off until you turn it on: install
+                the newest release to get it.
+              </p>
+              <Button size="sm" variant="outline" className="mt-2" asChild>
+                <a href={href('upgrade')}>
+                  <ArrowUpCircleIcon /> Upgrade
+                </a>
+              </Button>
+            </AlertDescription>
+          </Alert>
+        </NeedsPackage>
       </>
     );
   }

@@ -4,6 +4,7 @@ import { type ReactElement, type ReactNode, useEffect, useRef, useState } from '
 import { usePoll } from '@/hooks/use-poll';
 import { getBoard } from '@/lib/api/system';
 import type { Route } from '@/lib/router';
+import { routerName } from '@/lib/router-name';
 import { refreshDevice } from '@/lib/device';
 import { refreshRouterMode } from '@/lib/router-mode';
 import { useSession } from '@/lib/session';
@@ -24,6 +25,10 @@ import { syncThemes } from '@/lib/theme';
  */
 export function AppShell({ route, title, children }: { route: Route; title: string; children: ReactNode }): ReactElement {
   const board = usePoll(getBoard, 60_000).data;
+  // two routers next to each other are told apart by their tab
+  useEffect(() => {
+    if (board !== undefined) document.title = routerName(board);
+  }, [board]);
   const [menuOpen, setMenuOpen] = useState(false);
   const phoneBar = useRef<HTMLElement>(null);
   useStickyOffset(phoneBar);

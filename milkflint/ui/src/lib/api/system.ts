@@ -14,6 +14,8 @@ const boardSchema = z.object({
       version: z.string().optional(),
       revision: z.string().optional(),
       description: z.string().optional(),
+      /** mediatek/filogic */
+      target: z.string().optional(),
     })
     .optional(),
 });

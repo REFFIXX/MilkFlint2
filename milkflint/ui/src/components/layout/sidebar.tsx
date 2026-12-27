@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { menuBands, menuFor, type MenuGroup } from '@/features';
 import type { Feature, GroupId } from '@/features/types';
 import { reboot, type Board, firmwareName } from '@/lib/api/system';
+import { routerName } from '@/lib/router-name';
 import { href, type Route } from '@/lib/router';
 import { useDevice } from '@/lib/device';
 import { useRouterMode } from '@/lib/router-mode';
@@ -75,20 +76,14 @@ export function Wordmark({ className }: { className?: string }): ReactElement {
   );
 }
 
-/**
- * The product's name and the router's, as the rail and the top bar show them:
- * its hostname, or its model while the hostname is the firmware's own name
- * (the one it comes with), which would say the name twice.
- */
+/** The product's name and the router's, as the rail and the top bar show them. */
 export function Brand({ board }: { board: Board | undefined }): ReactElement {
-  const product = board?.release?.distribution ?? 'MilkFlint';
-  const named = board !== undefined && board.hostname.toLowerCase() !== product.toLowerCase() ? board.hostname : undefined;
   return (
     <a href={href('dashboard')} className="flex min-w-0 items-center gap-3 rounded-lg">
       <Logo className="size-8 shrink-0" />
       <span className="flex min-w-0 flex-col gap-0.5">
         <Wordmark className="text-sm" />
-        <span className="block truncate text-xs text-sidebar-muted-foreground">{named ?? board?.model ?? 'Router'}</span>
+        <span className="block truncate text-xs text-sidebar-muted-foreground">{routerName(board)}</span>
       </span>
     </a>
   );

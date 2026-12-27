@@ -595,6 +595,8 @@ def self_test() -> int:
         "release with only the VM test": release_without(gate % "[build, vm-test]") == ["router-tests", "network-tests"],
         "release with a test that does not run": release_without((gate % all_tests).replace("router-tests.yml", "x.yml")) == ["router-tests"],
         "release with all tests": not release_without(gate % all_tests),
+        "action by its tag": len(movable_actions("      - uses: a/b@v4\n        uses: a/b/c@main # v4\n")) == 2,
+        "action by its commit": not movable_actions(f"        uses: a/b@{'a' * 40} # v4.1.0\n    uses: ./.github/workflows/x.yml\n"),
     }
     bad = [name for name, ok in cases.items() if not ok]
     print(f"check-milkflint: self-test {'missed ' + ', '.join(bad) if bad else 'ok'}")
@@ -1049,12 +1051,20 @@ def check_milkui() -> None:
         fail("milkflint/ui: only milkflint/milkui/build.py sets VITE_ADDON")
 
 
+def movable_actions(text: str) -> list[str]:
+    """Actions of others by a tag or branch: whoever takes over their repository changes our firmware."""
+    used = re.findall(r"^\s*(?:-\s*)?uses:\s*[\"']?([^\s\"'#]+)[\"']?[ \t]*(#[^\n]*)?$", text, re.M)
+    return [name for name, note in used if not name.startswith("./") and not (re.search(r"@[0-9a-f]{40}$", name) and re.match(r"# v\d", note))]
+
+
 def check_self_hosted_runner() -> None:
     """The repository is public: a pull request must not run code on the owner's PC."""
     for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
         text = strip_hash_comments(path.read_text())
         if "self-hosted" in text and re.search(r"\bpull_request(_target)?\b", text):
             fail(f"{path.relative_to(ROOT)}: a pull request must not start a self-hosted runner")
+        for action in movable_actions(path.read_text()):
+            fail(f"{path.relative_to(ROOT)}: write {action} as its full commit, with the version behind it (# v1.2.3)")
 
 
 def check_boot_policy_rcd() -> None:
@@ -1436,7 +1446,7 @@ def check_firmware_build_config() -> None:
     workflow = (ROOT / ".github/workflows/build-firmware.yml").read_text()
     if "path: .ccache" not in workflow:
         fail(".github/workflows/build-firmware.yml must cache OpenWrt's .ccache directory")
-    if "actions/cache/save@v4" not in workflow:
+    if "actions/cache/save@" not in workflow:
         fail(".github/workflows/build-firmware.yml must save the ccache and download caches after the build")
     if "~/.cache/ccache" in workflow:
         fail(".github/workflows/build-firmware.yml still caches ~/.cache/ccache, which OpenWrt does not use")

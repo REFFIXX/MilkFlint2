@@ -1,6 +1,6 @@
 // Import many DHCP reservations at once from a GL.iNet or OpenWrt dhcp file.
-import { TriangleAlertIcon, UploadIcon } from 'lucide-react';
-import { type ReactElement, useId, useState } from 'react';
+import { FolderOpenIcon, TriangleAlertIcon, UploadIcon } from 'lucide-react';
+import { type ReactElement, useId, useRef, useState } from 'react';
 import { Note } from '@/components/note';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -41,16 +41,21 @@ export function ImportDialog({
   devices,
   routerIp,
   prefix,
+  ap,
   busy,
   onApply,
 }: {
   devices: readonly Device[];
   routerIp: string;
   prefix: number;
+  /** An access point: the main router gives out the addresses. */
+  ap: boolean;
   busy: boolean;
   onApply: (changes: Change[]) => Promise<boolean>;
 }): ReactElement {
   const fileId = useId();
+  const picker = useRef<HTMLInputElement>(null);
+  const [fileName, setFileName] = useState<string>();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string>();
   const [rows, setRows] = useState<ImportRow[]>();
@@ -64,6 +69,7 @@ export function ImportDialog({
     setError(undefined);
     setRows(undefined);
     setReplace(false);
+    setFileName(undefined);
   };
 
   return (
@@ -87,22 +93,37 @@ export function ImportDialog({
           <DialogHeader>
             <DialogTitle>Import DHCP reservations</DialogTitle>
             <DialogDescription>
-              A dhcp config from GL.iNet or OpenWrt, or a JSON list of mac, ip, and name. About eighty reservations is fine. This
-              LAN is {routerIp}/{String(prefix)}.
+              A dhcp config from GL.iNet or OpenWrt, or a JSON list of mac, ip, and name. About eighty reservations is fine.{' '}
+              {ap
+                ? 'This is an access point, so the main router gives out the addresses. Here your devices get their names.'
+                : `This LAN is ${routerIp}/${String(prefix)}.`}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <label htmlFor={fileId} className="text-sm font-medium">
               DHCP file
             </label>
+            <div className="flex min-w-0 items-center gap-3">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  picker.current?.click();
+                }}
+              >
+                <FolderOpenIcon /> Choose file
+              </Button>
+              <span className="min-w-0 truncate text-sm text-muted-foreground">{fileName ?? 'No file chosen'}</span>
+            </div>
             <input
+              ref={picker}
               id={fileId}
               type="file"
-              className="text-sm"
+              className="hidden"
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 event.target.value = '';
                 if (file === undefined) return;
+                setFileName(file.name);
                 if (file.size > LIMIT) {
                   setRows(undefined);
                   setError('That file is too large. Choose etc/config/dhcp from the backup.');
@@ -133,7 +154,7 @@ export function ImportDialog({
                   {String(tally.fresh)} new, {String(tally.same)} already the same, {String(tally.conflict)} differ
                   {tally.address > 0 ? `, ${String(tally.address)} use an address another device already has` : ''}.
                 </p>
-                {tally.outside > 0 && (
+                {!ap && tally.outside > 0 && (
                   <Note tone="warning" icon={<TriangleAlertIcon />}>
                     {String(tally.outside)} {tally.outside === 1 ? 'address is' : 'addresses are'} outside {routerIp}/
                     {String(prefix)}. GL.iNet often uses 192.168.8.0/24. They can still be imported, and they will not answer

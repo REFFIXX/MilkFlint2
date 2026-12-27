@@ -130,9 +130,9 @@ function events(now) {
 
 let was_online = false, off_since = null, off_told = false;
 
-function online() {
+function online(lines) {
 	let route = false;
-	for (let i in ask('network.interface', 'dump')?.interface ?? [])
+	for (let i in lines)
 		for (let r in i.up ? (i.route ?? []) : [])
 			route ||= (r.target == '0.0.0.0' || r.target == '::') && r.mask == 0;
 	if (!route)
@@ -143,8 +143,21 @@ function online() {
 	return length(samples) < 3 || length(filter(slice(samples, -3), (x) => x.internet != null || x.dns != null)) > 0;
 }
 
+function addresses(lines) {
+	const before = sprintf('%J', state.address ??= {});
+	for (let m in w.moved(state.address, lines))
+		tell('public-address', 'Your public address changed', `${m.line} now has ${m.now}. It was ${m.before}.`);
+	// saved at once: a power cut is when an address changes
+	if (sprintf('%J', state.address) != before) {
+		dirty = true;
+		saved_at = 0;
+	}
+}
+
 function internet(now) {
-	if (online()) {
+	const lines = ask('network.interface', 'dump')?.interface ?? [];
+	addresses(lines);
+	if (online(lines)) {
 		if (off_since != null) {
 			const s = now - off_since;
 			push(state.week.outages, { start: off_since, end: now });
@@ -217,7 +230,7 @@ function collect(now) {
 		last.dns_blocked = dns.blocked;
 	}
 
-	const radar = +output("cat /root/milkflint-wifi/radar.log | grep -ci 'radar.detected'");
+	const radar = +output("cat /root/milkflint-wifi/radar.log 2>/dev/null | grep -ci 'radar.detected'");
 	week.radar += w.grown(last.radar, radar);
 	last.radar = radar;
 

@@ -254,7 +254,7 @@ const sameSet = (a: readonly string[], b: readonly string[]): boolean => {
 function labelOf(name: string | undefined): string {
   const after = name?.includes(': ') === true ? name.slice(name.indexOf(': ') + 2) : '';
   const label = after
-    .replace(/, (Guest Wi-Fi|guest[23]?)$/, '')
+    .replace(/, (Guest Wi-Fi|guest[2-8]?)$/, '')
     .replace(/ \(morning\)$/, '')
     .trim();
   return label === '' || label === 'always off' ? DEFAULT_LABEL : label;

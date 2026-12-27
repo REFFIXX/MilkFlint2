@@ -28,12 +28,19 @@ vi.mock('@/features/clients/api', async (importOriginal) => ({
     }),
 }));
 
+const router = vi.hoisted(() => ({ mode: 'router' }));
+vi.mock('@/lib/router-mode', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useRouterMode: () => router.mode,
+}));
+
 const radio = vi.hoisted(() => ({ wifi: true }));
 vi.mock('@/lib/device', async (importOriginal) => ({ ...(await importOriginal<object>()), useWifi: () => radio.wifi }));
 
 afterEach(async () => {
   await cleanup();
   forget.mockReset();
+  router.mode = 'router';
 });
 
 test('offline devices have their own group, and Clear takes only the ones without a name or a reserved address', async () => {
@@ -86,4 +93,31 @@ test('a router without Wi-Fi does not speak of it', async () => {
   } finally {
     radio.wifi = true;
   }
+});
+
+const LEASES = "config host\n\toption name 'tv'\n\toption mac '02:00:00:00:00:09'\n\toption ip '192.168.8.20'\n";
+const chooseFile = async (): Promise<void> => {
+  await render(
+    <TooltipProvider>
+      <ClientsPage />
+    </TooltipProvider>,
+  );
+  await page.getByRole('button', { name: 'Import reservations' }).click();
+  await expect.element(page.getByRole('button', { name: 'Choose file' })).toBeVisible();
+  await page.getByLabelText('DHCP file').upload(new File([LEASES], 'dhcp'));
+  await expect.element(page.getByText('1 new, 0 already the same, 0 differ.')).toBeVisible();
+};
+
+test('Import has a button for the file, and says which addresses are outside the network', async () => {
+  devices = [device('02:00:00:00:00:01', 'phone')];
+  await chooseFile();
+  await expect.element(page.getByText(/1 address is outside 192\.168\.1\.1\/24/)).toBeVisible();
+});
+
+test('an access point gives out no addresses, so none is outside its network', async () => {
+  router.mode = 'ap';
+  devices = [device('02:00:00:00:00:01', 'phone')];
+  await chooseFile();
+  await expect.element(page.getByText(/the main router gives out the addresses/)).toBeVisible();
+  await expect.element(page.getByText(/outside/)).not.toBeInTheDocument();
 });
