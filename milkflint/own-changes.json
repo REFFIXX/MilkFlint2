@@ -87,7 +87,7 @@
  "milkflint/ui/tests/muru.test.ts": 31,
  "milkflint/ui/tests/network-diagnostics-model.test.ts": 6,
  "milkflint/ui/tests/radar-scan-model.test.ts": 1,
- "milkflint/ui/tests/router/vlans.ts": 62,
+ "milkflint/ui/tests/router/vlans.ts": 63,
  "milkflint/ui/tests/schedules-model.test.ts": 11,
  "milkflint/ui/tests/schedules-scripts.test.ts": 18,
  "milkflint/ui/tests/upgrade-keep.test.ts": 75,

@@ -86,20 +86,11 @@ test('without internet and with the home open, as the switches say', async () =>
 
 test('a trunk: one port carries two VLANs, each with its tag', async () => {
   const state = await loadVlans();
-  // the switch of the Flint 2 can't have a port at home and in a VLAN with a tag, and the page says so
-  const both = {
-    ...newVlanDraft(state),
-    vid: '20',
-    id: 'vlan20',
-    label: 'Test 20',
-    ipaddr: '192.168.20.1',
-    taggedPorts: ['lan2'],
-  };
-  assert.match(validateVlanDraft(both, state).taggedPorts ?? '', /lan2 is untagged in/);
   const ten = { ...draftFromVlan(network(state, 'vlan10'), state), untaggedPorts: [], taggedPorts: ['lan1'] };
   assert.deepEqual(validateVlanDraft(ten, state), {});
   await router.save(saveVlanChanges(ten, state));
-  await saveNew('20', { taggedPorts: ['lan1'] });
+  // lan2 stays in the home network, and carries the VLAN with a tag (issue 12)
+  await saveNew('20', { taggedPorts: ['lan1', 'lan2'] });
   for (const vid of ['10', '20'])
     router.sh(`ip -n phone link add link eth0 name eth0.${vid} type vlan id ${vid} && ip -n phone link set eth0.${vid} up`);
   router.sh('ip -n phone addr flush dev eth0');
@@ -108,14 +99,26 @@ test('a trunk: one port carries two VLANs, each with its tag', async () => {
   assert.ok(router.online('phone'), 'the internet through the tag');
   assert.equal(opens('phone', '192.168.20.1:8080'), '', 'the router through the tag');
   assert.equal(lease('phone'), undefined, 'nothing without a tag');
+
+  router.sh('ip -n laptop link add link eth0 name eth0.20 type vlan id 20 && ip -n laptop link set eth0.20 up');
+  await until('the laptop has an address in VLAN 20', () => lease('laptop', 'eth0.20')?.startsWith('192.168.20.') === true);
+  assert.ok(router.online('laptop'), 'the internet through the tag');
+  assert.equal(opens('laptop', '192.168.20.1:8080'), '', 'the router through the tag');
+  // without the tag it is at home
+  router.sh('ip -n laptop link del eth0.20');
+  await until('the laptop has an address at home', () => lease('laptop')?.startsWith('192.168.1.') === true);
+  assert.ok(router.online('laptop'));
 });
 
 test('all of it is there after a power cut', async () => {
   await router.restart();
   const state = await loadVlans();
-  for (const id of ['vlan10', 'vlan20']) {
+  for (const [id, ports] of [
+    ['vlan10', ['lan1']],
+    ['vlan20', ['lan1', 'lan2']],
+  ] as const) {
     assert.deepEqual(network(state, id).untaggedPorts, []);
-    assert.deepEqual(network(state, id).taggedPorts, ['lan1']);
+    assert.deepEqual(network(state, id).taggedPorts, ports);
   }
   router.sh(
     'mkdir -p /tmp/laptop; printf \'#!/bin/sh\\n[ "$1" = bound ] && { ip addr flush dev $interface; ip addr add $ip/$mask dev $interface; ip route replace default via $router; }\\nexit 0\\n\' >/tmp/lease; chmod +x /tmp/lease',

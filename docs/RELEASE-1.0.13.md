@@ -1,4 +1,4 @@
-# MilkFlint2 1.0.12
+# MilkFlint2 1.0.13
 
 <p align="center"><img src="https://github.com/REFFIXX/MilkFlint2/raw/main/docs/media/readme/hero.svg" width="100%" alt="MilkFlint2. The Flint 2, unlocked."></p>
 

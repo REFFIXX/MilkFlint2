@@ -28,7 +28,7 @@
   <sub><b>Live Traffic</b>, from the demo. Turn the globe, click a country, or replay the last 10 minutes.</sub>
 </p>
 
-**MilkFlint2 1.0.12** is open-source firmware for the **GL.iNet Flint 2 (`GL-MT6000`)**, and only for that router. It is **OpenWrt `main`** with open Wi‑Fi drivers and a fast web UI for everything you do every day.
+**MilkFlint2 1.0.13** is open-source firmware for the **GL.iNet Flint 2 (`GL-MT6000`)**, and only for that router. It is **OpenWrt `main`** with open Wi‑Fi drivers and a fast web UI for everything you do every day.
 
 > [!IMPORTANT]
 > **From an earlier MilkFlint2:** leave **Keep settings** on.
@@ -238,9 +238,9 @@ A release goes out only after it passes all of these:
 
 ## ![](https://img.shields.io/badge/%E2%97%8F-ffd866?style=flat-square) Releases
 
-### 1.0.12
+### 1.0.13
 
-**New:** **Upgrade** finds and gets the newest version with one button. **Internet from another Wi-Fi**, also as a backup for the cable. **Eight guest and IoT networks**, each with its own VLAN and roaming. The **Terminal** shows the icons of your prompt. **Packages from a file** come back after an upgrade. **Fixed:** one port can carry Main and a VLAN, and Live Traffic shows the real speed with hardware offload on. See the [1.0.12 release notes](docs/RELEASE-1.0.12.md).
+**New:** **Upgrade** finds and gets the newest version with one button. **Internet from another Wi-Fi**, also as a backup for the cable. **Eight guest and IoT networks**, each with its own VLAN and roaming. The **Terminal** shows the icons of your prompt. **Packages from a file** come back after an upgrade. **Fixed:** one port can carry Main and a VLAN, and Live Traffic shows the real speed with hardware offload on. See the [1.0.13 release notes](docs/RELEASE-1.0.13.md).
 
 ### 1.0.11
 
