@@ -93,6 +93,37 @@ for (let i = 0; i < 20 && !last?.ended; i++) {
 }
 ok('exit ends it, and the page hears it', last?.ended == true, sprintf('%J', last));
 
+// one that goes on in the background after "exit", and one that lets go of the terminal
+function busy() {
+	const ticks = () => {
+		const f = split(out('cat /proc/$(pgrep -f milkflint/[t]erminal)/stat'), ' ');
+		return int(f[13]) + int(f[14]);
+	};
+	const before = ticks();
+	sleep(2000);
+	return ticks() - before;
+}
+const third = ask(other, 'open', { rows: 24, cols: 80 });
+ask(other, 'write', { id: third.id, data: b64enc('yes milk &\nexit\nexit\n') });
+last = null;
+from = third.from;
+for (let i = 0; i < 100 && !last?.ended; i++) {
+	last = ask(other, 'read', { id: third.id, from });
+	if (last == null) break;
+	from = last.at ?? from;
+}
+ok('exit ends it with a program in the background', last?.ended == true, last?.at);
+let work = busy();
+ok('that program does not keep the service busy', work < 50, work);
+system('killall yes 2>/dev/null');
+const quiet = ask(other, 'open', { rows: 24, cols: 80 });
+ask(other, 'write', { id: quiet.id, data: b64enc('exec sleep 77 </dev/null >/dev/null 2>&1\n') });
+sleep(1000);
+work = busy();
+ok('a shell without a terminal does not keep the service busy', work < 50, work);
+ask(other, 'close', { id: quiet.id });
+system('killall sleep 2>/dev/null');
+
 typed('sleep 4321\n');
 sleep(500);
 ok('a program runs', length(out('pgrep -f "[s]leep 4321"')) > 0);

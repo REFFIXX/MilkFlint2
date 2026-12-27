@@ -136,6 +136,8 @@ export function MapCanvas({
       }
       const view = keepInside(viewRef.current, w, h);
       viewRef.current = view;
+      // the whole world has nowhere to go, so a finger scrolls the page. Closer, it moves the map.
+      canvas.style.touchAction = view.zoom > 1 ? 'none' : '';
       const scale = mapScale(w, h, view.zoom);
       const left = w / 2 - view.x * scale;
       const top = h / 2 - view.y * scale;
@@ -303,9 +305,15 @@ export function MapCanvas({
     };
   }, [homeLat, homeLon]);
 
-  const leave = (e: PointerEvent<HTMLCanvasElement>): void => {
+  /** The finger that stays goes on moving the map from where it is. */
+  const letGo = (e: PointerEvent<HTMLCanvasElement>): void => {
     touchRef.current.delete(e.pointerId);
-    dragRef.current = undefined;
+    const [rest] = touchRef.current.values();
+    dragRef.current = rest === undefined ? undefined : { ...rest, moved: true };
+  };
+  // a finger that is lifted leaves too, right after it went up
+  const leave = (e: PointerEvent<HTMLCanvasElement>): void => {
+    letGo(e);
     pointerRef.current = undefined;
     wakeRef.current?.();
   };
@@ -368,10 +376,7 @@ export function MapCanvas({
         }}
         onPointerUp={(e) => {
           const click = dragRef.current?.moved === false;
-          touchRef.current.delete(e.pointerId);
-          // the finger that stays goes on moving the map from where it is
-          const [rest] = touchRef.current.values();
-          dragRef.current = rest === undefined ? undefined : { ...rest, moved: true };
+          letGo(e);
           if (!click) return;
           const { x, y } = place(e);
           const hit = nearest(dotsRef.current, x, y, 18);

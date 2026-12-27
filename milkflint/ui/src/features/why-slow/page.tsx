@@ -57,6 +57,7 @@ function measured(
   return {
     ap,
     wanUp: d.wan?.up,
+    measures: quality?.enabled,
     line: on === undefined ? undefined : responsiveness(on.samples, on.now),
     dns: on === undefined ? undefined : summarize(on.samples.filter((s) => s.t > on.now - 300)).probes.dns,
     down: last?.wanDown,
@@ -127,8 +128,9 @@ export function WhySlowPage(): ReactElement {
             limitDown: limit?.down ?? '',
             limitUp: limit?.up ?? '',
           };
-  const { answer, measuring, checks } = diagnose(measured(data, quality.data, looks.cores, ap, device));
-  const state: CheckState = answer?.state ?? (measuring ? 'unknown' : 'ok');
+  const { answer, measuring, blind, checks } = diagnose(measured(data, quality.data, looks.cores, ap, device));
+  const state: CheckState = answer?.state ?? (measuring || blind !== undefined ? 'unknown' : 'ok');
+  const go = answer === undefined ? (measuring ? undefined : blind?.go) : answer.go;
 
   const hint =
     pick === ALL
@@ -161,19 +163,24 @@ export function WhySlowPage(): ReactElement {
 
         <Card role="status" aria-label="The answer">
           <CardContent className="flex gap-4">
-            {state === 'unknown' ? (
+            {state === 'unknown' && measuring ? (
               <LoaderCircleIcon className="size-8 shrink-0 animate-spin text-muted-foreground" />
             ) : (
               <Mark state={state} className="size-8" />
             )}
             <div className="flex min-w-0 flex-col gap-2">
               <h2 className="text-lg font-semibold tracking-tight text-pretty break-words">
-                {answer?.text ?? (measuring ? 'Nothing found so far. Still looking…' : 'Nothing here is slow right now.')}
+                {answer?.text ??
+                  (measuring
+                    ? 'Nothing found so far. Still looking…'
+                    : blind === undefined
+                      ? 'Nothing here is slow right now.'
+                      : `Nothing found, but one thing is missing. ${blind.text}`)}
               </h2>
               <p className="max-w-prose text-sm text-pretty text-muted-foreground">
                 {answer === undefined ? hint : answer.advice}
               </p>
-              {answer?.go !== undefined && <GoLink href={`#/${answer.go.page}`}>{answer.go.label}</GoLink>}
+              {go !== undefined && <GoLink href={`#/${go.page}`}>{go.label}</GoLink>}
             </div>
           </CardContent>
         </Card>

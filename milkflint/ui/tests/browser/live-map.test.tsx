@@ -132,12 +132,32 @@ test('the wheel of a mouse and two fingers both zoom the map, and a small zoom o
   finger('pointermove', 12, 300);
   finger('pointerup', 12, 300);
   finger('pointerup', 11, 100);
-  capture.mockRestore();
   await settle();
   expect(await clicked()).toBe(false);
+  // the whole world lets a finger scroll the page, a part of it does not
+  expect(canvas.style.touchAction).toBe('none');
   wheel(4000);
   await settle();
+  expect(canvas.style.touchAction).toBe('');
   expect(await clicked()).toBe(true);
+
+  // after one of two fingers is lifted, the other one still moves the map: the land is painted again
+  wheel(-400);
+  await settle();
+  const painted = vi.spyOn(CanvasRenderingContext2D.prototype, 'clip');
+  finger('pointerdown', 21, 200);
+  finger('pointerdown', 22, 260);
+  finger('pointerup', 22, 260);
+  finger('pointerout', 22, 260);
+  await settle();
+  expect(painted).not.toHaveBeenCalled();
+  finger('pointermove', 21, 120);
+  await settle();
+  expect(painted).toHaveBeenCalled();
+  finger('pointerup', 21, 120);
+  finger('pointerout', 21, 120);
+  painted.mockRestore();
+  capture.mockRestore();
 });
 
 function Picture(): ReactElement {

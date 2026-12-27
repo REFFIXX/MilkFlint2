@@ -30,6 +30,7 @@ const dns = (typical: number | undefined, loss = 0, answered = 30): ProbeSummary
 const good: Measured = {
   ap: false,
   wanUp: true,
+  measures: true,
   line: line(12),
   dns: dns(14),
   down: 200_000,
@@ -54,6 +55,19 @@ test('nothing is wrong: no answer, and nobody is blamed', () => {
   assert.equal(d.answer, undefined);
   assert.equal(d.measuring, false);
   assert.deepEqual(new Set(d.checks.map((c) => c.state)), new Set(['ok']));
+});
+
+test('Network Quality off is said, and not waited for', () => {
+  const off = diagnose({ ...good, measures: false, line: undefined, dns: undefined });
+  assert.equal(off.measuring, false);
+  assert.equal(off.blind?.go?.page, 'network-quality');
+  assert.equal(off.answer, undefined);
+});
+
+test('before the router answers, nobody says that Network Quality is off', () => {
+  const early = diagnose({ ...good, measures: undefined, line: undefined, dns: undefined });
+  assert.equal(early.measuring, true);
+  assert.ok(early.checks.every((c) => !c.text.includes('is off')));
 });
 
 test('no internet comes before everything else', () => {

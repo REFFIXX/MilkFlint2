@@ -80,7 +80,10 @@ function take_output(s) {
 		const data = s.master.read(4096);
 		if (!length(data)) break;
 		got = true;
-		push(s.parts, data);
+		// small pieces together, or a program that writes one letter at a time makes a list without an end
+		const last = length(s.parts) - 1;
+		if (last >= 0 && length(s.parts[last]) + length(data) <= 4096) s.parts[last] += data;
+		else push(s.parts, data);
 		s.end += length(data);
 	}
 	while (s.end - s.first > KEEP)
@@ -91,7 +94,13 @@ function take_output(s) {
 let listen;
 
 function on_output(s) {
-	take_output(s);
+	if (!take_output(s)) {
+		// Nothing there: no program has the terminal open now. It says "ready" all the time, so look again later.
+		s.reader?.delete();
+		s.reader = null;
+		s.later ??= uloop.timer(250, () => { s.later = null; listen(s); });
+		return;
+	}
 	// a moment, so a screen that is drawn in pieces arrives as one
 	if (length(s.waiting)) s.soon ??= uloop.timer(4, () => { s.soon = null; tell(s); });
 	else if (s.end - s.read > AHEAD && time() - s.seen < 15) {
@@ -107,7 +116,8 @@ listen = function(s) {
 
 function on_exit(s) {
 	if (!shells[s.id]) return;
-	while (take_output(s));
+	// what is left. Not without an end: a program in the background can still write.
+	for (let i = 0; i < 4 && take_output(s); i++);
 	s.ended = time();
 	s.reader?.delete();
 	s.reader = null;

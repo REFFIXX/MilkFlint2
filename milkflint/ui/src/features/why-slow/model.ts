@@ -25,6 +25,8 @@ export interface Measured {
   ap: boolean;
   /** The internet connection has an address; undefined when the router doesn't say. */
   wanUp: boolean | undefined;
+  /** Network Quality is on; undefined while the router did not say yet. */
+  measures: boolean | undefined;
   /** Network Quality's pings; undefined while it is off. */
   line: Responsiveness | undefined;
   dns: ProbeSummary | undefined;
@@ -50,6 +52,8 @@ export interface Check {
   state: CheckState;
   /** What it is, in one sentence. */
   text: string;
+  /** It is unknown, and waiting does not change that. */
+  stays?: true;
   /** What helps, for a check that found something. */
   advice?: string;
   go?: { page: FeatureId; label: string };
@@ -93,8 +97,9 @@ function internetCheck(m: Measured): Check {
       text: `The cable to the modem runs at only ${speedText(p.mbit)}, and this port can do ${speedText(p.maxMbit ?? 0)}.`,
       advice: 'If you pay for more, put in another cable (Cat 5e or better). If the modem has more ports, try another one.',
     };
+  if (m.measures === undefined) return { ...base, state: 'unknown', text: 'Asking the router…' };
   if (m.line === undefined)
-    return { ...base, state: 'unknown', text: 'Network Quality is off, so nobody measures the line.', go: quality };
+    return { ...base, state: 'unknown', stays: true, text: 'Network Quality is off, so nobody measures the line.', go: quality };
   const { recent, hour, state } = m.line;
   if (recent.answered === 0 && recent.loss === 0)
     return { ...base, state: 'unknown', text: 'Still measuring. This takes a few minutes.' };
@@ -204,6 +209,8 @@ function deviceCheck(d: SlowDevice): Check {
 function dnsCheck(m: Measured): Check {
   const base = { id: 'dns', title: 'Finding websites (DNS)' } as const;
   const d = m.dns;
+  if (m.measures === false)
+    return { ...base, state: 'unknown', stays: true, text: 'Network Quality is off, so nobody measures this.', go: quality };
   if (d === undefined || (d.answered === 0 && d.loss === 0)) return { ...base, state: 'unknown', text: 'Not measured yet.' };
   const go = { page: 'dns', label: 'DNS' } as const;
   const advice = 'Every new website waits for this first. Try another DNS server.';
@@ -231,7 +238,7 @@ function routerCheck(m: Measured): Check {
     return {
       ...base,
       state: 'warning',
-      text: 'One of its processor cores is full, and traffic waits for it.',
+      text: 'One of the router’s processor cores is full, and traffic waits for it.',
       advice: 'A VPN, Smart Queue at a very high speed, or a program can do this.',
       go: { page: 'startup', label: 'Startup' },
     };
@@ -247,6 +254,8 @@ export interface Diagnosis {
   answer: Check | undefined;
   /** Not everything is measured yet. */
   measuring: boolean;
+  /** What it can't know, however long it looks. */
+  blind: Check | undefined;
   checks: Check[];
 }
 
@@ -260,5 +269,10 @@ export function diagnose(m: Measured): Diagnosis {
   ];
   const offline = checks[0]?.id === 'internet' && checks[0].state === 'bad' ? checks[0] : undefined;
   const answer = offline ?? checks.find((c) => c.state === 'bad') ?? checks.find((c) => c.state === 'warning');
-  return { answer, measuring: checks.some((c) => c.state === 'unknown'), checks };
+  return {
+    answer,
+    measuring: checks.some((c) => c.state === 'unknown' && c.stays !== true),
+    blind: checks.find((c) => c.stays === true),
+    checks,
+  };
 }
