@@ -2,8 +2,11 @@
 # and nothing is kept: a shell ends with its login.
 on() { :; }
 # web SESSION OBJECT METHOD ARGUMENTS: the answer of uhttpd
+# a plain OpenWrt (MilkUI) has no curl
 web() {
-	curl -s -m 40 http://192.168.1.1/ubus -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"$1\",\"$2\",\"$3\",$4]}"
+	set -- "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"$1\",\"$2\",\"$3\",$4]}"
+	if command -v curl >/dev/null; then curl -s -m 40 http://192.168.1.1/ubus -d "$1"
+	else wget -qO- -T 40 --post-data="$1" http://127.0.0.1/ubus; fi
 }
 check() {
 	ubus list milkflint.terminal >/dev/null 2>&1 || return 0

@@ -1,6 +1,6 @@
 {
  ".github/workflows/build-firmware.yml": 29,
- ".github/workflows/build-openwrt.yml": 29,
+ ".github/workflows/build-openwrt.yml": 31,
  ".github/workflows/check.yml": 14,
  ".github/workflows/scripts/ci_helpers.sh": 26,
  ".github/workflows/scripts/show_build_failures.sh": 15,
@@ -152,6 +152,7 @@
  "package/network/config/wifi-scripts/files/lib/netifd/wireless/mac80211.sh": 14,
  "package/network/services/lldpd/files/lldpd.init": 4,
  "scripts/check-milkflint.py": 149,
+ "scripts/check-router.py": 2,
  "scripts/release-prep.py": 7,
  "scripts/sync-from-milkflint4.py": 267,
  "scripts/sync-milkflint2-plugin.sh": 19,

@@ -11,7 +11,8 @@ import { WhySlowPage } from '@/features/why-slow/page';
 import type * as Uci from '@/lib/api/uci';
 import { dashboard, NOW } from './fixtures';
 
-const router = vi.hoisted(() => ({ ping: 12, weak: false, limit: false, quality: true }));
+const router = vi.hoisted(() => ({ ping: 12, weak: false, limit: false, quality: true, wifi: true }));
+vi.mock('@/lib/device', async (importOriginal) => ({ ...(await importOriginal<object>()), useWifi: () => router.wifi }));
 const mac = 'aa:00:00:00:00:77';
 
 vi.mock('@/features/dashboard/use-dashboard', async (importOriginal) => {
@@ -80,6 +81,7 @@ afterEach(async () => {
   router.ping = 12;
   router.limit = false;
   router.quality = true;
+  router.wifi = true;
 });
 const draw = (): ReturnType<typeof render> =>
   render(
@@ -127,4 +129,11 @@ test('Network Quality is off: it says so with a way to turn it on, and does not 
   await expect.element(answer().getByText(/one thing is missing/)).toBeVisible();
   await expect.element(answer().getByRole('link', { name: 'Network Quality' })).toHaveAttribute('href', '#/network-quality');
   expect(document.querySelector('.animate-spin')).toBeNull();
+});
+
+test('a router without Wi-Fi asks for no Wi-Fi device', async () => {
+  router.wifi = false;
+  await draw();
+  await expect.element(answer()).toBeVisible();
+  expect(page.getByRole('combobox', { name: 'What is slow?' }).query()).toBeNull();
 });

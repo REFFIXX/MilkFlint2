@@ -158,15 +158,24 @@ function new_shell(sid, args) {
 		master.close();
 		return null;
 	}
+	// The shell gets this one too. While it is open nobody else gets the same number, so a shell that is
+	// closed before it started cannot end up in the terminal of the next one.
+	const held = io.open(tty, io.O_RDWR | io.O_NOCTTY);
+	if (!held) {
+		master.close();
+		return null;
+	}
+	const fd = held.fileno();
 	shells[s.id] = s;
 	// A service in the background ignores these, and its programs too: Ctrl+C did nothing.
 	for (let name in [ 'SIGINT', 'SIGQUIT', 'SIGPIPE' ]) signal(name, 'default');
 	// setsid first: the terminal that is opened next then belongs to the shell, so Ctrl+C reaches its programs
-	s.process = uloop.process('/usr/bin/setsid', [ '/bin/sh', '-c', `exec <>${tty} >&0 2>&1\n${START}` ], {
+	s.process = uloop.process('/usr/bin/setsid', [ '/bin/sh', '-c', `exec <>${tty} >&0 2>&1 ${fd}>&-\n${START}` ], {
 		TERM: 'xterm-256color', COLORTERM: 'truecolor', HOME: '/root', USER: 'root', LOGNAME: 'root', SHELL: login_shell(),
 		PATH: '/usr/sbin:/usr/bin:/sbin:/bin',
 	}, () => on_exit(s));
 	signal('SIGPIPE', 'ignore');
+	held.close();
 	if (!s.process) {
 		forget(s);
 		return null;
@@ -193,6 +202,8 @@ function methods() {
 					const sid = req.args.ubus_rpc_session;
 					if (type(sid) != 'string' || !match(sid, /^[0-9a-f]{32}$/s)) return { error: 'Sign in first.' };
 					let s = filter(values(shells), (x) => x.sid == sid && !x.ended)[0];
+					// the ones it closed with "exit": nobody reads them any more
+					if (!s) for (let x in values(shells)) if (x.sid == sid) forget(x);
 					if (s) set_size(s, req.args);
 					else if (length(shells) >= MAX_SHELLS) return { error: 'Too many terminals are open. Close one first.' };
 					else s = new_shell(sid, req.args);

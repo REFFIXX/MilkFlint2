@@ -28,8 +28,17 @@ HARDWARE = re.compile(
     r"|mt7\d.*firmware|(rtl8|airoha|ath\d|brcm|iwl).*firmware|glinet-panel-ui|mipi-dbi.*|udhcpsnoop|.*-lcd-control"
 )
 WIFI_PROGRAMS = re.compile(r"(wpad|hostapd|wpa-supplicant)(-.*)?|usteer|dawn|mesh11sd|iwinfo-.*")
-# What the drivers take along by themselves, and is of no chip
-COMMON = {"kmod-hwmon-core", "hostapd-common", "kmod-phy-package"}
+# In every image of this processor family, or of no chip
+COMMON = {"kmod-hwmon-core", "hostapd-common", "kmod-phy-package", "kmod-leds-gpio", "kmod-phy-mtk-tphy"}
+# What a part takes along by itself. It is allowed only together with that part.
+MT76 = {"kmod-mt76-core", "kmod-mt76-connac"}
+BRINGS = {
+    "kmod-mt7915e": MT76,
+    "kmod-mt7996e": MT76,
+    "kmod-backlight-pwm": {"kmod-backlight"},
+    "kmod-drm-panel-mipi-dbi": {"kmod-drm-mipi-dbi", "kmod-drm-kms-helper", "kmod-drm-dma-helper", "kmod-drm-videomode", "kmod-backlight"},
+    "mt7987-2p5g-phy-firmware": {"kmod-phy-mediatek-2p5g"},
+}
 
 
 def enabled(diffconfig: str) -> set[str]:
@@ -47,6 +56,7 @@ def profile(makefile: str, device: str) -> set[str] | None:
 
 def package_problems(router: dict, names: set[str], where: str) -> list[str]:
     allowed = set(router["hardware"]) | COMMON
+    allowed |= {n for part in router["hardware"] for n in BRINGS.get(part, ())}
     out = [f"{n} is {where}, and milkflint/router.json does not have that part" for n in sorted(names) if HARDWARE.fullmatch(n) and n not in allowed]
     if not router["wifi"]:
         out += [f"{n} is {where}, and this router has no Wi-Fi" for n in sorted(names) if WIFI_PROGRAMS.fullmatch(n) and n not in COMMON]
@@ -150,6 +160,8 @@ def self_test() -> int:
     cases = {
         "another chip": len(package_problems(big, {"kmod-mt7915e", "curl"}, "x")) == 1,
         "its own chip": not package_problems(big, {"kmod-phy-a", "wpad-mbedtls"}, "x"),
+        "what a part brings": not package_problems({**big, "hardware": ["kmod-mt7915e"]}, {"kmod-mt7915e", "kmod-mt76-core", "kmod-leds-gpio"}, "x"),
+        "the same without the part": len(package_problems(small, {"kmod-mt76-core", "kmod-backlight"}, "x")) == 2,
         "firmware of a chip": len(package_problems(big, {"mt7986-wo-firmware", "rtl8261c-firmware"}, "x")) == 2,
         "Wi-Fi without Wi-Fi": len(package_problems(small, {"wpad-mbedtls", "usteer"}, "x")) == 2,
         "page without the part": len(page_problems(small, all, {"lcd": lcd, "wifi": wifi, "home": ""})) == 2,

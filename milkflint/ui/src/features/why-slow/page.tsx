@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useLoad } from '@/hooks/use-load';
 import { usePoll } from '@/hooks/use-poll';
 import { getConfig } from '@/lib/api/uci';
+import { useWifi } from '@/lib/device';
 import { useRouterMode } from '@/lib/router-mode';
 import { cn } from '@/lib/utils';
 import { limitOf } from '../clients/limits';
@@ -84,6 +85,7 @@ function CheckRow({ check }: { check: Check }): ReactElement {
 
 export function WhySlowPage(): ReactElement {
   const ap = useRouterMode() === 'ap';
+  const wifi = useWifi();
   const { data, error, refresh } = useDashboard();
   const quality = usePoll(() => getStatus(0), 10_000);
   const limits = useLoad(() => getConfig('milkflint'));
@@ -132,8 +134,9 @@ export function WhySlowPage(): ReactElement {
   const state: CheckState = answer?.state ?? (measuring || blind !== undefined ? 'unknown' : 'ok');
   const go = answer === undefined ? (measuring ? undefined : blind?.go) : answer.go;
 
-  const hint =
-    pick === ALL
+  const hint = !wifi
+    ? 'If it is one website or one app, the reason is on their side. If it is one device on Wi-Fi, look at your access point.'
+    : pick === ALL
       ? 'If one device is slow, pick it above. If it is one website or one app, the reason is on their side.'
       : 'If it is one website or one app, the reason is on their side. Look again at the moment it is slow.';
 
@@ -141,25 +144,27 @@ export function WhySlowPage(): ReactElement {
     <>
       {header}
       <div className="flex flex-col gap-4">
-        <div className="flex max-w-sm flex-col gap-2">
-          <Label htmlFor={id}>What is slow?</Label>
-          <Select value={gone ? ALL : pick} onValueChange={setPick}>
-            <SelectTrigger id={id} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Everything</SelectItem>
-              <SelectItem value={CABLE}>A device on a cable</SelectItem>
-              {devices.map((c) => (
-                <SelectItem key={c.mac} value={c.mac}>
-                  {deviceLabel(c.name)}
-                  {c.name === undefined ? ` (${c.mac})` : ''}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {gone && <p className="text-sm text-muted-foreground">That device left the Wi-Fi. Here is everything else.</p>}
-        </div>
+        {wifi && (
+          <div className="flex max-w-sm flex-col gap-2">
+            <Label htmlFor={id}>What is slow?</Label>
+            <Select value={gone ? ALL : pick} onValueChange={setPick}>
+              <SelectTrigger id={id} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Everything</SelectItem>
+                <SelectItem value={CABLE}>A device on a cable</SelectItem>
+                {devices.map((c) => (
+                  <SelectItem key={c.mac} value={c.mac}>
+                    {deviceLabel(c.name)}
+                    {c.name === undefined ? ` (${c.mac})` : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {gone && <p className="text-sm text-muted-foreground">That device left the Wi-Fi. Here is everything else.</p>}
+          </div>
+        )}
 
         <Card role="status" aria-label="The answer">
           <CardContent className="flex gap-4">

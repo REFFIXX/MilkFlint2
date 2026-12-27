@@ -93,6 +93,29 @@ for (let i = 0; i < 20 && !last?.ended; i++) {
 }
 ok('exit ends it, and the page hears it', last?.ended == true, sprintf('%J', last));
 
+// A shell that is closed before it started must not come up in the terminal of the next one.
+let alone = 0;
+for (let i = 0; i < 30; i++) {
+	const early = ask(other, 'open', { rows: 24, cols: 80 });
+	if (i % 2) sleep(i % 9);
+	ask(other, 'close', { id: early.id });
+	const next = ask(other, 'open', { rows: 24, cols: 80 });
+	ask(other, 'write', { id: next.id, data: b64enc('exit\n') });
+	const end = time() + 4;
+	last = null;
+	from = next.from;
+	// a read waits longer than this test wants to, so it only looks when something came
+	while (time() <= end && !last?.ended) {
+		sleep(20);
+		const now = ask(other, 'open', { rows: 24, cols: 80 });
+		if (now.id == next.id) continue;
+		last = { ended: true };
+		ask(other, 'close', { id: now.id });
+	}
+	if (last?.ended) alone++;
+	else break;
+}
+ok('a shell never gets the terminal of another one', alone == 30, alone);
 // one that goes on in the background after "exit", and one that lets go of the terminal
 function busy() {
 	const ticks = () => {
