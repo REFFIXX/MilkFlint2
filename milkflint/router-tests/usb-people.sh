@@ -98,7 +98,9 @@ done
 
 # The newer Samba package has another template: it does not permit accounts without a password.
 template=/etc/samba/smb.conf.template
-sed -i -e '/^\tnull passwords/d' -e 's/^\tsecurity = user/&\n\tclient ipc min protocol = SMB2\n\tsmb encrypt = default\n\tserver signing = default\n\tserver smb encrypt = default/' $template
+sed -i '/^\tnull passwords/d' $template
+grep -q '^.server smb encrypt' $template ||
+	sed -i 's/^\tsecurity = user/&\n\tclient ipc min protocol = SMB2\n\tsmb encrypt = default\n\tserver signing = default\n\tserver smb encrypt = default/' $template
 check "with the newer template, a share gets its old choices back" true '@.ok' share_save "$(save "$fam" "Mum's photos" fam accounts "$people" false)"
 mkdir -p "$disk/All"
 check "with the newer template, a share where guests can write" true '@.ok' share_save "$(save '' All all both "$people" true)"

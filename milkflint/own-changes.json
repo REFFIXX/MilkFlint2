@@ -1,5 +1,5 @@
 {
- ".github/workflows/build-firmware.yml": 24,
+ ".github/workflows/build-firmware.yml": 37,
  ".github/workflows/build-openwrt.yml": 24,
  ".github/workflows/check.yml": 13,
  ".github/workflows/scripts/ci_helpers.sh": 26,
@@ -151,7 +151,7 @@
  "package/milkflint/patches/feeds-packages/usteer/100-usteer-next-r5.patch": 2487,
  "package/network/config/wifi-scripts/files/lib/netifd/wireless/mac80211.sh": 14,
  "package/network/services/lldpd/files/lldpd.init": 4,
- "scripts/check-milkflint.py": 149,
+ "scripts/check-milkflint.py": 173,
  "scripts/release-prep.py": 7,
  "scripts/sync-from-milkflint4.py": 205,
  "scripts/sync-milkflint2-plugin.sh": 19,

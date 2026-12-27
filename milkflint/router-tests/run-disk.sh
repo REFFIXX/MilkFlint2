@@ -14,7 +14,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 features=$here/../../package/milkflint/milkflint-ui/files/features
 name=milkflint-router-tests-disk
 
-docker build -t $name --target disk - <"$here/Dockerfile"
+# OpenWrt builds its packages again now and then, and one that fails is gone until the next time: on
+# 2026-12-27 that was Samba. The newest OpenWrt then has it. All sets have to pass there just the same.
+docker build -t $name --target disk - <"$here/Dockerfile" || {
+	echo "The release of OpenWrt lacks a package. The tests run in the newest OpenWrt." >&2
+	docker build -t $name --build-arg OPENWRT=SNAPSHOT --target disk - <"$here/Dockerfile"
+}
 box=
 trap '[ -z "$box" ] || docker rm -f $box >/dev/null 2>&1' EXIT
 failed=0
