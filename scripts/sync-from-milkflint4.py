@@ -132,7 +132,8 @@ def drift(state: dict, accept: bool) -> int:
         base = git("rev-parse", "--verify", "FETCH_HEAD^{commit}").decode().strip()
     theirs = flint2_tree(base, state)
     own = {}
-    for row in git("diff", "--numstat", "--no-renames", "-z", theirs, "HEAD").decode().split("\0"):
+    # with the files as they are now: --accept before the commit wrote down the state before the change
+    for row in git("diff", "--numstat", "--no-renames", "-z", theirs).decode().split("\0"):
         if not row:
             continue
         added, removed, path = row.split("\t", 2)
