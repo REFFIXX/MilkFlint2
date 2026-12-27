@@ -498,23 +498,16 @@ test('removing an untagged port from a non-main VLAN returns it to br-lan', () =
   assert.deepEqual(brLan.values['ports'], ['lan1', 'lan2', 'lan4']);
 });
 
-test('validateVlanDraft blocks MT7531 DSA tag/untag leak in both directions and reserves WAN VLAN tag', () => {
-  const inputs = baseInputs('eth1.100');
-  inputs.network.push(
-    section('device', 'br_vlan44', { type: 'bridge', name: 'br-vlan44', ports: ['lan3', 'lan5.44'] }),
-    section('interface', 'vlan44', { proto: 'static', device: 'br-vlan44', ipaddr: '192.168.44.1', netmask: '255.255.255.0' }),
+test('one port carries the main network untagged and a VLAN tagged, and the WAN VLAN tag is reserved', () => {
+  const state = parseVlanState(baseInputs('eth1.100'));
+  // a cable to a managed switch (MilkFlint2 issue 12)
+  const trunk = { ...newVlanDraft(state), vid: '55', ipaddr: '192.168.55.1', taggedPorts: ['lan2'] };
+  assert.deepEqual(validateVlanDraft(trunk, state), {});
+  const ports = saveVlanChanges(trunk, state).flatMap((c) =>
+    'values' in c && c.config === 'network' && c.values['ports'] !== undefined ? [c.values['ports']] : [],
   );
-  const state = parseVlanState(inputs);
-
-  // Attempting to tag lan2 (untagged in Main) onto a new VLAN fails validation.
-  const tagOntoUntagged = { ...newVlanDraft(state), vid: '55', ipaddr: '192.168.55.1', taggedPorts: ['lan2'] };
-  assert.match(validateVlanDraft(tagOntoUntagged, state).taggedPorts ?? '', /MT7531 DSA/);
-
-  // Attempting to bind lan5 untagged on Main while lan5 is tagged in vlan44 fails validation.
-  const main = state.networks.find((n) => n.kind === 'main');
-  assert.ok(main !== undefined);
-  const untagOnTagged = draftFromVlan(main, state);
-  assert.match(validateVlanDraft(untagOnTagged, state).untaggedPorts ?? '', /MT7531 DSA/);
+  // lan2 stays where it is, and only its tag goes into the new bridge
+  assert.deepEqual(ports, [['lan2.55']]);
 
   // WAN provider VLAN tag 100 is reserved.
   const wanVidClash = { ...newVlanDraft(state), vid: '100', ipaddr: '192.168.100.1' };

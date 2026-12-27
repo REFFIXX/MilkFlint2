@@ -371,7 +371,7 @@ export function VlansPage(): ReactElement {
                                   isTaggedHere
                                     ? `Tagged 802.1Q trunk (${p.device}.${String(net.vid ?? '')}) — edit VLAN to change`
                                     : taggedOther !== undefined
-                                      ? `${p.label} is tagged in ${taggedOther.label}. On MT7531 DSA without vlan_filtering=1, remove that tagged trunk before binding ${p.label} untagged here.`
+                                      ? `${p.label} is tagged in ${taggedOther.label}. Edit that VLAN first.`
                                       : isUntaggedHere
                                         ? isMain
                                           ? `${p.label} is on Main Network`

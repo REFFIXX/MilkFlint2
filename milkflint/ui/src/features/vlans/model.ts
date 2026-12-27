@@ -719,22 +719,6 @@ export function validateVlanDraft(d: VlanDraft, state: VlanState): Partial<Recor
         errors.taggedPorts = `${p} cannot be both untagged and tagged on the same VLAN.`;
         break;
       }
-      const untaggedOwner = state.networks.find((n) => n.id !== d.id && n.untaggedPorts.includes(p));
-      if (untaggedOwner !== undefined) {
-        const bridgeLabel = current?.bridgeName ?? `br-vlan${d.vid.trim() === '' ? '<ID>' : d.vid.trim()}`;
-        errors.taggedPorts = `${p} is untagged in ${untaggedOwner.label}. On MT7531 DSA without vlan_filtering=1, a port cannot be both untagged in ${untaggedOwner.label} and tagged in a separate ${bridgeLabel} bridge. Remove ${p} from ${untaggedOwner.label} first or use a dedicated trunk.`;
-        break;
-      }
-    }
-    if (errors.untaggedPorts === undefined) {
-      for (const p of d.untaggedPorts) {
-        const taggedOwner = state.networks.find((n) => n.id !== d.id && n.taggedPorts.includes(p));
-        if (taggedOwner !== undefined) {
-          const targetLabel = current?.label ?? d.label;
-          errors.untaggedPorts = `${p} is tagged in ${taggedOwner.label}. On MT7531 DSA without vlan_filtering=1, a port cannot be both untagged in ${targetLabel} and tagged in a separate ${taggedOwner.bridgeName} bridge. Remove the tagged binding from ${taggedOwner.label} first.`;
-          break;
-        }
-      }
     }
   }
 
