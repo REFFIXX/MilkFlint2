@@ -12,6 +12,9 @@ on:
   push:
     branches:
       - main
+    # a release waits for this check on its own commit, also when main went on since
+    tags:
+      - "v*"
 
 permissions:
   contents: read

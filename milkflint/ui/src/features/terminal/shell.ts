@@ -16,6 +16,7 @@ export interface Size {
   cols: number;
 }
 
+const started = z.object({ ready: z.boolean().default(true) });
 const opened = z.object({ id: z.string(), from: z.string(), end: z.string() });
 const output = z.object({ data: z.string(), at: z.string(), ended: z.boolean() });
 const refused = z.object({ error: z.string() });
@@ -116,7 +117,11 @@ export class Shell {
   }
 
   async #open(): Promise<z.output<typeof opened>> {
-    await exec('milkflint.terminal', 'start');
+    // it takes a moment to start, and asking for a shell before that is an error
+    for (let i = 0; i < 40 && !this.#gone(); i++) {
+      if ((await call('milkflint.terminal', 'start', {}, started)).ready) break;
+      await wait(100);
+    }
     for (let i = 0; ; i++) {
       const size = this.#size;
       try {
@@ -128,7 +133,7 @@ export class Shell {
           void exec('milkflint.terminal.shell', 'size', { id: answer.id, ...this.#size }).catch(() => undefined);
         return answer;
       } catch (err) {
-        // it takes a moment to start
+        // it just ended, because nobody used it, or it is a slow router
         if (!(err instanceof UbusError && err.code === UbusStatus.notFound) || i > 40 || this.#gone()) throw err;
         await wait(100);
       }

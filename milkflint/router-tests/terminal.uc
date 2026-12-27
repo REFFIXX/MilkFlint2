@@ -16,9 +16,13 @@ const login = () => c.call('session', 'create', { timeout: 300 }).ubus_rpc_sessi
 const ask = (sid, method, args) => c.call(SHELL, method, { ...args, ubus_rpc_session: sid });
 const out = (command) => trim(popen(command)?.read('all') ?? '');
 
-c.call('milkflint.terminal', 'start', {});
-for (let i = 0; i < 50 && !length(c.list(SHELL) ?? []); i++) sleep(100);
-ok('it starts', length(c.list(SHELL) ?? []) == 1);
+// as the page does it: it only asks for a shell after "ready"
+let ready = false;
+for (let i = 0; i < 40 && !ready; i++) {
+	ready = c.call('milkflint.terminal', 'start', {})?.ready;
+	if (!ready) sleep(100);
+}
+ok('it starts, and says when it is ready', ready && length(c.list(SHELL) ?? []) == 1);
 c.call('milkflint.terminal', 'start', {});
 sleep(500);
 ok('it starts only once', out('pgrep -f milkflint/[t]erminal | wc -l') == '1');

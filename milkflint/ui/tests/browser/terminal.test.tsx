@@ -15,6 +15,8 @@ const router = vi.hoisted(() => ({
   calls: [] as string[],
   ended: false,
   down: false,
+  /** How often it is asked before the service is there. */
+  slow: 0,
   heard: new Set<() => void>(),
 }));
 
@@ -44,6 +46,7 @@ vi.mock('@/lib/ubus', async (importOriginal) => {
       says(text.replaceAll('\r', '\r\n'));
       return { ok: true };
     }
+    if (method === 'start') return { ok: true, ready: --router.slow < 0 };
     if (method !== 'read') return { ok: true };
     const from = Number(params['from']);
     while (from >= router.text.length && !router.ended && !router.down && signal?.aborted !== true)
@@ -67,7 +70,7 @@ vi.mock('@/lib/ubus', async (importOriginal) => {
 const PROMPT = '\x1b[1;31mroot@Milk\x1b[0m:\x1b[1;36m~\x1b[0m# ';
 
 beforeEach(async () => {
-  Object.assign(router, { text: new Uint8Array(), typed: '', sizes: [], calls: [], ended: false, down: false });
+  Object.assign(router, { text: new Uint8Array(), typed: '', sizes: [], calls: [], ended: false, down: false, slow: 0 });
   router.heard.clear();
   await page.viewport(1280, 800);
 });
@@ -94,6 +97,17 @@ test('it shows the shell in Monokai colours, and what is typed goes to it', asyn
   // the keys that also mean something to a page
   await userEvent.keyboard('{Tab}{Escape}');
   await expect.poll(() => router.typed).toBe('echo æ\r\x03\t\x1b');
+});
+
+test('it asks for a shell only when the service is there', async () => {
+  router.slow = 3;
+  await render(<TerminalPage />);
+  says(PROMPT);
+  await shows('root@Milk');
+  expect(router.calls.slice(0, 5)).toEqual([
+    ...Array.from({ length: 4 }, () => 'milkflint.terminal start'),
+    'milkflint.terminal.shell open',
+  ]);
 });
 
 test('the wheel scrolls it softly, and one click goes back to the newest line', async () => {

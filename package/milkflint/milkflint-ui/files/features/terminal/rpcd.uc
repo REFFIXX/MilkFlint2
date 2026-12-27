@@ -5,16 +5,29 @@
 import { connect } from 'ubus';
 
 const SHELLS = 'milkflint.terminal.shell';
+/** When it was started last. A slow router is asked again before it is there, and one is enough. */
+let started = -10;
 
 return {
 	'milkflint.terminal': {
 		start: {
 			call: function() {
 				const c = connect();
-				if (!length(c?.list(SHELLS) ?? []))
-					system('setsid /usr/libexec/milkflint/terminal </dev/null >/dev/null 2>&1 &');
+				const there = () => length(c?.list(SHELLS) ?? []) > 0;
+				let ready = there();
+				if (!ready) {
+					if (clock(true)[0] - started >= 5) {
+						started = clock(true)[0];
+						system('setsid /usr/libexec/milkflint/terminal </dev/null >/dev/null 2>&1 &');
+					}
+					// not long: rpcd answers no other page while it waits. The page asks again.
+					for (let i = 0; i < 6 && !ready; i++) {
+						sleep(50);
+						ready = there();
+					}
+				}
 				c?.disconnect();
-				return { ok: true };
+				return { ok: true, ready };
 			}
 		}
 	}
