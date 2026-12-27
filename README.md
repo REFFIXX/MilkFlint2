@@ -272,4 +272,17 @@ All downloads are in [Releases](https://github.com/REFFIXX/MilkFlint2/releases).
 
 ## ![](https://img.shields.io/badge/%E2%97%8F-ff6188?style=flat-square) License
 
-GPL-2.0, as OpenWrt. See `COPYING` and `LICENSES/`. MilkFlint2 is a community project, and not made by GL.iNet.
+GPL-2.0, as OpenWrt. See `COPYING` and `LICENSES/`.
+
+## ![](https://img.shields.io/badge/%E2%97%8F-a9dc76?style=flat-square) Want to help?
+
+- ⭐ **Star the repo**, so that more people find it.
+- 💬 **[Open an issue](https://github.com/REFFIXX/MilkFlint2/issues)** and tell us what works on your router, and what does not.
+- 🧈 Have a Flint 4? You can have the whole thing **today**: [MilkFlint4](https://github.com/REFFIXX/MilkFlint4). Any other router with OpenWrt: [MilkUI](https://github.com/REFFIXX/MilkUI)
+
+<br>
+
+<p align="center">
+  <b>Smooth. Milky. AMAZE AMAZE.</b><br>
+  <sub>MilkFlint2 is a community project for <a href="https://openwrt.org">OpenWrt</a>, and not made by GL.iNet or the OpenWrt project.</sub>
+</p>
