@@ -9,7 +9,8 @@ function isRoute(value: string): value is Route {
   return (featureIds as readonly string[]).includes(value);
 }
 
-function current(): Route {
+/** The page that is open now. */
+export function current(): Route {
   const name = window.location.hash.replace(/^#\/?/, '').split('/')[0] ?? '';
   return isRoute(name) ? name : 'dashboard';
 }

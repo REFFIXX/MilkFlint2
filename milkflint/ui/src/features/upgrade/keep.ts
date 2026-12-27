@@ -41,13 +41,31 @@ export function keepChoice({
   running,
   image,
   allowBackup,
+  addon = false,
 }: {
   running: string | undefined;
   image: string;
   allowBackup: boolean | undefined;
+  /** MilkUI on someone's own OpenWrt: an image of OpenWrt is the ordinary upgrade. */
+  addon?: boolean;
 }): KeepChoice {
   const kind = imageKind(image);
   if (allowBackup === false) return { keep: false, allowed: false, kind, reason: 'This image can’t keep the current settings.' };
+  if (addon) {
+    return kind === 'openwrt' && running === 'OpenWrt'
+      ? {
+          keep: true,
+          allowed: true,
+          kind,
+          reason: 'An OpenWrt image on OpenWrt: your settings stay. Install MilkUI again after it.',
+        }
+      : {
+          keep: false,
+          allowed: true,
+          kind,
+          reason: 'Its name doesn’t say that it is OpenWrt: turn this on if you know that your settings fit it.',
+        };
+  }
   const fromMilkFlint2 = running?.trim().toLowerCase().startsWith('milkflint2') === true;
   if (!fromMilkFlint2) {
     return {

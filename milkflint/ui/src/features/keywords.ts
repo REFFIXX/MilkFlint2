@@ -44,6 +44,7 @@ export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   'firewall-log': 'firewall log dropped blocked probes wan watch geoip country flag abuseipdb',
   packages: 'software packages apk opkg install remove search update pinned locked kmod theme keep restore after upgrade',
   'luci-access': 'luci access cgi third-party adblock lean darkmoon advanced launcher timer language translation',
+  terminal: 'terminal shell console command line ssh ash root cli busybox',
   'content-filtering':
     'content filter filtering parental controls categories adult gambling malware social media games youtube tiktok roblox safesearch blocklist allowlist doh dot bypass',
   adguardhome: 'ads adblock filtering dns blocklist trackers',
@@ -63,5 +64,7 @@ export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   schedules: 'cron crontab reboot restart schedule wifi off command job timer',
   themes: 'theme appearance look colour color colours colors palette dark light mode honey plain custom accent contrast',
   logs: 'syslog kernel log crash kfence debug',
+  'why-slow': 'slow internet lag buffering speed problem bad wifi troubleshoot help doctor',
+  history: 'undo changes log restore previous version go back rollback who changed',
   'backup-reset': 'backup restore factory reset restart reboot',
 };

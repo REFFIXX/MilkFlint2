@@ -8,6 +8,7 @@ import { reboot, type Board, firmwareName } from '@/lib/api/system';
 import { href, type Route } from '@/lib/router';
 import { useDevice } from '@/lib/device';
 import { useRouterMode } from '@/lib/router-mode';
+import { ADDON } from '@/lib/product';
 import { logout } from '@/lib/session';
 import { cn, errorMessage } from '@/lib/utils';
 import { PageSearch } from './page-search';
@@ -35,20 +36,30 @@ export function Logo({ className, ...props }: ComponentProps<'svg'>): ReactEleme
       <circle cx="25.6" cy="46.2" r="2" className="fill-black/85" />
       <circle cx="38.4" cy="46.2" r="2" className="fill-black/85" />
       <path d={SMILE} fill="none" strokeWidth="2.8" strokeLinecap="round" className="stroke-primary" />
-      <path
-        d={NUMBER}
-        fill="none"
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="stroke-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-brand-milk))]"
-      />
+      {/* MilkUI runs on any router, so its drop has no number */}
+      {!ADDON && (
+        <path
+          d={NUMBER}
+          fill="none"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="stroke-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-brand-milk))]"
+        />
+      )}
     </svg>
   );
 }
 
 /** MilkFlint's stylized wordmark: tight bold tracking with a primary circle spark over the i in Flint. */
 export function Wordmark({ className }: { className?: string }): ReactElement {
+  if (ADDON) {
+    return (
+      <span className={cn('leading-none font-bold tracking-[-0.042em]', className)}>
+        Milk<span className="text-primary">UI</span>
+      </span>
+    );
+  }
   return (
     <span className={cn('inline-flex items-baseline leading-none font-bold tracking-[-0.042em]', className)}>
       <span className="sr-only">MilkFlint</span>

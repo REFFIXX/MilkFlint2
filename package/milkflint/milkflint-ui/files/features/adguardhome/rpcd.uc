@@ -225,6 +225,12 @@ function start_all() {
 }
 
 function set_enabled(on) {
+	// MilkUI: one that was here first is its owner's until its page is saved (init)
+	const own = cursor();
+	if (own.get('milkflint', 'theirs', 'adguardhome') != null) {
+		own.delete('milkflint', 'theirs', 'adguardhome');
+		own.commit('milkflint');
+	}
 	const c = cursor();
 	c.set('adguardhome', 'config', 'enabled', on ? '1' : '0');
 	c.commit('adguardhome');

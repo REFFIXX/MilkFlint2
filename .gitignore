@@ -37,3 +37,4 @@ git-src
 .ccache
 .sccache
 .vscode*
+milkflint/milkui/out/

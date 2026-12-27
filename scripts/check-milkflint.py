@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -312,7 +313,8 @@ def methods_of(value: object, bound: dict[str, dict[str, object]]) -> set[str]:
 def rpcd_methods() -> dict[str, set[str]]:
     objects: dict[str, set[str]] = {}
     owners: dict[str, Path] = {}
-    for path in sorted(PKG.rglob("*.uc")):
+    # a service has methods too, and no .uc at the end of its name
+    for path in sorted(ucode_files()):
         text = strip_comments(path.read_text(errors="replace"))
         bound = bindings(text)
         matches = list(re.finditer(r"\breturn\s*\{", text))
@@ -1027,6 +1029,26 @@ def check_undo() -> None:
         fail("milkflint/ui/src/hooks/use-apply.ts: a save has no automatic undo")
 
 
+def check_milkui() -> None:
+    """MilkUI, the package for someone's own OpenWrt, is made from this source (milkflint/milkui).
+
+    What it does otherwise hangs on two files that only its package has. In a firmware they would
+    turn off the fan's own temperatures and the start page.
+    """
+    folder = ROOT / "milkflint/milkui"
+    if not folder.exists():
+        return
+    run = subprocess.run([sys.executable, str(folder / "build.py"), "--check"], capture_output=True, text=True)
+    if run.returncode:
+        fail(run.stderr.strip() or run.stdout.strip())
+    package = ROOT / "package/milkflint/milkflint-ui"
+    for name in ("addon", "start-page"):
+        if any(path.name == name for path in package.rglob(name)) or f"milkflint/{name}" in (package / "Makefile").read_text():
+            fail(f"package/milkflint/milkflint-ui: {name} is only for the package of MilkUI, never for a firmware")
+    if "VITE_ADDON" in "".join(p.read_text() for p in (ROOT / "milkflint/ui").glob("*.*") if p.is_file() and p.suffix in {".ts", ".json"}):
+        fail("milkflint/ui: only milkflint/milkui/build.py sets VITE_ADDON")
+
+
 def check_self_hosted_runner() -> None:
     """The repository is public: a pull request must not run code on the owner's PC."""
     for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
@@ -1464,6 +1486,7 @@ def main() -> int:
     check_sqm_sync()
     check_contracts()
     check_boot_policy_rcd()
+    check_milkui()
     check_self_hosted_runner()
     check_undo()
     check_vm_tests()

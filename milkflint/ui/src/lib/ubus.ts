@@ -104,13 +104,16 @@ function rpcErrorToStatus(code: number): number {
 async function flush(): Promise<void> {
   const batch = queue;
   queue = [];
+  await send(batch, AbortSignal.timeout(30_000));
+}
 
+async function send(batch: readonly Pending[], signal: AbortSignal): Promise<void> {
   let body: unknown;
   try {
     const res = await fetch('/ubus', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(30_000),
+      signal,
       body: JSON.stringify(
         batch.map((p) => ({
           jsonrpc: '2.0',
@@ -185,8 +188,19 @@ async function settleDenied(denied: readonly Pending[]): Promise<void> {
   if (!alive) for (const listener of expiredListeners) listener();
 }
 
-function enqueue(object: string, method: string, params: Record<string, unknown>, session: string): Promise<unknown> {
+function enqueue(
+  object: string,
+  method: string,
+  params: Record<string, unknown>,
+  session: string,
+  signal?: AbortSignal,
+): Promise<unknown> {
   return new Promise((resolve, reject) => {
+    if (signal !== undefined) {
+      const alone = { id: nextId++, object, method, params, session, resolve, reject };
+      void send([alone], AbortSignal.any([signal, AbortSignal.timeout(30_000)]));
+      return;
+    }
     if (queue.length === 0) queueMicrotask(() => void flush());
     queue.push({ id: nextId++, object, method, params, session, resolve, reject });
   });
@@ -195,6 +209,11 @@ function enqueue(object: string, method: string, params: Record<string, unknown>
 /** Which session a call is made with: the signed-in one unless `session` is given (a test bench member's). */
 export interface CallOptions {
   session?: string;
+  /**
+   * To stop waiting for the answer. The call then goes out by itself: one that the router answers
+   * later would hold back the others of its batch.
+   */
+  signal?: AbortSignal;
 }
 
 /** Call `object.method` with `params` and check the result against `schema`. */
@@ -205,7 +224,7 @@ export async function call<S extends z.ZodType>(
   schema: S,
   options: CallOptions = {},
 ): Promise<z.output<S>> {
-  const data = await enqueue(object, method, params, options.session ?? sessionId);
+  const data = await enqueue(object, method, params, options.session ?? sessionId, options.signal);
   return schema.parse(data);
 }
 

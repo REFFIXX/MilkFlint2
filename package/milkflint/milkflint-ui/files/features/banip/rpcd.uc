@@ -351,6 +351,14 @@ function config() {
 // Saves options (null: unset, back to banIP's default) and MilkFlint's own
 // banIP settings, each checked; then banIP restarts if it's running and an
 // option it builds its table from changed.
+// MilkUI: a banIP that was here first is its owner's until its page is saved (init)
+function ours(c) {
+	if (c.get('milkflint', 'theirs', 'banip') == null)
+		return;
+	c.delete('milkflint', 'theirs', 'banip');
+	c.commit('milkflint');
+}
+
 function set_options(req) {
 	if (!b.installed())
 		return fail('not_installed');
@@ -430,6 +438,8 @@ function set_options(req) {
 	// MilkFlint's part (the schedule's crontab, the always-allowed ports):
 	// a commit from here doesn't tell procd, so its init is asked itself
 	if (length(changed) || mchanged)
+		ours(c);
+	if (length(changed) || mchanged)
 		system('/etc/init.d/milkflint-banip reload > /dev/null 2>&1 &');
 	let action = null;
 	const restart = filter(changed, (k) => spec[k].apply == 'restart');
@@ -449,6 +459,7 @@ function enable(req) {
 	const on = req.args.on === true;
 	if (on && b.router_mode(c) == 'ap')
 		return fail('access_point');
+	ours(c);
 	c.set('banip', 'global', 'ban_enabled', on ? '1' : '0');
 	c.commit('banip');
 	// banIP's init asks rpcd (rpc-sys) for its package list each time it's

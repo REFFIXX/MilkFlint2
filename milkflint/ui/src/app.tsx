@@ -1,4 +1,4 @@
-import { lazy, type ReactElement, Suspense } from 'react';
+import { lazy, type ReactElement, Suspense, useEffect } from 'react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { AppShell } from '@/components/layout/app-shell';
 import { FormSkeleton } from '@/components/page-states';
@@ -10,6 +10,7 @@ import { featureById } from '@/features';
 import { LoginPage } from '@/pages/login';
 import { useRawRoute, useRoute, useSubPath } from '@/lib/router';
 import { fits, useDevice } from '@/lib/device';
+import { noteChange } from '@/lib/history';
 import { useRouterMode } from '@/lib/router-mode';
 import { useSession } from '@/lib/session';
 
@@ -26,6 +27,18 @@ export function App(): ReactElement {
   const routerMode = useRouterMode();
   const device = useDevice();
   const raw = useRawRoute();
+
+  // what a person changed on a page is a step of the history when they leave it
+  const signedIn = session.status !== 'anonymous';
+  useEffect(() => {
+    if (!signedIn) return;
+    return () => {
+      void noteChange(route);
+    };
+  }, [route, signedIn]);
+  useEffect(() => {
+    if (signedIn) void noteChange('');
+  }, [signedIn]);
 
   if (Specimen !== null && raw === 'specimen') {
     return (

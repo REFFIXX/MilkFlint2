@@ -17,10 +17,12 @@ import { formatBitrate, formatBytes, formatNumber } from '@/lib/format';
 import { href } from '@/lib/router';
 import { getTrafficSnapshot, matchesFilter, type TrafficFilter, type TrafficSnapshot } from './api';
 import { GlobeCanvas } from './globe-canvas';
+import { MapCanvas } from './map-canvas';
 import { PipelineCanvas } from './pipeline-canvas';
+import { PopOut } from '@/components/pop-out';
 import { PortTreemap } from './port-treemap';
 
-type ViewMode = 'split' | 'globe' | 'pipeline';
+type ViewMode = 'split' | 'map-split' | 'globe' | 'map' | 'pipeline';
 type RefreshKey = '1500' | '3000' | '5000';
 
 /** How many samples the page keeps to replay: 10 minutes at 3 seconds each. */
@@ -32,7 +34,9 @@ const clock = (ts: number): string => new Date(ts * 1000).toLocaleTimeString('en
 
 const VIEW_OPTIONS: readonly { value: ViewMode; label: string; title: string }[] = [
   { value: 'split', label: 'Globe + Flow', title: 'Show the 3D globe and Flint 2 pipeline side by side' },
+  { value: 'map-split', label: 'Map + Flow', title: 'Show the flat world map and Flint 2 pipeline side by side' },
   { value: 'globe', label: '3D Globe', title: 'Focus on the spinning 3D world map' },
+  { value: 'map', label: '2D Map', title: 'Focus on the flat world map' },
   { value: 'pipeline', label: 'Pipeline', title: 'Focus on the Internet → Flint 2 → Devices pipeline' },
 ];
 
@@ -235,6 +239,9 @@ export function TrafficFlowPage(): ReactElement {
 
   const maxCountry = Math.max(1, ...(data?.countries ?? []).map((c) => c.flows));
   const maxAsn = Math.max(1, ...(data?.asns ?? []).map((a) => a.flows));
+  const both = view === 'split' || view === 'map-split';
+  const flat = view === 'map' || view === 'map-split';
+  const World = flat ? MapCanvas : GlobeCanvas;
   const stale = poll.error !== undefined && data !== undefined;
 
   return (
@@ -371,11 +378,11 @@ export function TrafficFlowPage(): ReactElement {
             </div>
           </div>
 
-          {/* Hero Stage: 3D Globe + Live Flint 2 Pipeline */}
-          <div className={view === 'split' ? 'grid gap-4 xl:grid-cols-2' : 'grid gap-4'}>
-            {(view === 'split' || view === 'globe') && (
-              <div className={view === 'globe' ? 'h-135' : 'h-108'}>
-                <GlobeCanvas
+          {/* Hero Stage: the globe or the flat map, and the Flint 2 pipeline */}
+          <div className={both ? 'grid gap-4 xl:grid-cols-2' : 'grid gap-4'}>
+            {view !== 'pipeline' && (
+              <PopOut key={flat ? 'map' : 'globe'} label={flat ? 'map' : 'globe'} className={both ? 'h-108' : 'h-135'}>
+                <World
                   homeCc={data.homeCc}
                   flows={flows}
                   probes={probes}
@@ -387,10 +394,10 @@ export function TrafficFlowPage(): ReactElement {
                   }}
                   onClearFilters={clear}
                 />
-              </div>
+              </PopOut>
             )}
-            {(view === 'split' || view === 'pipeline') && (
-              <div className={view === 'pipeline' ? 'h-135' : 'h-108'}>
+            {(both || view === 'pipeline') && (
+              <PopOut label="pipeline" className={both ? 'h-108' : 'h-135'}>
                 <PipelineCanvas
                   snapshot={data}
                   paused={paused && !replaying}
@@ -399,7 +406,7 @@ export function TrafficFlowPage(): ReactElement {
                     choose({ device });
                   }}
                 />
-              </div>
+              </PopOut>
             )}
           </div>
 
@@ -608,7 +615,7 @@ export function TrafficFlowPage(): ReactElement {
               <CardContent className="flex flex-col gap-2 pt-3">
                 {probes.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    None yet. They show here and on the globe while Firewall Log is on.
+                    None yet. They show here and on the map while Firewall Log is on.
                   </p>
                 ) : (
                   probes.slice(0, 10).map((p, i) => (

@@ -1,0 +1,1 @@
+function e(e){if(window.isSecureContext&&`clipboard`in navigator){navigator.clipboard.writeText(e);return}let t=document.activeElement,n=document.createElement(`textarea`);n.value=e,n.style.position=`fixed`,document.body.append(n),n.select(),document.execCommand(`copy`),n.remove(),t instanceof HTMLElement&&t.focus({preventScroll:!0})}export{e as t};

@@ -24,6 +24,7 @@ import { useLoad } from '@/hooks/use-load';
 import { usePoll } from '@/hooks/use-poll';
 import { getBoard } from '@/lib/api/system';
 import { getConfig } from '@/lib/api/uci';
+import { copyText } from '@/lib/copy-text';
 import { href } from '@/lib/router';
 import { call } from '@/lib/ubus';
 import { cn } from '@/lib/utils';
@@ -69,20 +70,6 @@ async function load(): Promise<Data> {
     compatible: supports25RoamingMesh(board),
     versionLabel: `${dist} ${ver}`,
   };
-}
-
-function copyText(text: string): void {
-  if (window.isSecureContext && 'clipboard' in navigator) {
-    void navigator.clipboard.writeText(text);
-    return;
-  }
-  const t = document.createElement('textarea');
-  t.value = text;
-  document.body.append(t);
-  t.select();
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- plain-http fallback
-  document.execCommand('copy');
-  t.remove();
 }
 
 function downloadText(filename: string, text: string): void {

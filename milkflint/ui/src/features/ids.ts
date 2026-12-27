@@ -28,6 +28,7 @@ export const featureIds = [
   'cloudflared',
   'notifications',
   'traffic-flow',
+  'why-slow',
   'network-quality',
   'network-diagnostics',
   'test-bench',
@@ -40,6 +41,7 @@ export const featureIds = [
   'firewall-log',
   'packages',
   'luci-access',
+  'terminal',
   'port-forwards',
   'dynamic-dns',
   'content-filtering',
@@ -55,6 +57,7 @@ export const featureIds = [
   'schedules',
   'logs',
   'usb-share',
+  'history',
   'backup-reset',
   'themes',
 ] as const;

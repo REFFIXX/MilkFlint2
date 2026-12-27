@@ -10,6 +10,8 @@ mesh_wanted() {
 }
 
 lan_serving() {
+	# MilkUI on someone's own OpenWrt: one that they turned off stays off, until its page is saved
+	[ ! -e /usr/share/milkflint/addon ] || /etc/init.d/odhcpd enabled || return 1
 	ra=$(uci -q get dhcp.lan.ra)
 	dhcpv6=$(uci -q get dhcp.lan.dhcpv6)
 	[ "$ra" = "server" ] || [ "$ra" = "relay" ] || [ "$dhcpv6" = "server" ] || [ "$dhcpv6" = "relay" ]
@@ -20,6 +22,9 @@ start() {
 	if mesh_wanted; then
 		/etc/init.d/mesh11sd enabled || /etc/init.d/mesh11sd enable
 		/etc/init.d/mesh11sd running || /etc/init.d/mesh11sd start
+	# in MilkFlint it is off until the page turns it on; with MilkUI a mesh may have been here first
+	elif [ -e /usr/share/milkflint/addon ] && [ "$(uci -q get mesh11sd.setup.enabled)" != 0 ]; then
+		:
 	elif /etc/init.d/mesh11sd enabled || /etc/init.d/mesh11sd running; then
 		/etc/init.d/mesh11sd stop
 		/etc/init.d/mesh11sd disable

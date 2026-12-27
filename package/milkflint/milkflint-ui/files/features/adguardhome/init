@@ -51,6 +51,8 @@ vpn_args() {
 }
 
 start_service() {
+	# MilkUI: AdGuard Home was here first, and nobody saved its page yet
+	[ "$(uci -q get milkflint.theirs.adguardhome)" != 1 ] || return 0
 	if ! wanted; then
 		nft delete table inet $TABLE 2> /dev/null
 		rm -f /var/run/milkflint/adguardhome.json

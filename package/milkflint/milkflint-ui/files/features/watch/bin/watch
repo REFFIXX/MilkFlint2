@@ -266,7 +266,8 @@ function turn_week(now) {
 // ---- new firmware: once a day, and only if the person wants to know ----
 
 function firmware(now) {
-	if (now - (state.firmware.checked ?? 0) < w.DAY || !notify.event_enabled(notify.load(), 'firmware'))
+	// with MilkUI the firmware is not ours
+	if (access('/usr/share/milkflint/addon') || now - (state.firmware.checked ?? 0) < w.DAY || !notify.event_enabled(notify.load(), 'firmware'))
 		return;
 	const mine = match(readfile('/etc/openwrt_release') ?? '', /DISTRIB_RELEASE='([^']*)'/)?.[1];
 	const tag = parse(output(`curl -fsS -m 15 -H 'Accept: application/vnd.github+json' ${RELEASES}`))?.tag_name;

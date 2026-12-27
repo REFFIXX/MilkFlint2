@@ -27,6 +27,8 @@ const statusSchema = z.object({
   until: z.number().nullable().optional(),
   expired: z.boolean().optional(),
   error: z.string().optional(),
+  /** The page at the router's own address. Only MilkUI has the choice; MilkFlint is always the start page. */
+  start: z.enum(['milkflint', 'luci']).nullish(),
 });
 
 const appSchema = z.object({
@@ -143,6 +145,30 @@ export function LuciAccessPage(): ReactElement {
     [duration],
   );
 
+  const start = status?.start ?? undefined;
+  const beside = start === 'luci';
+  const chooseStart = async (next: 'milkflint' | 'luci'): Promise<void> => {
+    setBusy(true);
+    setFailed(undefined);
+    setNotice(undefined);
+    try {
+      const after = await call('milkflint.luci', 'set_start', { start: next }, statusSchema);
+      if (after.error !== undefined && after.error !== '') setFailed(after.error);
+      else {
+        setLocalStatus(after);
+        setNotice(
+          next === 'luci'
+            ? 'The router’s address opens LuCI. MilkFlint2 stays at /milkflint/.'
+            : 'The router’s address opens MilkFlint2, and LuCI opens from this page.',
+        );
+      }
+    } catch (err) {
+      setFailed(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const timerLabel = on ? formatUntil(status.until, nowMs) : undefined;
 
   return (
@@ -176,52 +202,76 @@ export function LuciAccessPage(): ReactElement {
             <Card>
               <CardContent className="flex flex-col gap-4 pt-6">
                 <div className="divide-y">
-                  <Field
-                    id="luci-access"
-                    label="LuCI Access"
-                    {...explain(
-                      'While this is off, /cgi-bin/luci/ comes back to MilkFlint2. Turn it on only for third-party LuCI apps such as Adblock Lean Plus, QoS-Ex and Darkmoon. The web server restarts. Keep core router and Wi-Fi settings in MilkFlint2 so the two interfaces do not overwrite each other.',
-                      ['milkflint.luci.access', 'uhttpd.main.ucode_prefix'],
-                      { recommended: 'Off unless running a third-party LuCI app' },
-                    )}
-                  >
-                    <Switch
-                      id="luci-access"
-                      checked={on}
-                      disabled={busy || data === undefined}
-                      onCheckedChange={(v) => {
-                        void toggle(v);
-                      }}
-                    />
-                  </Field>
-                  <Field
-                    id="luci-timer"
-                    label="Auto-off timer"
-                    {...explain(
-                      'Automatically turns LuCI Access back off after a maintenance window so it is not left exposed longer than needed.',
-                      ['milkflint.luci.until'],
-                      { recommended: '1 hour' },
-                    )}
-                  >
-                    <Select
-                      value={duration}
-                      disabled={busy || data === undefined}
-                      onValueChange={(v) => {
-                        const next = v as TimerChoice;
-                        setDurationOverride(next);
-                        if (on) void toggle(true, Number(next));
-                      }}
+                  {start !== undefined && (
+                    <Field
+                      id="luci-start"
+                      label="Start page"
+                      {...explain(
+                        'What opens at the router’s address. With LuCI there, both are open all the time, and MilkFlint2 is at /milkflint/. The web server restarts. LuCI stays installed either way.',
+                        ['milkflint.luci.start', 'uhttpd.main.index_page'],
+                      )}
                     >
-                      <SelectTrigger id="luci-timer" className="w-40">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="60">1 hour</SelectItem>
-                        <SelectItem value="1440">24 hours</SelectItem>
-                        <SelectItem value="0">Always on</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
+                      <Select value={start} disabled={busy} onValueChange={(v) => void chooseStart(v as 'milkflint' | 'luci')}>
+                        <SelectTrigger id="luci-start" className="w-40">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="milkflint">MilkFlint2</SelectItem>
+                          <SelectItem value="luci">LuCI</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  )}
+                  {!beside && (
+                    <>
+                      <Field
+                        id="luci-access"
+                        label="LuCI Access"
+                        {...explain(
+                          'While this is off, /cgi-bin/luci/ comes back to MilkFlint2. Turn it on only for third-party LuCI apps such as Adblock Lean Plus, QoS-Ex and Darkmoon. The web server restarts. Keep core router and Wi-Fi settings in MilkFlint2 so the two interfaces do not overwrite each other.',
+                          ['milkflint.luci.access', 'uhttpd.main.ucode_prefix'],
+                          { recommended: 'Off unless running a third-party LuCI app' },
+                        )}
+                      >
+                        <Switch
+                          id="luci-access"
+                          checked={on}
+                          disabled={busy || data === undefined}
+                          onCheckedChange={(v) => {
+                            void toggle(v);
+                          }}
+                        />
+                      </Field>
+                      <Field
+                        id="luci-timer"
+                        label="Auto-off timer"
+                        {...explain(
+                          'Automatically turns LuCI Access back off after a maintenance window so it is not left exposed longer than needed.',
+                          ['milkflint.luci.until'],
+                          { recommended: '1 hour' },
+                        )}
+                      >
+                        <Select
+                          value={duration}
+                          disabled={busy || data === undefined}
+                          onValueChange={(v) => {
+                            const next = v as TimerChoice;
+                            setDurationOverride(next);
+                            if (on) void toggle(true, Number(next));
+                          }}
+                        >
+                          <SelectTrigger id="luci-timer" className="w-40">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="60">1 hour</SelectItem>
+                            <SelectItem value="1440">24 hours</SelectItem>
+                            <SelectItem value="0">Always on</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                    </>
+                  )}
                   <LanguageField />
                 </div>
                 {on && (

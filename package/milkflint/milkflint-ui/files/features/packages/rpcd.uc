@@ -4,7 +4,7 @@
 // blocking mismatched snapshot kmod-* installs and protecting runtime deps.
 'use strict';
 
-import { popen, readfile } from 'fs';
+import { access, popen, readfile } from 'fs';
 import { cursor } from 'uci';
 import * as kept from '/usr/libexec/milkflint/packages-keep.uc';
 
@@ -16,34 +16,15 @@ const MAX_RESULTS = 80;
 // Packages essential to the router/UI/SSH that must never be removed or
 // overwritten from public snapshot feeds via this UI.
 const PROTECTED = {
-	'adguardhome': true,
-	'banip': true,
 	'base-files': true,
-	'burrow': true,
-	'burrow-airvpn': true,
-	'burrow-ivpn': true,
-	'burrow-mullvad': true,
-	'burrow-nord': true,
-	'burrow-proton': true,
-	'burrow-wireguard': true,
 	'busybox': true,
 	'ca-bundle': true,
-	'curl': true,
-	'dnsproxy': true,
 	'dropbear': true,
-	'e2fsprogs': true,
-	'ethtool': true,
-	'f2fsck': true,
 	'firewall4': true,
 	'kernel': true,
 	'libc': true,
 	'libgcc1': true,
-	'luci-app-burrow': true,
-	'luci-app-log-viewer': true,
 	'luci-base': true,
-	'luci-theme-footstrap': true,
-	'mesh11sd': true,
-	'milkflint-bcrypt': true,
 	'milkflint-ui': true,
 	'mkf2fs': true,
 	'mt7986-wo-firmware': true,
@@ -65,10 +46,41 @@ const PROTECTED = {
 	'uhttpd': true,
 	'uhttpd-mod-ubus': true,
 	'uhttpd-mod-ucode': true,
-	'usteer': true,
-	'wireguard-tools': true,
 	'wpad-mbedtls': true,
 };
+
+// Part of this firmware. On someone's own OpenWrt they are the owner's.
+const OF_FIRMWARE = {
+	'adguardhome': true,
+	'banip': true,
+	'burrow': true,
+	'burrow-airvpn': true,
+	'burrow-ivpn': true,
+	'burrow-mullvad': true,
+	'burrow-nord': true,
+	'burrow-proton': true,
+	'burrow-wireguard': true,
+	'curl': true,
+	'dnsproxy': true,
+	'e2fsprogs': true,
+	'ethtool': true,
+	'f2fsck': true,
+	'glinet-panel-ui': true,
+	'luci-app-burrow': true,
+	'luci-app-log-viewer': true,
+	'luci-theme-footstrap': true,
+	'mesh11sd': true,
+	'milkflint-bcrypt': true,
+	'milkflint2-lcd-control': true,
+	'mkf2fs': true,
+	'usteer': true,
+	'wireguard-tools': true,
+};
+const ADDON = access('/usr/share/milkflint/addon') == true;
+
+function is_protected(name) {
+	return !!PROTECTED[name] || (!ADDON && (!!OF_FIRMWARE[name] || match(name, /-wo-firmware$/) != null));
+}
 
 function sh_quote(s) {
 	return "'" + replace(s, "'", "'\\''") + "'";
@@ -110,7 +122,7 @@ function read_installed() {
 				description: cur.description ?? '',
 				size: match(cur.size ?? '', /^[0-9]+$/s) ? +cur.size : 0,
 				pinned,
-				locked: pinned || !!PROTECTED[cur.name] || is_kmod(cur.name),
+				locked: pinned || is_protected(cur.name) || is_kmod(cur.name),
 				is_kmod: is_kmod(cur.name)
 			};
 		}
@@ -182,7 +194,7 @@ function search_packages(query) {
 			version,
 			description,
 			installed: inst != null,
-			locked: inst?.locked == true || !!PROTECTED[name] || is_kmod(name),
+			locked: inst?.locked == true || is_protected(name) || is_kmod(name),
 			is_kmod: is_kmod(name)
 		});
 		if (length(out) >= MAX_RESULTS)
@@ -256,7 +268,7 @@ return {
 						ok: false,
 						output: 'Blocked: snapshot kmod-* kernel modules do not match MilkFlint2’s kernel 6.18.'
 					};
-				if (PROTECTED[name])
+				if (is_protected(name))
 					return {
 						ok: false,
 						output: `Blocked: ${name} is a core protected package managed by the firmware image.`
@@ -276,7 +288,7 @@ return {
 				const name = req.args.name;
 				if (!valid_pkg(name))
 					return { ok: false, output: 'Invalid package name.' };
-				if (PROTECTED[name] || is_kmod(name))
+				if (is_protected(name) || is_kmod(name))
 					return {
 						ok: false,
 						output: `Blocked: ${name} is protected because the router depends on it.`

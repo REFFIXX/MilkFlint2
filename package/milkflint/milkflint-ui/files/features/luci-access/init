@@ -7,6 +7,15 @@ START=98
 
 PREFIX='/cgi-bin/luci=/usr/share/ucode/luci/uhttpd.uc'
 
+close_luci() {
+	if [ -x /usr/libexec/milkflint/start-page ]; then
+		/usr/libexec/milkflint/start-page apply
+	else
+		uci -q del_list "uhttpd.main.ucode_prefix=${PREFIX}"
+		uci -q commit uhttpd
+	fi
+}
+
 start() {
 	[ "$(uci -q get milkflint.luci.access)" = "1" ] || return 0
 	until="$(uci -q get milkflint.luci.until)"
@@ -19,8 +28,7 @@ start() {
 		uci -q set milkflint.luci.access='0'
 		uci -q delete milkflint.luci.until
 		uci -q commit milkflint
-		uci -q del_list "uhttpd.main.ucode_prefix=${PREFIX}"
-		uci -q commit uhttpd
+		close_luci
 		/etc/init.d/uhttpd restart >/dev/null 2>&1 || true
 	else
 		(
@@ -37,8 +45,7 @@ start() {
 				uci -q set milkflint.luci.access='0'
 				uci -q delete milkflint.luci.until
 				uci -q commit milkflint
-				uci -q del_list "uhttpd.main.ucode_prefix=${PREFIX}"
-				uci -q commit uhttpd
+				close_luci
 				/etc/init.d/uhttpd restart
 			}
 		) >/dev/null 2>&1 &

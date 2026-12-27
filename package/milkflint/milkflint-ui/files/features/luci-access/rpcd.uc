@@ -6,10 +6,13 @@
 // /usr/share/luci/menu.d/*.json.
 'use strict';
 
-import { lsdir, readfile, stat, unlink } from 'fs';
+import { access, lsdir, readfile, stat, unlink } from 'fs';
 import { cursor } from 'uci';
 
 const PREFIX = '/cgi-bin/luci=/usr/share/ucode/luci/uhttpd.uc';
+// MilkUI's own (milkflint/milkui/files): there LuCI is the owner's, and can be the start page
+const START = '/usr/libexec/milkflint/start-page';
+const ADDON = access(START, 'x');
 const MENU_DIR = '/usr/share/luci/menu.d';
 const MAX_MINUTES = 10080;
 const LANG_PID = '/var/run/milkflint-luci-language.pid';
@@ -37,7 +40,13 @@ function ensure_section(c) {
 		c.set('milkflint', 'luci', 'luci');
 }
 
+function start_page() {
+	return !ADDON ? null : cursor().get('milkflint', 'luci', 'start') == 'luci' ? 'luci' : 'milkflint';
+}
+
 function prefix_present() {
+	if (ADDON)
+		return start_page() == 'luci' || cursor().get('milkflint', 'luci', 'access') == '1';
 	const v = cursor().get('uhttpd', 'main', 'ucode_prefix');
 	if (type(v) == 'array') {
 		for (let item in v)
@@ -64,6 +73,8 @@ function restart_uhttpd() {
 }
 
 function set_prefix(on) {
+	if (ADDON)
+		return system(`${START} apply`);
 	const c = cursor();
 	const cur = c.get('uhttpd', 'main', 'ucode_prefix');
 	const next = [];
@@ -91,7 +102,7 @@ function schedule_auto_off(until) {
 	// Detached check verifies milkflint.luci.until still matches before
 	// disabling, so changing the timer or disabling early never misfires.
 	const q = `'${PREFIX}'`;
-	system(`(sleep ${delay}; [ "$(uci -q get milkflint.luci.until)" = "${until}" ] && [ "$(uci -q get milkflint.luci.access)" = "1" ] && { uci -q set milkflint.luci.access='0'; uci -q delete milkflint.luci.until; uci -q commit milkflint; uci -q del_list uhttpd.main.ucode_prefix=${q}; uci -q commit uhttpd; /etc/init.d/uhttpd restart; }) >/dev/null 2>&1 &`);
+	system(`(sleep ${delay}; [ "$(uci -q get milkflint.luci.until)" = "${until}" ] && [ "$(uci -q get milkflint.luci.access)" = "1" ] && { uci -q set milkflint.luci.access='0'; uci -q delete milkflint.luci.until; uci -q commit milkflint; ${ADDON ? `${START} apply` : `uci -q del_list uhttpd.main.ucode_prefix=${q}; uci -q commit uhttpd`}; /etc/init.d/uhttpd restart; }) >/dev/null 2>&1 &`);
 }
 
 function set_access(on, until) {
@@ -177,7 +188,7 @@ return {
 				const on = enabled();
 				const until = until_ts();
 				const expired = on && until != null && time() >= until;
-				return { enabled: on, prefix: prefix_present(), until: on ? until : null, expired };
+				return { enabled: on, prefix: prefix_present(), until: on ? until : null, expired, start: start_page() };
 			}
 		},
 		enable: {
@@ -195,6 +206,7 @@ return {
 					enabled: enabled(),
 					prefix: ok,
 					until,
+					start: start_page(),
 					...(ok ? {} : { error: 'Could not update uhttpd configuration for LuCI access.' })
 				};
 			}
@@ -202,7 +214,24 @@ return {
 		disable: {
 			call: function() {
 				set_access(false, null);
-				return { enabled: false, prefix: false, until: null };
+				return { enabled: false, prefix: false, until: null, start: start_page() };
+			}
+		},
+		set_start: {
+			args: { start: '' },
+			call: function(req) {
+				const start = req.args.start;
+				if (!ADDON || !(start in [ 'milkflint', 'luci' ]))
+					return { enabled: enabled(), start: start_page(), error: 'This router has one start page.' };
+				const c = cursor();
+				ensure_section(c);
+				c.set('milkflint', 'luci', 'start', start);
+				c.set('milkflint', 'luci', 'access', '0');
+				c.delete('milkflint', 'luci', 'until');
+				c.commit('milkflint');
+				system(`${START} apply`);
+				restart_uhttpd();
+				return { enabled: false, prefix: prefix_present(), until: null, start: start_page() };
 			}
 		},
 		language: {

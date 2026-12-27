@@ -9,6 +9,7 @@ import { explain } from '@/components/explain';
 import { Field } from '@/components/field';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { ADDON } from '@/lib/product';
 import { FIRMWARE_RELEASES, versionLabel } from '@/lib/apk-version';
 import { href } from '@/lib/router';
 
@@ -58,27 +59,31 @@ export function PackageUpdatesCard({
           <InfoRow label="Package">
             <span className="font-mono text-xs">{apkName}</span>
           </InfoRow>
-          <InfoRow label="How to update">MilkFlint2 release image</InfoRow>
+          <InfoRow label="How to update">{ADDON ? 'Software & Packages' : 'MilkFlint2 release image'}</InfoRow>
         </div>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          Keep settings when you flash a newer build so {packageLabel} stays configured. The{' '}
-          <a href={href('upgrade')} className={link}>
-            Upgrade
-          </a>{' '}
-          page installs MilkFlint2 images from this router.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" asChild>
-            <a href={FIRMWARE_RELEASES} target="_blank" rel="noreferrer">
-              GitHub releases <ExternalLinkIcon />
-            </a>
-          </Button>
-          <Button size="sm" variant="outline" asChild>
-            <a href={href('upgrade')}>
-              <ArrowUpCircleIcon /> Upgrade firmware
-            </a>
-          </Button>
-        </div>
+        {!ADDON && (
+          <p className="max-w-prose text-sm text-muted-foreground">
+            Keep settings when you flash a newer build so {packageLabel} stays configured. The{' '}
+            <a href={href('upgrade')} className={link}>
+              Upgrade
+            </a>{' '}
+            page installs MilkFlint2 images from this router.
+          </p>
+        )}
+        {!ADDON && (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" asChild>
+              <a href={FIRMWARE_RELEASES} target="_blank" rel="noreferrer">
+                GitHub releases <ExternalLinkIcon />
+              </a>
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <a href={href('upgrade')}>
+                <ArrowUpCircleIcon /> Upgrade firmware
+              </a>
+            </Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

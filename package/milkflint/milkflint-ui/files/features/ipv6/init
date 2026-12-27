@@ -6,6 +6,8 @@
 START=99
 
 lan_serving() {
+	# MilkUI on someone's own OpenWrt: one that they turned off stays off, until its page is saved
+	[ ! -e /usr/share/milkflint/addon ] || /etc/init.d/odhcpd enabled || return 1
 	ra=$(uci -q get dhcp.lan.ra)
 	dhcpv6=$(uci -q get dhcp.lan.dhcpv6)
 	[ "$ra" = "server" ] || [ "$ra" = "relay" ] || [ "$dhcpv6" = "server" ] || [ "$dhcpv6" = "relay" ]

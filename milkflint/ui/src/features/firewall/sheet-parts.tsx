@@ -5,6 +5,7 @@ import { CheckIcon, CopyIcon } from 'lucide-react';
 import { type ReactElement, type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { Change, Section } from '@/lib/api/uci';
+import { copyText } from '@/lib/copy-text';
 
 /** The UCI option a field sets, as LuCI's advanced users know it. */
 export function Opt({ children }: { children: ReactNode }): ReactElement {
@@ -45,21 +46,6 @@ function previewLines(config: string, type: string, original: Section | undefine
     else lines.push(`\toption ${k} ${quote(v)}`);
   }
   return lines;
-}
-
-function copyText(text: string): void {
-  // the router's page is plain http, where the clipboard API isn't there
-  if (window.isSecureContext && 'clipboard' in navigator) {
-    void navigator.clipboard.writeText(text);
-    return;
-  }
-  const t = document.createElement('textarea');
-  t.value = text;
-  document.body.append(t);
-  t.select();
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- the one way to copy on a plain-http page
-  document.execCommand('copy');
-  t.remove();
 }
 
 /** The section a sheet edits, as it will be in the file once saved, with a copy button. */

@@ -1,25 +1,14 @@
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOnScreen } from '@/hooks/use-on-screen';
-import type { TrafficFlow, TrafficProbe } from './api';
+import { arcColor, buildArcs, homeOf, type TrafficArc, type TrafficMapProps } from './arcs';
 import { FRAME_MS, paintLayer } from './layer';
-import { readTrafficPalette, type TrafficPalette, withAlpha } from './palette';
-import { countryCenter, LAND_POLYGONS } from './world-data';
+import { type MapHover, MapFrame } from './map-frame';
+import { readTrafficPalette, withAlpha } from './palette';
+import { LAND_POLYGONS } from './world-data';
 
 const DEG = Math.PI / 180;
 
-interface GlobeArc {
-  id: string;
-  cc: string;
-  country: string;
-  lat: number;
-  lon: number;
-  kind: 'web' | 'quic' | 'dns' | 'gaming' | 'vpn' | 'other' | 'probe';
-  weight: number;
-  speed: number;
-  phase: number;
-  label: string;
-  detail: string;
-  port: number;
+interface GlobeArc extends TrafficArc {
   /** Its curve from home, before the globe turns: x, y, z of each step. */
   path: Float32Array;
 }
@@ -91,35 +80,6 @@ function slerp(a: Vec3, b: Vec3, t: number): Vec3 {
   };
 }
 
-function arcColor(kind: GlobeArc['kind'], p: TrafficPalette): { stroke: string; glow: string; dot: string } {
-  switch (kind) {
-    case 'probe':
-      return { stroke: withAlpha(p.probe, 80), glow: withAlpha(p.probe, 45), dot: p.probe };
-    case 'quic':
-    case 'gaming':
-      return { stroke: withAlpha(p.quic, 74), glow: withAlpha(p.quic, 42), dot: p.quic };
-    case 'dns':
-    case 'vpn':
-      return { stroke: withAlpha(p.dns, 76), glow: withAlpha(p.dns, 42), dot: p.dns };
-    case 'web':
-      return { stroke: withAlpha(p.web, 74), glow: withAlpha(p.web, 45), dot: p.web };
-    case 'other':
-      return { stroke: withAlpha(p.success, 70), glow: withAlpha(p.success, 40), dot: p.success };
-  }
-}
-
-interface GlobeCanvasProps {
-  homeCc: string;
-  flows: readonly TrafficFlow[];
-  probes: readonly TrafficProbe[];
-  selectedCc: string | undefined;
-  /** flows and probes are only a part of all */
-  filtered: boolean;
-  paused: boolean;
-  onSelectCc: (cc: string | undefined) => void;
-  onClearFilters: () => void;
-}
-
 /** x, y, z of each point of a line on the globe. */
 function flatten(points: readonly Vec3[]): Float32Array {
   const out = new Float32Array(points.length * 3);
@@ -140,9 +100,8 @@ const GRID: readonly Float32Array[] = [
   ...steps(-180, 150, 30).map((lon) => flatten(steps(-84, 84, 6).map((lat) => latLonToVec3(lat, lon)))),
 ];
 
-const NO_PATH = new Float32Array(0);
 /** Steps of an arc's curve. */
-const ARC_STEPS = 40;
+const ARC_STEPS = 96;
 
 function arcPath(home: Vec3, lat: number, lon: number): Float32Array {
   const dest = latLonToVec3(lat, lon);
@@ -159,15 +118,6 @@ function arcPath(home: Vec3, lat: number, lon: number): Float32Array {
   );
 }
 
-function hashSeed(input: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0) / 4294967295;
-}
-
 export function GlobeCanvas({
   homeCc,
   flows,
@@ -177,91 +127,21 @@ export function GlobeCanvas({
   paused,
   onSelectCc,
   onClearFilters,
-}: GlobeCanvasProps): ReactElement {
-  const containerRef = useRef<HTMLDivElement>(null);
+}: TrafficMapProps): ReactElement {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [hover, setHover] = useState<{ x: number; y: number; w: number; h: number; arc: GlobeArc }>();
+  const [hover, setHover] = useState<MapHover>();
   const rotRef = useRef({ yaw: -0.25, pitch: 0.48, vx: 0, vy: 0, zoom: 1, dragging: false, lastX: 0, lastY: 0, moved: false });
   const projectedDotsRef = useRef<{ x: number; y: number; arc: GlobeArc }[]>([]);
   const pointerRef = useRef<{ x: number; y: number } | undefined>(undefined);
   const hoverKeyRef = useRef<string | undefined>(undefined);
 
-  const homeCenter = countryCenter(homeCc !== '' ? homeCc : 'DK') ?? [56.3, 9.5, 'Router'];
-  const homeLat = homeCenter[0];
-  const homeLon = homeCenter[1];
+  const [homeLat, homeLon] = homeOf(homeCc);
   const homeVec = useMemo(() => latLonToVec3(homeLat, homeLon), [homeLat, homeLon]);
 
-  // Build deduplicated animated arcs (grouped by destination country + category for clarity).
-  const arcs = useMemo(() => {
-    const list: GlobeArc[] = [];
-    const arcMap = new Map<string, GlobeArc>();
-
-    for (const f of flows) {
-      if (f.cc === '') continue;
-      const center = countryCenter(f.cc);
-      if (center === undefined) continue;
-      const kind: GlobeArc['kind'] =
-        f.category === 'web' || f.category === 'quic' || f.category === 'dns' || f.category === 'gaming' || f.category === 'vpn'
-          ? f.category
-          : 'other';
-      const key = `${f.cc}:${kind}:${String(f.port)}`;
-      const existing = arcMap.get(key);
-      const bytes = f.bytesDown + f.bytesUp;
-      if (existing !== undefined) {
-        existing.weight += Math.max(1, Math.log10(bytes + 10));
-        continue;
-      }
-      const seed = hashSeed(key);
-      const arc: GlobeArc = {
-        id: key,
-        cc: f.cc,
-        country: f.country !== '' ? f.country : center[2],
-        lat: center[0] + (seed - 0.5) * 3.5,
-        lon: center[1] + (hashSeed(key + 'x') - 0.5) * 5.0,
-        kind,
-        weight: Math.max(1, Math.log10(bytes + 10)),
-        speed: 0.18 + seed * 0.22,
-        phase: seed,
-        label: f.org !== '' ? `${f.org}${f.asn !== '' ? ` · AS${f.asn}` : ''}` : f.country !== '' ? f.country : center[2],
-        detail: `${f.proto.toUpperCase()} ${String(f.port)}${f.service !== '' ? ` (${f.service})` : ''} · ${f.device}`,
-        port: f.port,
-        path: NO_PATH,
-      };
-      arc.path = arcPath(homeVec, arc.lat, arc.lon);
-      arcMap.set(key, arc);
-      list.push(arc);
-      if (list.length >= 34) break;
-    }
-
-    for (const p of probes) {
-      if (p.cc === '') continue;
-      const center = countryCenter(p.cc);
-      if (center === undefined) continue;
-      const key = `probe:${p.cc}:${String(p.port)}`;
-      if (arcMap.has(key)) continue;
-      const seed = hashSeed(key);
-      const arc: GlobeArc = {
-        id: key,
-        cc: p.cc,
-        country: p.country !== '' ? p.country : center[2],
-        lat: center[0] + (seed - 0.5) * 2.5,
-        lon: center[1] + (hashSeed(key + 'p') - 0.5) * 3.5,
-        kind: 'probe',
-        weight: 2,
-        speed: 0.34 + seed * 0.18,
-        phase: seed,
-        label: `Blocked probe · ${p.country !== '' ? p.country : center[2]}`,
-        detail: `${p.proto.toUpperCase()} ${String(p.port)}${p.service !== '' ? ` (${p.service})` : ''} from ${p.ip}`,
-        port: p.port,
-        path: NO_PATH,
-      };
-      arc.path = arcPath(homeVec, arc.lat, arc.lon);
-      arcMap.set(key, arc);
-      list.push(arc);
-      if (list.length >= 46) break;
-    }
-    return list;
-  }, [flows, probes, homeVec]);
+  const arcs = useMemo(
+    () => buildArcs(flows, probes).map((arc): GlobeArc => ({ ...arc, path: arcPath(homeVec, arc.lat, arc.lon) })),
+    [flows, probes, homeVec],
+  );
 
   const arcsRef = useRef(arcs);
   useEffect(() => {
@@ -617,9 +497,11 @@ export function GlobeCanvas({
   }, [homeVec]);
 
   return (
-    <div
-      ref={containerRef}
-      className="relative h-full min-h-85 w-full overflow-hidden rounded-xl border bg-background select-none"
+    <MapFrame
+      hint="Drag to turn · Scroll to zoom · Click a dot for that country"
+      filtered={filtered}
+      onClearFilters={onClearFilters}
+      hover={hover}
     >
       <canvas
         ref={canvasRef}
@@ -692,52 +574,6 @@ export function GlobeCanvas({
           wakeRef.current?.();
         }}
       />
-
-      {/* Legend HUD */}
-      <div className="pointer-events-none absolute top-3 left-3 flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-chart-2" /> HTTPS/TCP
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-chart-3" /> QUIC/Gaming
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-chart-4" /> DNS/VPN
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-destructive" /> Blocked probe
-        </span>
-      </div>
-
-      {/* Interactive hint */}
-      <div className="pointer-events-none absolute bottom-3 left-3 px-1 text-xs text-muted-foreground/80">
-        Drag to turn · Scroll to zoom · Click a dot for that country
-      </div>
-
-      {filtered && (
-        <button
-          type="button"
-          className="absolute top-3 right-3 cursor-pointer rounded-full border border-primary/40 bg-popover/90 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15"
-          onClick={onClearFilters}
-        >
-          Show all ×
-        </button>
-      )}
-
-      {/* Floating hover card */}
-      {hover !== undefined && (
-        <div
-          className="pointer-events-none absolute z-10 max-w-60 rounded-lg border bg-popover/95 px-3 py-2 text-xs shadow-xl backdrop-blur-sm"
-          style={{
-            left: Math.max(12, Math.min(hover.x + 14, Math.max(12, hover.w - 252))),
-            top: Math.max(12, Math.min(hover.y - 12, Math.max(12, hover.h - 84))),
-          }}
-        >
-          <p className="font-semibold text-foreground">{hover.arc.country}</p>
-          <p className="truncate text-xs text-primary">{hover.arc.label}</p>
-          <p className="mt-0.5 font-mono text-xs text-muted-foreground">{hover.arc.detail}</p>
-        </div>
-      )}
-    </div>
+    </MapFrame>
   );
 }

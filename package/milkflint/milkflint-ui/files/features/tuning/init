@@ -19,11 +19,13 @@ start() {
 	fi
 
 	cc="$(uci -q get milkflint.tuning.tcp_cc)"
+	# MilkUI on someone's own OpenWrt: nothing chosen here, so theirs stays
+	[ -n "$cc" ] || [ ! -e /usr/share/milkflint/addon ] || cc=$(cat /proc/sys/net/ipv4/tcp_congestion_control)
 	[ -n "$cc" ] || cc='cubic'
 	case "$cc" in
 		*[!a-z0-9_]*) cc='cubic' ;;
 	esac
-	if [ -d /etc/sysctl.d ]; then
+	if [ -d /etc/sysctl.d ] && { [ -n "$(uci -q get milkflint.tuning.tcp_cc)" ] || [ ! -e /usr/share/milkflint/addon ]; }; then
 		printf 'net.ipv4.tcp_congestion_control=%s\n' "$cc" > /etc/sysctl.d/99-milkflint-tuning.conf 2>/dev/null || true
 	fi
 	if [ -w /proc/sys/net/ipv4/tcp_congestion_control ]; then

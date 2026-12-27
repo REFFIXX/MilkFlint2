@@ -1,0 +1,7 @@
+{
+	"milkflint-history": {
+		"description": "MilkFlint: every change of the settings, and the way back",
+		"read": { "ubus": { "milkflint.history": [ "list", "changes" ] } },
+		"write": { "ubus": { "milkflint.history": [ "note", "go_back", "clear" ] } }
+	}
+}
