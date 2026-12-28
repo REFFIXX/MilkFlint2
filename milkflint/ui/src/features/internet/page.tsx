@@ -23,6 +23,7 @@ import { bool, getConfig, list, str } from '@/lib/api/uci';
 import { formatDuration } from '@/lib/format';
 import { href } from '@/lib/router';
 import { cn } from '@/lib/utils';
+import { ensureMwan3Running } from '../modem/api';
 import { UsbModemCard } from '../modem/card';
 import { internetQueue } from '../sqm/model';
 import { withSqmSync } from '../sqm/sync';
@@ -41,7 +42,8 @@ import {
   wanLink,
   wanPort,
 } from './model';
-import { InternetPorts } from './ports-card';
+import { InternetPorts, type PortUse } from './ports-card';
+import { removeSecondPortChanges, secondPortChanges } from './second-port';
 import { useDevice } from '@/lib/device';
 import { portName } from '../dashboard/ports';
 
@@ -120,7 +122,7 @@ function InternetAnswer({
   proto: string | undefined;
   busy: boolean;
   sqmOn: boolean;
-  onUsePort: (device: string) => Promise<boolean>;
+  onUsePort: (device: string, use: PortUse) => Promise<boolean>;
 }): ReactElement {
   const { data, error, refresh } = usePoll(loadConnection, 5000);
   const wan = data?.interfaces.find((i) => i.interface === 'wan');
@@ -228,8 +230,8 @@ function InternetAnswer({
         interfaces={data?.interfaces}
         busy={busy}
         sqmOn={sqmOn}
-        onUsePort={async (device) => {
-          const ok = await onUsePort(device);
+        onUsePort={async (device, use) => {
+          const ok = await onUsePort(device, use);
           if (ok) refresh();
           return ok;
         }}
@@ -277,7 +279,24 @@ export function InternetPage(): ReactElement {
           proto={data?.proto}
           busy={state.phase === 'applying'}
           sqmOn={bool(data?.sqmQueue, 'enabled')}
-          onUsePort={async (device) => {
+          onUsePort={async (device, use) => {
+            if (use !== 'internet') {
+              const [network, firewall, mwan3, board] = await Promise.all([
+                getConfig('network'),
+                getConfig('firewall'),
+                getConfig('mwan3'),
+                getBuiltinPorts(),
+              ]);
+              const configs = { network, firewall, mwan3 };
+              if (use === 'lan') return apply(removeSecondPortChanges(configs));
+              const second = secondPortChanges(
+                configs,
+                board.map((p) => p.device),
+                device,
+              );
+              if (!second.ok) throw new Error(second.error);
+              return apply(second.changes, { after: ensureMwan3Running });
+            }
             const [sections, sqm, ports] = await Promise.all([
               getConfig('network'),
               getConfig('sqm').catch(() => undefined),

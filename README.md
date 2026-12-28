@@ -240,7 +240,7 @@ A release goes out only after it passes all of these:
 
 ### 1.0.14
 
-**New:** a **live log** in AdGuard Home. **An iPhone** as your backup internet. **DNS servers you allow** while all other encrypted DNS is blocked. **Your own files** stay through an upgrade. **Fixed:** **banIP** loads its lists again after a start that was cut off. Better **channel advice**, and **Home** shows the names of every Wi-Fi band. See the [1.0.14 release notes](docs/RELEASE-1.0.14.md).
+**New:** a **second internet line** on any LAN port, which takes over by itself. A **live log** in AdGuard Home. **An iPhone** as your backup internet. **DNS servers you allow** while all other encrypted DNS is blocked. **Your own files** stay through an upgrade. **Fixed:** **IPv6** works together with Multi-WAN. **banIP** loads its lists again after a start that was cut off. Better **channel advice**, and **Home** shows the names of every Wi-Fi band. See the [1.0.14 release notes](docs/RELEASE-1.0.14.md).
 
 ### 1.0.13
 

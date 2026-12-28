@@ -79,9 +79,11 @@ test('Multi-WAN takes it last, and leaving takes everything back', () => {
   const policy = c.mwan3.find((s) => s['.type'] === 'policy');
   assert.deepEqual(policy?.['use_member'], ['wan_m1', 'wifi_backup']);
   assert.equal(c.mwan3.find((s) => s['.name'] === 'wifi_backup')?.['metric'], '2');
-  assert.deepEqual(after(c, removeUplinkChanges(c)), start());
+  // Multi-WAN still runs then: without a last resort it would refuse all IPv6 (issue 151)
+  const mwan3 = start().mwan3.map((s) => (s['.type'] === 'policy' ? { ...s, last_resort: 'default' } : s));
+  assert.deepEqual(after(c, removeUplinkChanges(c)), { ...start(), mwan3 });
   // and turned off again
-  assert.deepEqual(join(c, phone).mwan3, start().mwan3);
+  assert.deepEqual(join(c, phone).mwan3, mwan3);
 });
 
 test('another network: what belonged to the old one goes', () => {

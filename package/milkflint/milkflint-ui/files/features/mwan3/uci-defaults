@@ -15,4 +15,27 @@ if [ -z "$(uci -q get milkflint.defaults.mwan3_off)" ]; then
 		commit milkflint
 	UCI
 fi
+# Issue 151: mwan3 refuses what a policy has no line for, and its own config sends IPv6 through
+# "balanced" with the IPv6 lines off: with Multi-WAN on, IPv6 stopped for the whole home. Once, for
+# that policy and those with our backup lines, unless a person chose a last resort or has an IPv6 line.
+if [ -z "$(uci -q get milkflint.defaults.mwan3_ipv6)" ]; then
+	for policy in $(uci -q show mwan3 | sed -n 's/^mwan3\.\([A-Za-z0-9_]*\)=policy$/\1/p'); do
+		[ -z "$(uci -q get mwan3.$policy.last_resort)" ] || continue
+		members=$(uci -q get mwan3.$policy.use_member)
+		ours=; [ "$policy" = balanced ] && ours=1
+		for member in $members; do
+			case "$member" in modem_backup* | wifi_backup*) ours=1 ;; esac
+			line=$(uci -q get mwan3.$member.interface)
+			if [ "$(uci -q get mwan3.$line.family)" = ipv6 ] && [ "$(uci -q get mwan3.$line.enabled)" = 1 ]; then
+				ours=
+				break
+			fi
+		done
+		[ -z "$ours" ] || uci set mwan3.$policy.last_resort=default
+	done
+	uci -q commit mwan3
+	uci set milkflint.defaults=defaults
+	uci set milkflint.defaults.mwan3_ipv6=1
+	uci commit milkflint
+fi
 exit 0

@@ -50,6 +50,9 @@ const stockMwan3 = (): Section[] => [
   section('rule', 'default_rule_v6', { dest_ip: '::/0', use_policy: 'balanced', family: 'ipv6' }),
 ];
 
+/** What stays when a backup goes: Multi-WAN still runs, and without this it would refuse all IPv6 (issue 151). */
+const ipv6Kept = (sections: readonly Section[]): Section[] => edit(sections, 'balanced', { last_resort: 'default' });
+
 /** `sections` with options of one of them changed. */
 const edit = (sections: readonly Section[], name: string, values: Record<string, string | string[]>): Section[] =>
   applied({ c: sections }, [{ op: 'set', config: 'c', section: name, values }])['c'] ?? [];
@@ -175,7 +178,7 @@ test('without failover nothing is written to mwan3, and turning it off takes the
   );
   const on = after(configs(), draftFor(phone));
   const off = after(on, { ...draftFor(phone), failover: false });
-  assert.deepEqual(off.mwan3, stockMwan3());
+  assert.deepEqual(off.mwan3, ipv6Kept(stockMwan3()));
   assert.ok(get(off.network, 'modem') !== undefined);
 });
 
@@ -183,8 +186,20 @@ test('removing puts every config back as it was', () => {
   for (const d of [phone, qmi]) {
     const before = configs();
     const on = after(before, { ...draftFor(d), apn: 'internet' });
-    assert.deepEqual(applied({ ...on }, removeModemChanges(on)), before);
+    assert.deepEqual(applied({ ...on }, removeModemChanges(on)), { ...before, mwan3: ipv6Kept(before.mwan3) });
   }
+});
+
+test('IPv6 keeps the normal route, unless there is an IPv6 line or a person chose a last resort', () => {
+  const lastResort = (mwan3: Section[]): string | undefined => {
+    const value = get(after(configs(mwan3), draftFor(phone)).mwan3, 'balanced')?.['last_resort'];
+    return typeof value === 'string' ? value : undefined;
+  };
+  assert.equal(lastResort(stockMwan3()), 'default');
+  assert.equal(lastResort(edit(stockMwan3(), 'wan6', { enabled: '1' })), undefined);
+  assert.equal(lastResort(edit(stockMwan3(), 'balanced', { last_resort: 'blackhole' })), 'blackhole');
+  const other = get(after(configs(), draftFor(phone)).mwan3, 'wan_only');
+  assert.equal(other?.['last_resort'], undefined, 'a policy for one line only stays strict');
 });
 
 test('removing deletes a policy that had only the modem, and its rules, so nothing is blocked', () => {

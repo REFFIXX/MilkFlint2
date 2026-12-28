@@ -64,6 +64,7 @@ jobs:
           - device-control
           - devices
           - firewall
+          - second-port
           - vlans
           - vpn-client
     steps:

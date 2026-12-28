@@ -231,6 +231,28 @@ function modemBackup(proto: ModemProto): Backup {
   };
 }
 
+/**
+ * mwan3 refuses what a policy has no line for. Its own config sends IPv6 through a policy whose IPv6
+ * lines are off, so with Multi-WAN on, IPv6 stops for the whole home. Such a policy gets the router's
+ * normal route as its last resort. A last resort that a person chose stays.
+ */
+function ipv6Changes(mwan3: readonly Section[], policies: readonly (string | undefined)[]): Change[] {
+  const hasIpv6Line = (policy: Section): boolean =>
+    list(policy, 'use_member').some((name) => {
+      const line = str(
+        mwan3.find((s) => s['.type'] === 'member' && s['.name'] === name),
+        'interface',
+      );
+      return mwan3.some(
+        (s) => s['.type'] === 'interface' && s['.name'] === line && str(s, 'family') === 'ipv6' && bool(s, 'enabled'),
+      );
+    });
+  return mwan3
+    .filter((s) => s['.type'] === 'policy' && policies.includes(s['.name']))
+    .filter((s) => str(s, 'last_resort') === undefined && !hasIpv6Line(s))
+    .map((s) => ({ op: 'set', config: 'mwan3', section: s['.name'], values: { last_resort: 'default' } }));
+}
+
 /** Put a backup last in the policy ordinary traffic uses. */
 export function backupChanges(mwan3: readonly Section[], { uplink, stale, what, member, policy: wanted }: Backup): ModemResult {
   const isOwn = (name: string | undefined): boolean => name === uplink || (stale !== undefined && name === stale);
@@ -346,6 +368,8 @@ export function backupChanges(mwan3: readonly Section[], { uplink, stale, what, 
   } else if (next.length !== list(policy, 'use_member').length) {
     changes.push({ op: 'set', config: 'mwan3', section: policy['.name'], values: { use_member: next } });
   }
+  const rule6 = mwan3.find((s) => s['.type'] === 'rule' && str(s, 'family') === 'ipv6' && str(s, 'dest_ip') === '::/0');
+  changes.push(...ipv6Changes(mwan3, [policyName, str(rule6, 'use_policy')]));
   return { ok: true, changes };
 }
 

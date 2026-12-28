@@ -32,6 +32,7 @@ used() { [ "$(cat /var/run/mwan3/iface_state/wanb)" = online ] && [ "$(seen_as)"
 check() {
 	want "it starts with the router" 'enabled mwan3'
 	want "both lines are up" '[ "$(rpc mwan3 status @.interfaces.wan.status)" = online ] && [ "$(rpc mwan3 status @.interfaces.wanb.status)" = online ]' 120
+	want "IPv6 has the normal route, and is not refused (issue 151)" '[ "$(uci -q get mwan3.balanced.last_resort)" = default ]'
 	never "a line that comes up leaves the VPN its rules" 'ifup wanb; sleep 12; ! ip rule | grep -q "^901:"'
 	short_break
 	want "a line that dropped for a moment is used again" used 60

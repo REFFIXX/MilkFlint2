@@ -24,7 +24,7 @@ CMD ["/sbin/init"]
 
 # For the tests in milkflint/ui/tests/router: network namespaces are the devices and the internet.
 FROM plugins AS network
-RUN apk add ip-full wireguard-tools
+RUN apk add ip-full wireguard-tools mwan3
 # network-boot.sh installs the milkflint-ui package with its own Makefile, and all its services run.
 RUN apk add make bash coreutils-install ucode-mod-resolv ucode-mod-rtnl
 CMD ["ash", "/repo/milkflint/router-tests/network-boot.sh"]
