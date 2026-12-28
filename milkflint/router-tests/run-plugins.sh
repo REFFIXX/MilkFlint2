@@ -1,6 +1,10 @@
 #!/bin/sh
 # Loads every MilkFlint plugin in OpenWrt in Docker, and calls every method the
+<<<<<<< HEAD
 # pages read. Then it tests a pause that is set while the service writes, the history of changes, the shells of the Terminal, the Cloudflare Tunnel plugin, the packages that come back after an upgrade, the newest firmware, the port of Smart Queue, IPv6 with Multi-WAN, and the reading of the mesh. On Linux or a Mac:
+=======
+# pages read. Then it tests a pause that is set while the service writes, the history of changes, the shells of the Terminal, the Cloudflare Tunnel plugin, the packages that come back after an upgrade, the newest firmware, the port of Smart Queue, the fan, and the reading of the mesh. On Linux or a Mac:
+>>>>>>> c2a1de89fd844a41b2f71c834367a0509bc0eb29
 #   milkflint/router-tests/run-plugins.sh
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -19,7 +23,6 @@ for feature in "$files"/features/*/; do
 	[ ! -d "$feature/bin" ] || cp "$feature"/bin/* "$root/libexec/"
 done
 cp "$files/features/sqm/uci-defaults" "$root/libexec/sqm-uci-defaults"
-cp "$files/features/mwan3/uci-defaults" "$root/libexec/mwan3-uci-defaults"
 chmod -R a+rX "$root"
 chmod a+x "$root"/libexec/*
 
@@ -39,12 +42,15 @@ newest=$!
 # it writes the router's network and sqm, so it has an OpenWrt of its own too
 in_openwrt 'ash /tests/sqm-port.sh /usr/libexec/milkflint/sqm-uci-defaults' >"$root/sqm" 2>&1 &
 sqm=$!
+<<<<<<< HEAD
 in_openwrt 'ash /tests/mwan3-ipv6.sh /usr/libexec/milkflint/mwan3-uci-defaults' >"$root/mwan3" 2>&1 &
 mwan3=$!
 in_openwrt 'ash /tests/plugins.sh && ucode /tests/bad-input.uc && ucode /tests/pause-race.uc && ucode /tests/history.uc && ucode /tests/terminal.uc && ash /tests/cloudflared.sh && ash /tests/packages.sh && ash /tests/adguardhome.sh && ucode /tests/adguard-lookups.uc && ucode /tests/address.uc && ucode /tests/own-files.uc && ucode /tests/dns-allowed.uc && ucode /tests/geo.uc && ucode /tests/banip-lists.uc && PATH=/tmp/mesh-bin:$PATH ucode /tests/mesh-status.uc /tmp/mesh-bin'
+=======
+in_openwrt 'ash /tests/plugins.sh && ucode /tests/bad-input.uc && ucode /tests/pause-race.uc && ucode /tests/history.uc && ucode /tests/terminal.uc && ash /tests/cloudflared.sh && ash /tests/packages.sh && ash /tests/adguardhome.sh && ucode /tests/adguard-lookups.uc && ucode /tests/address.uc && ucode /tests/own-files.uc && ucode /tests/dns-allowed.uc && ucode /tests/geo.uc && ucode /tests/fan.uc /tmp/fan && PATH=/tmp/mesh-bin:$PATH ucode /tests/mesh-status.uc /tmp/mesh-bin'
+>>>>>>> c2a1de89fd844a41b2f71c834367a0509bc0eb29
 code=0
 wait "$newest" || code=$?
 wait "$sqm" || code=$?
-wait "$mwan3" || code=$?
-cat "$root/newest" "$root/sqm" "$root/mwan3"
+cat "$root/newest" "$root/sqm"
 exit "$code"

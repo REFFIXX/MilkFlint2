@@ -23,7 +23,6 @@ import { bool, getConfig, list, str } from '@/lib/api/uci';
 import { formatDuration } from '@/lib/format';
 import { href } from '@/lib/router';
 import { cn } from '@/lib/utils';
-import { ensureMwan3Running } from '../modem/api';
 import { UsbModemCard } from '../modem/card';
 import { internetQueue } from '../sqm/model';
 import { withSqmSync } from '../sqm/sync';
@@ -42,8 +41,7 @@ import {
   wanLink,
   wanPort,
 } from './model';
-import { InternetPorts, type PortUse } from './ports-card';
-import { removeSecondPortChanges, secondPortChanges } from './second-port';
+import { InternetPorts } from './ports-card';
 import { useDevice } from '@/lib/device';
 import { portName } from '../dashboard/ports';
 
@@ -122,7 +120,7 @@ function InternetAnswer({
   proto: string | undefined;
   busy: boolean;
   sqmOn: boolean;
-  onUsePort: (device: string, use: PortUse) => Promise<boolean>;
+  onUsePort: (device: string) => Promise<boolean>;
 }): ReactElement {
   const { data, error, refresh } = usePoll(loadConnection, 5000);
   const wan = data?.interfaces.find((i) => i.interface === 'wan');
@@ -230,8 +228,8 @@ function InternetAnswer({
         interfaces={data?.interfaces}
         busy={busy}
         sqmOn={sqmOn}
-        onUsePort={async (device, use) => {
-          const ok = await onUsePort(device, use);
+        onUsePort={async (device) => {
+          const ok = await onUsePort(device);
           if (ok) refresh();
           return ok;
         }}
@@ -279,6 +277,7 @@ export function InternetPage(): ReactElement {
           proto={data?.proto}
           busy={state.phase === 'applying'}
           sqmOn={bool(data?.sqmQueue, 'enabled')}
+<<<<<<< HEAD
           onUsePort={async (device, use) => {
             if (use !== 'internet') {
               const [network, firewall, mwan3, board] = await Promise.all([
@@ -298,6 +297,10 @@ export function InternetPage(): ReactElement {
               return apply(second.changes, { after: ensureMwan3Running });
             }
             const [sections, sqm, ports] = await Promise.all([
+=======
+          onUsePort={async (device) => {
+            const [sections, sqm, devices, ports] = await Promise.all([
+>>>>>>> c2a1de89fd844a41b2f71c834367a0509bc0eb29
               getConfig('network'),
               getConfig('sqm').catch(() => undefined),
               getBuiltinPorts(),
