@@ -15,7 +15,7 @@ start_service() {
 	procd_set_param command /usr/bin/ucode /usr/libexec/milkflint/watch
 	procd_set_param respawn 3600 5 0
 	procd_set_param stderr 1
-	# it does not listen to a stop, and each of its saves is complete or not there
+	# a stop can come while it waits for an answer; each of its saves is complete or not there
 	procd_set_param term_timeout 1
 	procd_close_instance
 }

@@ -1,0 +1,43 @@
+#!/usr/bin/ucode
+// Looks up the names of the allowed DNS servers (Content Filtering, "Allowed DNS
+// servers"), because the firewall only knows addresses. AdGuard Home's monitor starts
+// this in the background, so a slow lookup never holds up its checks. The answer is in
+// cf.ALLOWED: { name: { address: the time it was last seen } }.
+'use strict';
+
+import { mkdir, open, readfile, rename, writefile } from 'fs';
+import { cursor } from 'uci';
+import * as resolv from 'resolv';
+import * as cf from './content-filter.uc';
+
+mkdir('/var/run/milkflint', 0o755);
+// one at a time: a lookup without internet can take longer than the pause between two
+const lock = open('/var/run/milkflint/dns-allowed.lock', 'w');
+if (!lock?.lock('xn'))
+	exit(0);
+
+let before = {};
+try {
+	before = json(readfile(cf.ALLOWED)) ?? {};
+}
+catch (e) {
+	// the first time
+}
+
+const out = {};
+for (let name in cf.read_config(cursor()).global.allow_dns) {
+	if (iptoarr(name))
+		continue;
+	let answer = null;
+	try {
+		// the router's own DNS: AdGuard Home could have the name on a list
+		answer = resolv.query([ name ], { type: [ 'A', 'AAAA' ], nameserver: [ '127.0.0.1' ], timeout: 3000 })?.[name];
+	}
+	catch (e) {
+		// no answer: the addresses from before stay
+	}
+	out[name] = cf.seen_addresses(before[name], [ ...(answer?.A ?? []), ...(answer?.AAAA ?? []) ], time());
+}
+const tmp = cf.ALLOWED + '.new';
+if (writefile(tmp, sprintf('%J', out)) != null)
+	rename(tmp, cf.ALLOWED);

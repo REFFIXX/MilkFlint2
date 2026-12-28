@@ -462,3 +462,29 @@ test('the Interface choices leave out the VPNâ€™s tunnel and the guest networksâ
   assert.equal(internetQueue([queue({ interface: 'wg_out' })]), undefined);
   assert.equal(internetQueue([queue({ interface: 'br-guest' })]), undefined);
 });
+
+test('the example that sqm-scripts brings is for eth1: the page takes the internet port', () => {
+  const example = (enabled: string): Section =>
+    section('queue', 'eth1', { enabled, interface: 'eth1', download: '85000', upload: '10000', script: 'piece_of_cake.qos' });
+  const load1 = (q: Section): SqmData =>
+    sqmData({
+      sqm: [q],
+      firewall: [],
+      milkflint: [],
+      wanDevice: 'eth0',
+      wanProto: 'dhcp',
+      devices: ['eth0', 'eth1'],
+      lanPorts: ['eth1'],
+    });
+  const data = load1(example('0'));
+  assert.equal(data.form.device, 'eth0');
+  assert.equal(data.lanPort, false);
+  const on = save(data, { enabled: true });
+  assert.ok(
+    on.some((c) => c.op === 'set' && c.config === 'sqm' && c.values['interface'] === 'eth0' && c.values['enabled'] === '1'),
+  );
+  // one that somebody turned on stays where it is, and the page says that it is on a LAN port
+  const used = load1(example('1'));
+  assert.equal(used.form.device, 'eth1');
+  assert.equal(used.lanPort, true);
+});

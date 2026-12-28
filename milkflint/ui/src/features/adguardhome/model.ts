@@ -5,7 +5,7 @@
 // adguardhome feature).
 import { intToIp, ipToInt } from '@/lib/api/network';
 import { compareVersions } from '@/lib/apk-version';
-import type { AdGuardStatus, Network, Setting, State, UpdateInfo } from './api';
+import type { AdGuardStatus, Lookup, Network, Setting, State, UpdateInfo } from './api';
 
 export { compareVersions, versionLabel } from '@/lib/apk-version';
 
@@ -228,4 +228,43 @@ export function namesByAddress(
     for (const ip of [...(h.ipaddrs ?? []), ...(h.ip6addrs ?? [])]) out.set(ip.toLowerCase(), name);
   }
   return out;
+}
+
+/** Rows the live log keeps: enough to look back at, and light for a phone. */
+export const LOG_ROWS = 300;
+
+/** One lookup is itself by when it was, who asked, and what for. */
+export function lookupKey(l: Lookup): string {
+  return `${l.time} ${l.client} ${l.type} ${l.name}`;
+}
+
+/** The rows shown and the newest ones, newest first, each once. */
+export function mergeLookups(shown: readonly Lookup[], fresh: readonly Lookup[]): Lookup[] {
+  const each = new Map<string, Lookup>();
+  for (const l of [...fresh, ...shown]) if (!each.has(lookupKey(l))) each.set(lookupKey(l), l);
+  return [...each.values()].slice(0, LOG_ROWS);
+}
+
+const REASONS: Readonly<Record<string, string>> = {
+  FilteredBlackList: 'Blocked by a list',
+  FilteredBlockedService: 'Blocked app',
+  FilteredParental: 'Blocked: adult content',
+  FilteredSafeBrowsing: 'Blocked: malware or phishing',
+  FilteredSafeSearch: 'SafeSearch',
+  FilteredInvalid: 'Blocked: not a valid lookup',
+  NotFilteredWhiteList: 'Allowed by a rule',
+  Rewrite: 'Answered by a rewrite',
+  RewriteEtcHosts: 'Answered by a name of the router',
+  RewriteRule: 'Answered by a rule',
+};
+
+/** What happened to it, in a few words. */
+export function lookupOutcome(l: Lookup): string {
+  if (l.service !== '') return `Blocked app: ${l.service}`;
+  const known = REASONS[l.reason];
+  if (known !== undefined) return known;
+  if (l.blocked) return 'Blocked';
+  if (l.status === 'NXDOMAIN') return 'No such name';
+  if (l.status !== '' && l.status !== 'NOERROR') return `Failed: ${l.status}`;
+  return l.cached ? 'Answered from memory' : `Answered in ${l.ms < 1 ? 'under 1' : String(Math.round(l.ms))} ms`;
 }

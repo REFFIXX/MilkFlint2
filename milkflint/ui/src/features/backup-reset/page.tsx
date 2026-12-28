@@ -39,6 +39,7 @@ import {
   waitForRouterAndReload,
 } from './api';
 import { BackupFirst } from './backup-first';
+import { OwnFiles } from './own-files';
 
 type Busy = 'restarting' | 'resetting' | 'restoring' | undefined;
 
@@ -296,6 +297,14 @@ export function BackupResetPage(): ReactElement {
             <p>All your settings in one file, passwords included. Keep a copy before big changes.</p>
             <p className="mt-1">Restore an OpenWrt configuration archive (.tar.gz) made with Backup on a compatible router.</p>
           </Action>
+          <Action title="Your own files" action={null}>
+            <p>
+              An upgrade keeps your settings, and nothing else that you put on the router: scripts in{' '}
+              <code className="font-mono">/root</code>, for example, are gone. Name the files and folders that backups and
+              upgrades keep too.
+            </p>
+            <OwnFiles disabled={busy !== undefined} />
+          </Action>
           <Action
             title="On-router snapshots"
             action={
@@ -325,7 +334,7 @@ export function BackupResetPage(): ReactElement {
           >
             <p>
               Keep up to 5 compact checkpoints of <code className="font-mono">/etc/config</code> right on the router (kept across
-              upgrades) for instant rollback before risky changes.
+              upgrades) for instant rollback before risky changes. A snapshot holds the settings only, not your own files.
               {snapshots.length >= 5 && ' Saving a new snapshot replaces the oldest one.'}
             </p>
             {snapLoadError !== undefined ? (

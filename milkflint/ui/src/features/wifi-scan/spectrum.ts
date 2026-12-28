@@ -248,16 +248,35 @@ export function channelRange(n: { band: BandId; channel: number; center: number;
 
 // ---- how crowded the air is ----
 
-/** How much a network weighs on a channel it overlaps: 1 when it's loud, nothing at the edge of hearing. */
-export function loudness(signal: number | null): number {
-  if (signal === null) return 0.1;
-  return Math.min(1, Math.max(0.05, (signal + 95) / 40));
+/** A network whose signal the scan doesn't give counts as a faint one. */
+const UNKNOWN_DBM = -90;
+
+/**
+ * What the networks add up to in a span, in mW: each with its power, as much of it as falls in there.
+ * One neighbour at -45 dBm weighs as much as 3000 at -80, as it does for a radio. Zero: nobody there.
+ */
+export function noise(span: readonly [number, number], networks: readonly ScannedNetwork[]): number {
+  return networks.reduce((sum, n) => {
+    const share = n.width > 0 ? overlapMhz(span, spanOf(n)) / n.width : 0;
+    return sum + share * 10 ** ((n.signal ?? UNKNOWN_DBM) / 10);
+  }, 0);
+}
+
+/** mW as dBm, or nothing when nobody is there. */
+export function dbm(mw: number): number | undefined {
+  return mw > 0 ? 10 * Math.log10(mw) : undefined;
+}
+
+/** For the height of a bar: 1 when it's loud, nothing at the edge of hearing. */
+function level(mw: number): number {
+  const at = dbm(mw);
+  return at === undefined ? 0 : Math.min(1, Math.max(0.05, (at + 95) / 55));
 }
 
 export interface ChannelLoad {
   channel: number;
   mhz: number;
-  /** Networks that overlap it, loud ones counting most. */
+  /** What the networks that overlap it add up to: 0 for nobody, 1 for loud. */
   load: number;
   networks: number;
 }
@@ -267,17 +286,8 @@ export function channelLoads(band: BandId, networks: readonly ScannedNetwork[]):
   return bandChannels(band).map((channel) => {
     const mhz = channelMhz(band, channel);
     const span: [number, number] = [mhz - 10, mhz + 10];
-    let load = 0;
-    let count = 0;
-    for (const n of networks) {
-      if (n.band !== band) continue;
-      const shared = overlapMhz(spanOf(n), span);
-      if (shared <= 0) continue;
-      // on 2.4 GHz, a neighbour two channels away still covers half of it
-      load += (shared / 20) * loudness(n.signal);
-      count++;
-    }
-    return { channel, mhz, load, networks: count };
+    const there = networks.filter((n) => n.band === band && overlapMhz(spanOf(n), span) > 0);
+    return { channel, mhz, load: level(noise(span, there)), networks: there.length };
   });
 }
 
@@ -319,33 +329,32 @@ export function blockSpan(band: BandId, block: readonly number[]): [number, numb
   return [channelMhz(band, block[0] ?? 0) - 10, channelMhz(band, block.at(-1) ?? 0) + 10];
 }
 
-/** Overlap load for an arbitrary frequency span on a band. */
-export function spanLoad(band: BandId, span: readonly [number, number], networks: readonly ScannedNetwork[]): number {
-  const spanWidth = span[1] - span[0];
-  if (spanWidth <= 0) return 0;
-  return networks
-    .filter((n) => n.band === band)
-    .reduce((sum, n) => sum + (overlapMhz(span, spanOf(n)) / spanWidth) * loudness(n.signal), 0);
+/** A place for a network, and what the others add up to there, in mW. */
+export interface Place {
+  channels: number[];
+  noise: number;
 }
 
 /**
- * The quietest place for a network `width` MHz wide (see blocksOf), each
- * place scored by the neighbours whose air it would share, loud ones
- * counting most.
+ * The places for a network `width` MHz wide (see blocksOf), the quietest first: by the power of the
+ * neighbours whose air it would share, and not by how many they are.
  */
-export function quietest(
+export function places(
   band: BandId,
   width: number,
   networks: readonly ScannedNetwork[],
   allowed: ReadonlySet<number> | undefined,
   blockAllowed?: (block: readonly number[], width: number) => boolean,
-): { channels: number[]; load: number } | undefined {
-  let best: { channels: number[]; load: number } | undefined;
-  for (const block of blocksOf(band, width, allowed, blockAllowed)) {
-    const load = spanLoad(band, blockSpan(band, block), networks);
-    if (best === undefined || load < best.load - 0.001) best = { channels: block, load };
-  }
-  return best;
+): Place[] {
+  const here = networks.filter((n) => n.band === band);
+  return blocksOf(band, width, allowed, blockAllowed)
+    .map((channels) => ({ channels, noise: noise(blockSpan(band, channels), here) }))
+    .sort((a, b) => a.noise - b.noise);
+}
+
+/** The quietest of them. */
+export function quietest(...args: Parameters<typeof places>): Place | undefined {
+  return places(...args)[0];
 }
 
 /**

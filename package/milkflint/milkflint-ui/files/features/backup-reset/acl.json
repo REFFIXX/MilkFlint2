@@ -3,13 +3,13 @@
 		"description": "MilkFlint web interface: Backup & Reset",
 		"read": {
 			"cgi-io": [ "backup" ],
-			"ubus": { "milkflint.maintenance": [ "snapshots" ] }
+			"ubus": { "milkflint.maintenance": [ "own_files", "snapshots" ] }
 		},
 		"write": {
 			"cgi-io": [ "upload" ],
 			"file": { "/tmp/milkflint-restore.tar.gz": [ "write" ] },
 			"ubus": {
-				"milkflint.maintenance": [ "factory_reset", "restore", "snapshot_save", "snapshot_restore", "snapshot_delete" ],
+				"milkflint.maintenance": [ "factory_reset", "own_files_save", "restore", "snapshot_save", "snapshot_restore", "snapshot_delete" ],
 				"system": [ "reboot" ]
 			}
 		}

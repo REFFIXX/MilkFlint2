@@ -25,7 +25,8 @@ fi
 # its rules are there already: a start would only download everything again.
 # (Its service ends after each run, so "running" does not say that.)
 [ "$1" != renew ] || set -- start
-if [ "$1" = start ] && nft -t list chain inet banIP _reject > /dev/null 2>&1; then
+# A run that was cut off left only some of its lists: then it does start.
+if [ "$1" = start ] && nft -t list set inet banIP allowlist.v4 > /dev/null 2>&1 && nft -t list set inet banIP blocklist.v4 > /dev/null 2>&1; then
 	exit 0
 fi
 exec /etc/init.d/banip "$1"

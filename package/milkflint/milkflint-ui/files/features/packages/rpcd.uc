@@ -90,6 +90,7 @@ const NEED = {
 	'data-statistics': { packages: [ 'nlbwmon' ], mb: 2 },
 	'zram': { packages: [ 'zram-swap' ], mb: 1 },
 	'dns': { packages: [ 'dnsproxy' ], mb: 14, off: 'dnsproxy' },
+	'iphone': { packages: [ 'kmod-usb-net-ipheth', 'usbmuxd' ], mb: 10 },
 	'mwan3': { packages: [ 'mwan3' ], mb: 2, off: 'mwan3' },
 	'sqm': { packages: [ 'sqm-scripts' ], mb: 2 },
 	'tailscale': { packages: [ 'tailscale' ], mb: 40, off: 'tailscale' },

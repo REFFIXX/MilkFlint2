@@ -65,7 +65,8 @@ function adguard_readiness() {
 		state: st?.state ?? null,
 		answered: st?.answered == true,
 		intercept,
-		sync: st?.contentfilter ?? null
+		sync: st?.contentfilter ?? null,
+		allowed_dns: st?.allowed_dns ?? {}
 	};
 }
 

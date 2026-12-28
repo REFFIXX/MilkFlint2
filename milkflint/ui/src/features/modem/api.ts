@@ -19,6 +19,8 @@ const statusSchema = z.object({
     }),
   ),
   iphone: z.boolean(),
+  /** the service that pairs with an iPhone: 'missing' on an OpenWrt without it */
+  pairing: z.enum(['missing', 'off', 'on']),
   dialers: z.object({ qmi: z.boolean(), mbim: z.boolean() }),
 });
 export type ModemStatus = z.output<typeof statusSchema>;
@@ -44,6 +46,12 @@ export async function loadModem(): Promise<ModemData> {
     readMwan3Service(),
   ]);
   return { status, configs, interfaces, service };
+}
+
+/** Start (or stop) the service that pairs with an iPhone. */
+export async function pairIphone(on: boolean): Promise<void> {
+  const r = await call('milkflint.modem', 'iphone', { on }, z.object({ ok: z.boolean(), error: z.string().optional() }));
+  if (!r.ok) throw new Error(r.error ?? 'The pairing service did not start.');
 }
 
 /**

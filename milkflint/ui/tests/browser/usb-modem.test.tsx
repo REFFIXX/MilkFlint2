@@ -28,6 +28,10 @@ vi.mock('@/lib/ubus', async (importOriginal) => {
         switch (`${object} ${method}`) {
           case 'milkflint.modem status':
             return router.status;
+          case 'milkflint.modem iphone':
+            router.controls.push(params['on'] === true ? 'pair' : 'unpair');
+            router.status = { ...router.status, pairing: params['on'] === true ? 'on' : 'off' };
+            return { ok: true };
           case 'uci get':
             return { values: router.configs[String(params['config'])] ?? {} };
           case 'network.interface dump':
@@ -71,7 +75,7 @@ const stick = {
 const lan = { interface: 'lan', up: true, proto: 'static', 'ipv4-address': [{ address: '192.168.8.1', mask: 24 }] };
 
 beforeEach(() => {
-  router.status = { devices: [phone], iphone: false, dialers: { qmi: true, mbim: true } };
+  router.status = { devices: [phone], iphone: false, pairing: 'off', dialers: { qmi: true, mbim: true } };
   router.configs = {
     network: { wan: { '.type': 'interface', '.name': 'wan', proto: 'dhcp', device: 'wan' } },
     firewall: { wan: { '.type': 'zone', '.name': 'wan', name: 'wan', network: ['wan'] } },
@@ -179,4 +183,22 @@ test('why a SIM does not connect, and an iPhone', async () => {
   const screen = await card();
   await expect.element(screen.getByText(/Unlock it in a phone with its PUK code/)).toBeVisible();
   await expect.element(screen.getByText('An iPhone is connected')).toBeVisible();
+});
+
+test('an iPhone: the router pairs with it only after a tap, and says what to do on the phone', async () => {
+  router.status = { ...router.status, devices: [], iphone: true };
+  const screen = await card();
+  await expect.element(screen.getByText(/asks you to trust the router/)).toBeVisible();
+  expect(router.controls).toEqual([]);
+  await screen.getByRole('button', { name: 'Use this iPhone' }).click();
+  await expect.element(screen.getByText(/tap Trust/)).toBeVisible();
+  expect(router.controls).toEqual(['pair']);
+  router.status = {
+    ...router.status,
+    devices: [{ ...phone, netdev: 'eth4', maker: 'Apple Inc.', product: 'iPhone', usb_id: '05ac:12a8' }],
+  };
+  await expect.element(screen.getByRole('button', { name: 'Use as backup…' }), { timeout: 12_000 }).toBeVisible();
+  await screen.getByRole('button', { name: 'Stop using iPhones' }).click();
+  await expect.element(screen.getByRole('button', { name: 'Use this iPhone' })).toBeVisible();
+  expect(router.controls).toEqual(['pair', 'unpair']);
 });

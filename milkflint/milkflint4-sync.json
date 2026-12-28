@@ -1,5 +1,5 @@
 {
-  "commit": "v3.2.12",
+  "commit": "28ef3eef4a0e9d7f452aedacbab2e32775e993a4",
   "words": [
     ["MilkFlint4", "MilkFlint2"],
     ["milkflint4", "milkflint2"],
@@ -32,6 +32,7 @@
   ],
   "skip": [
     "scripts/projects.py",
+    ".claude/rules",
     "milkflint/milkflint4-sync.json",
     "milkflint/own-changes.json",
     "milkflint/router.json",

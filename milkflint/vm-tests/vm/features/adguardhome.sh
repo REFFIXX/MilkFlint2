@@ -4,4 +4,5 @@ check() {
 	want "it runs" 'running AdGuardHome'
 	want "it starts with the router" 'enabled adguardhome'
 	want "a device at home gets its answers" "nft list table inet milkflint_adguardhome && at_home nslookup test.example 192.168.1.1 | grep -q $WEB" 90
+	want "the live log has it" 'rpc milkflint.adguardhome lookups "{\"search\":\"test.example\"}" "@.items[*].name" | grep -qx test.example' 15
 }

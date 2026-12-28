@@ -1,0 +1,11 @@
+#!/bin/sh
+# usbmuxd pairs with an iPhone. It only runs on a router where someone uses one: "Use this iPhone"
+# on the USB modem card. After an upgrade it is as it was.
+[ -x /etc/init.d/usbmuxd ] || exit 0
+if [ "$(uci -q get milkflint.modem.iphone)" = 1 ]; then
+	/etc/init.d/usbmuxd enable
+else
+	/etc/init.d/usbmuxd disable
+	/etc/init.d/usbmuxd stop >/dev/null 2>&1
+fi
+exit 0

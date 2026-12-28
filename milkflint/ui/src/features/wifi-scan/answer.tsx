@@ -38,6 +38,9 @@ function Link({ children }: { children: ReactNode }): ReactElement {
   );
 }
 
+/** What the neighbours of a place add up to. */
+const together = (dbm: number | undefined): string => (dbm === undefined ? '(nobody)' : `(${String(Math.round(dbm))} dBm)`);
+
 /** What the scan says about the band, in sentences. */
 function BandText({ radio, a }: { radio: Radio; a: BandAnswer }): ReactElement {
   const band = bandLabel(radio.band);
@@ -87,6 +90,12 @@ function BandText({ radio, a }: { radio: Radio; a: BandAnswer }): ReactElement {
             As quiet as anywhere on {band} at {radio.width} MHz.
           </p>
         )
+      )}
+      {a.sharing > 0 && a.ranking.length > 1 && (
+        <p className="text-sm text-muted-foreground">
+          The neighbours together, quietest first:{' '}
+          {a.ranking.map((r) => `${blockLabel(r.channels)} ${together(r.dbm)}`).join(' · ')}. Yours {together(a.nowDbm)}.
+        </p>
       )}
       {a.heard > 0 && a.best === undefined && (
         <p className="text-sm text-muted-foreground">

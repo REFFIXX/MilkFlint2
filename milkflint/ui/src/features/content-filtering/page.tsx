@@ -53,12 +53,15 @@ import {
   formatAllowSchedule,
   type GlobalFilterConfig,
   globalConfigChanges,
+  MAX_ALLOWED_DNS,
+  normalizeDnsServer,
   normalizeDomain,
   type ProfileFilterConfig,
   profileChanges,
   type ProtectionPreset,
   summarizeContentFilter,
   validateAllowSchedule,
+  validateDnsServer,
   validateDomain,
 } from './model';
 import { AllowScheduleEditor, CategoryAppPicker, DomainListEditor, PresetPicker, SafeSearchEnginesPicker } from './parts';
@@ -85,6 +88,7 @@ function cloneGlobal(g: GlobalFilterConfig): GlobalFilterConfig {
     services: [...g.services],
     blockDomains: [...g.blockDomains],
     allowDomains: [...g.allowDomains],
+    allowDns: [...g.allowDns],
     lists: [...g.lists],
     schedule: { ...g.schedule, days: [...g.schedule.days] },
   };
@@ -842,6 +846,24 @@ export function ContentFilteringPage(): ReactElement {
                           ['milkflint.contentfilter.block_dot'],
                         )}
                       />
+
+                      {form.blockDot && (
+                        <div className="border-l-2 pl-4">
+                          <DomainListEditor
+                            label="Allowed DNS servers"
+                            hint="For your own server, or the Private DNS of a phone. Port 853 stays open to these only. A device that uses one is not filtered."
+                            placeholder="dns.example.org or 203.0.113.53"
+                            domains={form.allowDns}
+                            onChange={(allowDns) => {
+                              updateForm((f) => ({ ...f, allowDns }));
+                            }}
+                            clean={normalizeDnsServer}
+                            validate={validateDnsServer}
+                            max={MAX_ALLOWED_DNS}
+                            note={(server) => (data.ready.allowedDns[server]?.length === 0 ? 'no address found yet' : undefined)}
+                          />
+                        </div>
+                      )}
 
                       <SwitchRow
                         id={`${id}-block-relay`}

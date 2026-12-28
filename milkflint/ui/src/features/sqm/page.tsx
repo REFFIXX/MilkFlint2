@@ -49,6 +49,7 @@ async function loadSqm(): Promise<SqmData> {
     wanDevice: wan?.l3_device ?? wan?.device,
     wanProto: wan?.proto,
     devices: Object.keys(devices),
+    lanPorts: Object.values(devices).flatMap((d) => d['bridge-members'] ?? []),
   });
 }
 
@@ -111,7 +112,17 @@ export function SqmPage(): ReactElement {
   const form = edit ?? data?.form;
   const errors: SqmErrors = form === undefined || data === undefined ? {} : validate(form, data);
   // what tc runs against what's saved, once it has lasted past a restart
-  const running = live.data === undefined || data === undefined ? [] : shapingProblems(data.queue, live.data.net.qdiscs);
+  const running =
+    live.data === undefined || data === undefined
+      ? []
+      : [
+          ...(data.lanPort
+            ? [
+                `Smart Queue is on ${data.form.device}, a port of your home network. Downloads and uploads are the other way round there. Under More settings, choose ${data.wanDevice ?? 'the internet port'}.`,
+              ]
+            : []),
+          ...shapingProblems(data.queue, live.data.net.qdiscs),
+        ];
   const problems = useLasting(running.length === 0 ? undefined : running.join('\n'), SETTLE_MS)?.split('\n') ?? [];
   // Functional update: several edits in one render can't overwrite each other.
   const set = <K extends keyof SqmForm>(key: K, value: SqmForm[K]): void => {

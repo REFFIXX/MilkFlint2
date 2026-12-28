@@ -1,6 +1,7 @@
 import 'virtual:milkflint-themes.css';
 import '@/styles.css';
 import { afterEach, expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type * as Api from '@/features/content-filtering/api';
@@ -14,7 +15,14 @@ const baseData: Api.ContentFilteringData = {
     { id: 'devctl_ab12', name: 'Sam', devices: ['11:22:33:44:55:66'], safeSearch: true, guest: false, monThu: 0, friSun: 0 },
   ],
   milkflint: [{ '.type': 'person', '.name': 'devctl_ab12', name: 'Sam', device: ['11:22:33:44:55:66'], safesearch: '1' }],
-  ready: { installed: true, enabled: true, state: 'active', answered: true, intercept: true },
+  ready: {
+    installed: true,
+    enabled: true,
+    state: 'active',
+    answered: true,
+    intercept: true,
+    allowedDns: { 'dns.example.org': [] },
+  },
   statsToday: { queries: 1240, blocked: 87 },
   personIps: { devctl_ab12: ['192.168.1.50'] },
   groups: [
@@ -127,6 +135,33 @@ test('ContentFilteringPage applies presets, checks hosts, edits profiles, and en
   await screen.getByRole('tab', { name: 'Enforcement & Lists' }).click();
   await expect.element(screen.getByText(/Block encrypted DNS bypass/)).toBeVisible();
   await expect.element(screen.getByText('Public DoH & proxy bypass')).toBeVisible();
+});
+
+test('a DNS server can stay open while encrypted DNS is blocked', async () => {
+  const screen = await render(
+    <TooltipProvider>
+      <ContentFilteringPage />
+    </TooltipProvider>,
+  );
+  await screen.getByRole('tab', { name: 'Enforcement & Lists' }).click();
+  // nothing is blocked, so there is nothing to allow
+  expect(screen.getByLabelText('Allowed DNS servers').query()).toBeNull();
+  await screen.getByRole('switch', { name: /Block encrypted DNS bypass/ }).click();
+  const field = screen.getByLabelText('Allowed DNS servers');
+  await field.fill('10.0.0.0/8');
+  await field.click();
+  await userEvent.keyboard('{Enter}');
+  await expect.element(screen.getByText(/Enter a name such as dns\.example\.org/)).toBeVisible();
+  for (const typed of ['tls://DNS.example.org:853', '203.0.113.53']) {
+    await field.fill(typed);
+    await userEvent.keyboard('{Enter}');
+  }
+  await expect.element(screen.getByText('no address found yet')).toBeVisible();
+  await screen.getByRole('button', { name: /Save & apply/ }).click();
+  await vi.waitFor(() => {
+    const [changes] = apiMocks.saveChangesAndSync.mock.calls[0] as unknown as [{ values: Record<string, unknown> }[]];
+    expect(changes[0]?.values['allow_dns']).toEqual(['dns.example.org', '203.0.113.53']);
+  });
 });
 
 test('a save says that it is in use only when AdGuard Home took it', async () => {

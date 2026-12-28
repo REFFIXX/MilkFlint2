@@ -2,7 +2,7 @@
 	"milkflint-adguardhome": {
 		"description": "MilkFlint web interface: AdGuard Home",
 		"read": {
-			"ubus": { "milkflint.adguardhome": [ "status", "insights" ] },
+			"ubus": { "milkflint.adguardhome": [ "status", "insights", "lookups" ] },
 			"uci": [ "adguardhome", "firewall", "milkflint" ]
 		},
 		"write": {

@@ -14,6 +14,7 @@ const readySchema = z.object({
   intercept: z.boolean().optional(),
   /** the last time the router gave AdGuard Home the settings, and what it did not take: people's ids, 'network' */
   sync: z.object({ synced_at: z.number(), refused: z.array(z.string()).optional() }).nullish(),
+  allowed_dns: z.record(z.string(), z.array(z.string())).optional().catch(undefined),
 });
 
 const statusSchema = z.object({
@@ -114,6 +115,8 @@ export interface ContentFilteringData {
     state: string | null;
     answered: boolean;
     intercept: boolean;
+    /** The addresses that the router found for each allowed DNS server. */
+    allowedDns: Record<string, string[]>;
   };
   statsToday: { queries: number; blocked: number } | null;
   personIps: Record<string, string[]>;
@@ -158,6 +161,7 @@ export async function loadContentFiltering(): Promise<ContentFilteringData> {
       state: st?.ready?.state ?? null,
       answered: st?.ready?.answered ?? false,
       intercept: st?.ready?.intercept ?? interceptZones.length === 0,
+      allowedDns: st?.ready?.allowed_dns ?? {},
     },
     statsToday: st?.stats_today ?? null,
     personIps: st?.person_ips ?? {},

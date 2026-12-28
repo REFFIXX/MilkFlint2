@@ -7,6 +7,7 @@ import { CardHeading } from '@/components/card-heading';
 import { explain } from '@/components/explain';
 import { Field } from '@/components/field';
 import { MoreSettings } from '@/components/more-settings';
+import { NeedsPackage } from '@/components/needs-package';
 import { Note } from '@/components/note';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,7 +21,7 @@ import { usePoll } from '@/hooks/use-poll';
 import { inAnySubnet, ipv4, localIpv4Subnets } from '@/lib/api/network';
 import type { Change } from '@/lib/api/uci';
 import { errorMessage } from '@/lib/utils';
-import { ensureMwan3Running, loadConfigs, loadModem, type ModemData, type ModemDevice } from './api';
+import { ensureMwan3Running, loadConfigs, loadModem, type ModemData, type ModemDevice, pairIphone } from './api';
 import {
   deviceOf,
   draftFor,
@@ -105,7 +106,7 @@ function savedState(
         badge: <Badge variant="warning">Connecting…</Badge>,
         detail: isDialled(saved.proto)
           ? 'The modem is looking for its network. This can take a minute.'
-          : 'Waiting for an address. On a phone, check that USB tethering is still on.',
+          : 'Waiting for an address. On a phone, check that USB tethering or Personal Hotspot is still on.',
         clash,
       }
     : { badge: <Badge variant="destructive">Not connected</Badge>, detail: error, clash };
@@ -233,14 +234,16 @@ export function UsbModemCard({ busy = false, onChanged }: { busy?: boolean; onCh
                 </Note>
               )}
               {data.status.iphone && (
-                <Note tone="info" icon={<InfoIcon />} title="An iPhone is connected">
-                  iPhones can’t be used over USB with this firmware. Android phones can.
-                </Note>
+                <Iphone
+                  pairing={data.status.pairing}
+                  ready={devices.some((d) => d.product.includes('iPhone'))}
+                  onDone={refresh}
+                />
               )}
               {devices.length === 0 && saved === undefined && (
                 <p className="text-sm text-muted-foreground">
-                  No modem found. Plug in a USB modem, or an Android phone with USB tethering turned on. It shows here within a
-                  few seconds.
+                  No modem found. Plug in a USB modem, an Android phone with USB tethering turned on, or an iPhone with Personal
+                  Hotspot. It shows here within a few seconds.
                 </p>
               )}
             </>
@@ -310,6 +313,74 @@ export function UsbModemCard({ busy = false, onChanged }: { busy?: boolean; onCh
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** An iPhone in the port: it is only used once the router may pair with it, and it trusts the router. */
+function Iphone({
+  pairing,
+  ready,
+  onDone,
+}: {
+  pairing: ModemData['status']['pairing'];
+  /** its network device is there */
+  ready: boolean;
+  onDone: () => void;
+}): ReactElement {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const set = async (on: boolean): Promise<void> => {
+    setBusy(true);
+    setError('');
+    try {
+      await pairIphone(on);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+    setBusy(false);
+    onDone();
+  };
+  const failed = error !== '' && (
+    <p role="alert" className="mt-2 text-destructive">
+      {error}
+    </p>
+  );
+  if (pairing === 'missing')
+    return (
+      <NeedsPackage
+        page="iphone"
+        name="iPhone support"
+        what="It lets an iPhone in the USB port be your backup internet."
+        onDone={onDone}
+      >
+        <Note tone="info" icon={<InfoIcon />} title="An iPhone is connected">
+          This firmware has no support for it. Install a newer version.
+        </Note>
+      </NeedsPackage>
+    );
+  if (pairing === 'off')
+    return (
+      <Note tone="info" icon={<InfoIcon />} title="An iPhone is connected">
+        <p>Its mobile internet can be your backup. The iPhone asks you to trust the router first.</p>
+        {failed}
+        <Button type="button" size="sm" className="mt-3" disabled={busy} onClick={() => void set(true)}>
+          {busy && <LoaderCircleIcon className="animate-spin" />}
+          Use this iPhone
+        </Button>
+      </Note>
+    );
+  return (
+    <Note tone="info" icon={<InfoIcon />} title="On the iPhone">
+      <ol className="list-decimal pl-5">
+        <li>Unlock it, and tap Trust when it asks. Type its passcode.</li>
+        <li>Turn on Settings, Personal Hotspot, Allow Others to Join.</li>
+        <li>{ready ? 'Choose it in the list above.' : 'It then shows in this list. If not, unplug it and plug it in again.'}</li>
+      </ol>
+      {failed}
+      <Button type="button" size="sm" variant="outline" className="mt-3" disabled={busy} onClick={() => void set(false)}>
+        Stop using iPhones
+      </Button>
+    </Note>
   );
 }
 

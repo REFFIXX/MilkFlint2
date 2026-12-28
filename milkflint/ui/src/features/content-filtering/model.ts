@@ -1,5 +1,6 @@
 import { bool, type Change, list, type Section, str } from '@/lib/api/uci';
 import { type Day, DAYS } from '../device-control/model';
+import { isIpv4Address } from '../network-diagnostics/model';
 
 export const CF_SECTION = 'contentfilter';
 export const CF_PROFILE_TYPE = 'cf_profile';
@@ -180,6 +181,8 @@ export interface GlobalFilterConfig {
   schedule: AllowSchedule;
   blockDot: boolean;
   blockDoh: boolean;
+  /** Names and addresses that port 853 stays open to while blockDot is on. */
+  allowDns: string[];
   blockPrivateRelay: boolean;
   enforceScope: EnforceScope;
 }
@@ -216,6 +219,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalFilterConfig = {
   schedule: { enabled: false, days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], start: '18:00', stop: '20:00' },
   blockDot: false,
   blockDoh: false,
+  allowDns: [],
   blockPrivateRelay: false,
   enforceScope: 'all',
 };
@@ -369,6 +373,35 @@ export function validateDomain(raw: string): string | undefined {
   return undefined;
 }
 
+export const MAX_ALLOWED_DNS = 32;
+
+/** A DNS server as a person types it, such as tls://dns.example.org:853 or [2001:db8::1]:853. */
+export function normalizeDnsServer(raw: string): string {
+  const s = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z0-9+]+:\/\/([^/]*).*$/, '$1')
+    // a range such as 10.0.0.0/8 stays as it is, so it is refused and not cut to one address
+    .replace(/\/$/, '');
+  const inBrackets = /^\[([^\]]*)\](?::\d+)?$/.exec(s);
+  if (inBrackets !== null) return inBrackets[1] ?? '';
+  // more than one colon is an IPv6 address, and one is a port
+  return s.replace(/^([^:]*):\d+$/, '$1').replace(/^\.+|\.+$/g, '');
+}
+
+export function validateDnsServer(raw: string): string | undefined {
+  const s = normalizeDnsServer(raw);
+  const first = Number(s.split('.')[0]);
+  const v4 = isIpv4Address(s) && first !== 0 && first !== 127 && first < 224;
+  const v6 = s.includes(':') && !/^(::|ff)/.test(s) && URL.canParse(`http://[${s}]`);
+  if (v4 || v6) return undefined;
+  // the last part of a name is never a number: 1.2.3 is an address that is not complete
+  if (s.length > 253 || !DOMAIN_RE.test(s) || /(^|\.)\d+$/.test(s)) {
+    return 'Enter a name such as dns.example.org, or the address of the server.';
+  }
+  return undefined;
+}
+
 function toMinutes(hhmm: string): number {
   const m = HHMM_RE.exec(hhmm.trim());
   if (m === null) return Number.NaN;
@@ -449,6 +482,7 @@ export function parseGlobalConfig(milkflint: readonly Section[]): GlobalFilterCo
     schedule: parseSchedule(s, DEFAULT_GLOBAL_CONFIG.schedule),
     blockDot: bool(s, 'block_dot'),
     blockDoh: bool(s, 'block_doh'),
+    allowDns: list(s, 'allow_dns'),
     blockPrivateRelay: bool(s, 'block_private_relay'),
     enforceScope: str(s, 'enforce_scope') === 'profiles' ? 'profiles' : 'all',
   };
@@ -531,6 +565,7 @@ export function globalConfigChanges(next: GlobalFilterConfig, existingMilkflint:
     list: next.lists,
     block_dot: next.blockDot ? '1' : '0',
     block_doh: next.blockDoh ? '1' : '0',
+    allow_dns: [...next.allowDns],
     block_private_relay: next.blockPrivateRelay ? '1' : '0',
     enforce_scope: next.enforceScope,
     ...scheduleValues(next.schedule),

@@ -78,8 +78,8 @@ const net = (band: ScannedNetwork['band'], center: number, width: number, signal
 });
 
 test('the quietest place: nothing there, the first block', () => {
-  assert.deepEqual(quietest('5g', 80, [], undefined), { channels: [36, 40, 44, 48], load: 0 });
-  assert.deepEqual(quietest('2g', 20, [], undefined), { channels: [1], load: 0 });
+  assert.deepEqual(quietest('5g', 80, [], undefined), { channels: [36, 40, 44, 48], noise: 0 });
+  assert.deepEqual(quietest('2g', 20, [], undefined), { channels: [1], noise: 0 });
 });
 
 test('a neighbour pushes it to the next block that’s clear', () => {
@@ -98,7 +98,7 @@ test('only the channels the radio may use; none allowed, no place', () => {
 test('another band’s networks don’t count', () => {
   assert.deepEqual(quietest('5g', 80, [net('2g', 2437, 20), net('6g', 6115, 80)], undefined), {
     channels: [36, 40, 44, 48],
-    load: 0,
+    noise: 0,
   });
 });
 
@@ -106,7 +106,7 @@ test('a loud neighbour counts for more than a quiet one', () => {
   const allowed = new Set([36, 40, 44, 48, 52, 56, 60, 64]);
   const best = quietest('5g', 80, [net('5g', 5210, 80, -45), net('5g', 5290, 80, -85)], allowed);
   assert.deepEqual(best?.channels, [52, 56, 60, 64]);
-  assert.ok(best.load > 0);
+  assert.ok(best.noise > 0);
 });
 
 test('160 MHz blocks that fit are the only ones offered', () => {

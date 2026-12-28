@@ -54,6 +54,7 @@ samba4 off
 sqm off
 tailscale off
 usbmode on
+usbmuxd off
 usteer on
 wsdd2 off
 milkflint-wifi-uplink on

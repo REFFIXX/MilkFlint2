@@ -198,3 +198,38 @@ test('the pretend router answers every widget on the busy router', async () => {
   expect(answer('busy', 'nothing', 'here', {})).toBeUndefined();
   await cleanup();
 });
+
+// three bands in one column: there is no room for a line of names under each, and the last band looked as if it had none
+test('every band that is on shows its networks, however small the Radios widget is', async () => {
+  const base = dashboard('busy');
+  const first = base.radios[0];
+  if (first === undefined) throw new Error('no radio');
+  const radios = ['2.4 GHz', '5 GHz', '6 GHz'].map((band, i) => ({
+    ...first,
+    name: `radio${String(i)}`,
+    band,
+    ssids: ['FREE WIFI', `FREE WIFI ${band}`],
+  }));
+  const layout = definition('radios').sizes.map((size, i) => ({ key: String(i), id: 'radios' as const, size }));
+  for (const { id, name } of pickableThemes())
+    for (const { width } of WIDTHS) {
+      await setThemeId(id);
+      const screen = await render(
+        <TooltipProvider>
+          <div style={{ width }}>
+            <HomeGrid layout={layout} data={{ d: { ...base, radios }, live: live('busy'), ap: false }} editing={undefined} />
+          </div>
+        </TooltipProvider>,
+      );
+      await frame();
+      await frame();
+      const rows = [...screen.container.querySelectorAll('li')].filter((li) => li.textContent.includes('GHz'));
+      expect(rows.length).toBe(3 * layout.length);
+      for (const li of rows) {
+        const seen = [...li.querySelectorAll<HTMLElement>('[title]')].filter((e) => e.getClientRects().length > 0);
+        expect(seen.length, `${name} ${width}: ${li.textContent}`).toBe(1);
+        expect(seen[0]?.getBoundingClientRect().width, `${name} ${width}`).toBeGreaterThan(60);
+      }
+      await cleanup();
+    }
+});

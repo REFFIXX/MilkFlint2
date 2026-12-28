@@ -9,12 +9,14 @@ import {
   expandCategoryServices,
   formatAllowSchedule,
   globalConfigChanges,
+  normalizeDnsServer,
   normalizeDomain,
   parseGlobalConfig,
   parseProfiles,
   profileChanges,
   summarizeContentFilter,
   validateAllowSchedule,
+  validateDnsServer,
   validateDomain,
 } from '@/features/content-filtering/model';
 import { personChanges } from '@/features/device-control/model';
@@ -52,6 +54,47 @@ test('normalizeDomain and validateDomain reject malformed input', () => {
   assert.notEqual(validateDomain('localhost'), undefined);
   assert.notEqual(validateDomain('-bad.com'), undefined);
   assert.notEqual(validateDomain('bad space.com'), undefined);
+});
+
+test('an allowed DNS server is a name or an address, in the ways that people write it', () => {
+  for (const [typed, clean] of [
+    [' TLS://DNS.Example.org:853/ ', 'dns.example.org'],
+    ['quic://abc123.dns.nextdns.io', 'abc123.dns.nextdns.io'],
+    ['203.0.113.53:853', '203.0.113.53'],
+    ['[2001:DB8::53]:853', '2001:db8::53'],
+    ['2001:db8::53', '2001:db8::53'],
+  ] as const) {
+    assert.equal(normalizeDnsServer(typed), clean);
+    assert.equal(validateDnsServer(typed), undefined, typed);
+  }
+  for (const bad of [
+    '',
+    'dns',
+    '1.2.3',
+    '1.2.3.400',
+    '0.0.0.0',
+    '127.0.0.1',
+    '224.0.0.1',
+    '::1',
+    '::',
+    'ff02::1',
+    '1:2:3',
+    'a b.com',
+    'a.com;reboot',
+    '10.0.0.0/8',
+  ])
+    assert.notEqual(validateDnsServer(bad), undefined, bad);
+});
+
+test('allowed DNS servers are saved and read back, and the last one can go', () => {
+  const next = { ...DEFAULT_GLOBAL_CONFIG, enabled: true, blockDot: true, allowDns: ['dns.example.org', '203.0.113.53'] };
+  const [added] = globalConfigChanges(next, []);
+  assert.ok(added !== undefined && 'values' in added);
+  assert.deepEqual(added.values['allow_dns'], ['dns.example.org', '203.0.113.53']);
+  const saved = section('contentfilter', 'contentfilter', { enabled: '1', block_dot: '1', allow_dns: next.allowDns });
+  assert.deepEqual(parseGlobalConfig([saved]).allowDns, next.allowDns);
+  const gone = globalConfigChanges({ ...next, allowDns: [] }, [saved]).find((c) => c.op === 'unset');
+  assert.ok(gone !== undefined && 'options' in gone && gone.options.includes('allow_dns'));
 });
 
 test('expandCategoryServices deduplicates overlapping categories and services', () => {

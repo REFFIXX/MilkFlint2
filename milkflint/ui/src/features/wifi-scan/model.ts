@@ -11,9 +11,10 @@ import {
   blockSpan,
   channelMhz,
   emptyNarrower,
+  dbm,
+  noise,
   overlapMhz,
-  quietest,
-  spanLoad,
+  places,
   spanOf,
 } from './spectrum';
 
@@ -178,12 +179,20 @@ export interface BandAnswer {
   best: Block | undefined;
   /** Set when `best` is clearly quieter than where it is now: worth moving to. */
   move: Block | undefined;
+  /** The quietest places at this router's width and what others add up to there; `dbm` is absent where nobody is. */
+  ranking: (Block & { dbm: number | undefined })[];
+  /** The same for where this router is now. */
+  nowDbm: number | undefined;
   /** No block at this router's width is free, but narrower ones are. */
   free: { width: number; blocks: Block[] } | undefined;
 }
 
-/** How much quieter (in loud neighbours, about) a place has to be to be worth moving to. */
-const WORTH_MOVING = 0.35;
+/** How much quieter a place has to be to be worth moving to, in dB. */
+const WORTH_DB = 6;
+/** Neighbours this faint are no reason to move, wherever they are. */
+const FAINT_DBM = -82;
+/** How many places it names. */
+const RANKED = 3;
 
 /** What the last scan says about one of this router's bands. */
 export function bandAnswer(
@@ -210,6 +219,8 @@ export function bandAnswer(
     heard: 0,
     best: undefined,
     move: undefined,
+    ranking: [],
+    nowDbm: undefined,
     free: undefined,
   };
   if (span === undefined) return { state: 'off', ...empty };
@@ -225,12 +236,19 @@ export function bandAnswer(
   const blockOk = canUseBlock(radio.band, rules);
   const dfs = dfsChannels(radio.band, rules);
   const block = (channels: number[]): Block => ({ channels, dfs: channels.some((c) => dfs.has(c)) });
-  const best = quietest(radio.band, radio.width, here, allowed, blockOk);
-  const currentLoad = spanLoad(radio.band, span, here);
+  const ranked = places(radio.band, radio.width, here, allowed, blockOk);
+  const best = ranked[0];
+  const nowDbm = dbm(noise(span, here));
+  const bestDbm = best === undefined ? undefined : dbm(best.noise);
   const bestSpan = best === undefined ? undefined : blockSpan(radio.band, best.channels);
   const isCurrent = bestSpan !== undefined && Math.abs(bestSpan[0] - span[0]) <= 1 && Math.abs(bestSpan[1] - span[1]) <= 1;
-  // worth moving only for a clearly quieter place (a loud neighbour or two)
-  const better = best !== undefined && !isCurrent && currentLoad - best.load > WORTH_MOVING;
+  // worth moving only for a clearly quieter place
+  const better =
+    best !== undefined &&
+    !isCurrent &&
+    nowDbm !== undefined &&
+    nowDbm > FAINT_DBM &&
+    (bestDbm === undefined || nowDbm - bestDbm > WORTH_DB);
   const free = emptyNarrower(radio.band, radio.width, here, allowed, blockOk);
   return {
     state: sharing.length === 0 ? 'clear' : better ? 'quieter' : 'shared',
@@ -241,6 +259,8 @@ export function bandAnswer(
     heard: here.length,
     best: best === undefined ? undefined : block(best.channels),
     move: better ? block(best.channels) : undefined,
+    ranking: ranked.slice(0, RANKED).map((p) => ({ ...block(p.channels), dbm: dbm(p.noise) })),
+    nowDbm,
     free: free === undefined ? undefined : { width: free.width, blocks: free.blocks.map(block) },
   };
 }

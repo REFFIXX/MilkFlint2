@@ -26,5 +26,9 @@
 /etc/milkflint/watch.json
 # MaxMind GeoIP databases and banIP country zone files.
 /usr/share/GeoIP/
+# An iPhone's trust in this router (usbmuxd).
+/etc/lockdown
 # History of changes: the last 60, with the settings from before each.
 /etc/milkflint/history
+# OpenSSH, for who uses it in place of Dropbear: its settings, drop-in files, and host keys.
+/etc/ssh

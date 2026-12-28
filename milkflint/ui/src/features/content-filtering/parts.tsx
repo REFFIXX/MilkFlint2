@@ -69,20 +69,30 @@ export function DomainListEditor({
   placeholder,
   domains,
   onChange,
+  clean: cleanUp = normalizeDomain,
+  validate = validateDomain,
+  max = Infinity,
+  note,
 }: {
   label: string;
   hint: string;
   placeholder: string;
   domains: readonly string[];
   onChange: (next: string[]) => void;
+  clean?: (raw: string) => string;
+  validate?: (raw: string) => string | undefined;
+  max?: number;
+  /** What to say beside an entry. */
+  note?: (entry: string) => string | undefined;
 }): ReactElement {
   const id = useId();
   const [draft, setDraft] = useState('');
   const [err, setErr] = useState<string | undefined>(undefined);
 
   const add = (): void => {
-    const clean = normalizeDomain(draft);
-    const problem = validateDomain(clean);
+    const clean = cleanUp(draft);
+    const problem =
+      validate(clean) ?? (domains.length >= max ? `There is room for ${String(max)}. Remove one first.` : undefined);
     if (problem !== undefined) {
       setErr(problem);
       return;
@@ -129,6 +139,7 @@ export function DomainListEditor({
               className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-xs"
             >
               <span className="font-mono">{d}</span>
+              {note?.(d) !== undefined && <span className="text-muted-foreground">{note(d)}</span>}
               <button
                 type="button"
                 aria-label={`Remove ${d}`}

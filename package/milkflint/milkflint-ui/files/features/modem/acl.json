@@ -5,6 +5,11 @@
 			"ubus": {
 				"milkflint.modem": [ "status" ]
 			}
+		},
+		"write": {
+			"ubus": {
+				"milkflint.modem": [ "iphone" ]
+			}
 		}
 	}
 }

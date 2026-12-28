@@ -363,6 +363,22 @@ if (!src)
 	exit(1);
 
 let sampled = 0, kept = time(), countries = 0;
+// a run that was cut off: seen twice in a row, banIP runs again. Not without end: what fails three
+// times fails again, and each run downloads its lists.
+let half = 0, repairs = 0;
+function repair() {
+	if (!b.half_loaded()) {
+		half = 0;
+		repairs = 0;
+		return;
+	}
+	if (++half < 2 || repairs >= 3)
+		return;
+	half = -4;
+	repairs++;
+	system('logger -t milkflint-banip -p daemon.warn "banIP has not loaded all of its lists, so it runs again"');
+	system('/usr/libexec/milkflint/banip-action restart > /dev/null 2>&1 &');
+}
 for (let line = src.read('line'); line != null && line != ''; line = src.read('line')) {
 	line = rtrim(line, '\n');
 	const now = time();
@@ -370,6 +386,8 @@ for (let line = src.read('line'); line != null && line != ''; line = src.read('l
 		break;
 	if (line != 'TICK')
 		on_line(line);
+	else
+		repair();
 	advance(now);
 	if (now - sampled >= STEP) {
 		sample(now);

@@ -38,6 +38,9 @@ function ask(object, method, args) {
 	return r;
 }
 
+// a stop: its last save is whole, and the init script copies it
+signal('SIGTERM', () => exit(0));
+
 while (time() < CLOCK_SET)
 	sleep(TICK * 1000);
 

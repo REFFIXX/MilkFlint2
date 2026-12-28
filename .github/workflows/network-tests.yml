@@ -60,6 +60,7 @@ jobs:
       matrix:
         # The files in milkflint/ui/tests/router.
         test:
+          - content-filtering
           - device-control
           - devices
           - firewall

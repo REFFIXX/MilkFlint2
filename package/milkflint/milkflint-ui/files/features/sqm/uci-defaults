@@ -17,6 +17,17 @@ if ! uci -q show sqm 2>/dev/null | grep -q '=queue$'; then
 		commit sqm
 	UCI
 fi
+# sqm-scripts brings an example queue for eth1, and the page used to turn it on there. On many
+# routers eth1 is a LAN port, where downloads get the speed of uploads, or no port of the case at
+# all. It goes to the internet port, unless a network of its own is on eth1.
+wan=$(uci -q get network.wan.device)
+[ "$(uci -q get network.wan.proto)" != pppoe ] || wan=pppoe-wan
+if [ -n "$wan" ] && [ "$(uci -q get network.wan.device)" != eth1 ] &&
+	[ "$(uci -q get sqm.eth1.interface)" = eth1 ] &&
+	! uci -q show network | grep -qE "^network\.[^.]*\.device='eth1'"; then
+	uci set sqm.eth1.interface="$wan"
+	uci commit sqm
+fi
 on=0
 for s in $(uci -q show sqm 2>/dev/null | sed -n "s/^sqm\.\([^=]*\)=queue$/\1/p"); do
 	[ "$(uci -q get sqm.$s.enabled)" = 1 ] && on=1

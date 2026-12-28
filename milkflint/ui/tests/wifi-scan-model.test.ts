@@ -252,3 +252,30 @@ test('a network with one of this router’s Wi-Fi names is told apart, on any ba
   assert.equal(a.sharing, 2);
   assert.equal(a.sameName, 1);
 });
+
+test('one loud neighbour is worse than many faint ones: by power, not by count (MilkUI issue 11)', () => {
+  // what a router heard: channel 1 with two of about -54, 11 with one of -43, 6 with a wide one beside it
+  const nets = [
+    heard('2g', 1, -53),
+    heard('2g', 1, -56),
+    heard('2g', 1, -80),
+    ...Array.from({ length: 10 }, () => heard('2g', 1, -86)),
+    heard('2g', 6, -71),
+    heard('2g', 7, -62, 40, 2442),
+    heard('2g', 11, -43),
+  ];
+  const a = bandAnswer(radio({ channel: 1, span: [2402, 2422] }), nets, gb, true);
+  assert.deepEqual(a.move, { channels: [6], dfs: false });
+  assert.deepEqual(
+    a.ranking.map((r) => r.channels[0]),
+    [6, 1, 11],
+  );
+  assert.equal(Math.round(a.nowDbm ?? 0), -51);
+  assert.equal(Math.round(a.ranking[2]?.dbm ?? 0), -43);
+});
+
+test('faint neighbours are no reason to move', () => {
+  const a = bandAnswer(radio(), [heard('2g', 6, -86)], gb, true);
+  assert.equal(a.state, 'shared');
+  assert.equal(a.move, undefined);
+});

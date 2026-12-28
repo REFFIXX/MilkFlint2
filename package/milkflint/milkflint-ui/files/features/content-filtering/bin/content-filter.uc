@@ -5,6 +5,7 @@
 // DoT/DoH anti-bypass sets. Normal traffic is left as the firewall has it.
 'use strict';
 
+import { readfile } from 'fs';
 import { cursor } from 'uci';
 
 export const MARKER_START = '! --- milkflint:contentfilter:start ---';
@@ -170,6 +171,65 @@ function clean_domains(vals) {
 	return out;
 }
 
+// The names and addresses that dns-allowed found, for the monitor and the page
+export const ALLOWED = '/var/run/milkflint/dns-allowed.json';
+const ALLOWED_MAX = 32;
+// a name with many addresses gives a few of them each time
+const SEEN_S = 3600;
+
+// An address as nftables takes it, or null: also for one that is no server's address
+export function server_address(raw) {
+	const a = (type(raw) == 'string') ? iptoarr(trim(raw)) : null;
+	if (!a)
+		return null;
+	if (length(a) == 4)
+		return (a[0] == 0 || a[0] == 127 || a[0] >= 224) ? null : arrtoip(a);
+	// ::, ::1 and other addresses that start with 64 zeros, and multicast
+	return (a[0] == 0xff || !length(filter(slice(a, 0, 8), (b) => b != 0))) ? null : arrtoip(a);
+};
+
+function clean_servers(vals) {
+	const out = [];
+	for (let raw in as_list(vals)) {
+		const s = server_address(raw) ?? ((type(raw) == 'string' && !match(trim(raw), /^[0-9.]+$/s)) ? normalize_domain(raw) : null);
+		if (s && !(s in out) && length(out) < ALLOWED_MAX)
+			push(out, s);
+	}
+	return out;
+}
+
+// The addresses of a name after a lookup. Without an answer all stay as they were.
+export function seen_addresses(before, found, now) {
+	const old = (type(before) == 'object') ? before : {};
+	const fresh = filter(map(found ?? [], server_address), (a) => a != null);
+	if (!length(fresh))
+		return old;
+	const out = {};
+	for (let a, at in old)
+		if (now - at < SEEN_S)
+			out[a] = at;
+	for (let a in slice(fresh, 0, ALLOWED_MAX))
+		out[a] = now;
+	return out;
+};
+
+// Each allowed server with its addresses: { "dns.example.org": [ "192.0.2.1" ] }
+export function allowed_servers(cfg) {
+	if (!cfg?.enabled || !cfg.block_dot || !length(cfg.allow_dns))
+		return {};
+	let seen = {};
+	try {
+		seen = json(readfile(ALLOWED)) ?? {};
+	}
+	catch (e) {
+		// nothing looked up yet
+	}
+	const out = {};
+	for (let s in cfg.allow_dns)
+		out[s] = server_address(s) ? [ s ] : sort(filter(map(keys(seen[s] ?? {}), server_address), (a) => a != null));
+	return out;
+};
+
 function clean_tokens(vals, pat) {
 	const out = [];
 	for (let v in as_list(vals)) {
@@ -265,6 +325,7 @@ export function read_config(c) {
 		schedule_stop: s.schedule_stop ?? '',
 		block_dot: s.block_dot == '1',
 		block_doh: s.block_doh == '1',
+		allow_dns: clean_servers(s.allow_dns),
 		block_private_relay: s.block_private_relay == '1',
 		enforce_scope: (s.enforce_scope == 'profiles') ? 'profiles' : 'all'
 	};
@@ -310,6 +371,11 @@ export function build_managed_rules(cfg, profiles, person_ips) {
 			push(lines, `||${d}^`);
 		for (let d in cfg.allow_domains)
 			push(lines, `@@||${d}^`);
+		// a phone has to find its own DNS server, also when a list has the name
+		if (cfg.block_dot)
+			for (let s in cfg.allow_dns)
+				if (!server_address(s))
+					push(lines, `@@|${s}^`);
 	}
 	const pids = sort(keys(profiles ?? {}));
 	for (let pid in pids) {
@@ -448,7 +514,8 @@ export function sync_global_and_lists(agh, cfg, profiles, person_ips, api_s) {
 // Phase 2 nftables anti-bypass rules embedded in table inet milkflint_adguardhome.
 // Forward filter priority filter - 5 runs before fw4 flow offload, so port
 // 853 and known DoH resolvers are rejected before a flow can be offloaded.
-export function enforcement_rules(cfg, profile_ips) {
+// `allowed`: from allowed_servers(). Port 853 of these stays open.
+export function enforcement_rules(cfg, profile_ips, allowed) {
 	if (!cfg?.enabled || (!cfg.block_dot && !cfg.block_doh))
 		return '';
 	const scope_profiles = cfg.enforce_scope == 'profiles';
@@ -464,6 +531,17 @@ export function enforcement_rules(cfg, profile_ips) {
 		text += '\tset cf_v6 {\n\t\ttype ipv6_addr\n' +
 			(length(v6) ? `\t\telements = { ${join(', ', v6)} }\n` : '') + '\t}\n';
 	}
+	const servers = [];
+	if (cfg.block_dot)
+		for (let name, addresses in allowed ?? {})
+			push(servers, ...addresses);
+	const ok = {
+		ip: sort(uniq(filter(servers, (a) => index(a, ':') < 0))),
+		ip6: sort(uniq(filter(servers, (a) => index(a, ':') >= 0)))
+	};
+	for (let family, addresses in ok)
+		if (length(addresses))
+			text += `\tset cf_ok_${family} {\n\t\ttype ${family == 'ip' ? 'ipv4_addr' : 'ipv6_addr'}\n\t\telements = { ${join(', ', addresses)} }\n\t}\n`;
 	if (cfg.block_doh) {
 		text += '\tset cf_doh4 {\n\t\ttype ipv4_addr\n\t\tflags interval\n\t\tauto-merge\n' +
 			`\t\telements = { ${join(', ', DOH_IPV4)} }\n\t}\n`;
@@ -474,6 +552,9 @@ export function enforcement_rules(cfg, profile_ips) {
 	text += '\tchain cf_enforce {\n\t\ttype filter hook forward priority filter - 5; policy accept;\n';
 	const match_src4 = scope_profiles ? 'ip saddr @cf_v4' : 'iifname @home';
 	const match_src6 = scope_profiles ? 'ip6 saddr @cf_v6' : 'iifname @home';
+	for (let family, addresses in ok)
+		if (length(addresses))
+			text += `\t\t${family} daddr @cf_ok_${family} meta l4proto { tcp, udp } th dport 853 counter accept comment "MilkFlint: allowed DNS servers"\n`;
 	if (cfg.block_dot) {
 		if (!scope_profiles) {
 			text += '\t\tiifname @home meta l4proto { tcp, udp } th dport 853 counter reject with icmpx admin-prohibited comment "MilkFlint: block encrypted DNS bypass (DoT/DoQ)"\n';

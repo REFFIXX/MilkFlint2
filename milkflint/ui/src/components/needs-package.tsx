@@ -11,7 +11,7 @@ import { call } from '@/lib/ubus';
 import { errorMessage } from '@/lib/utils';
 
 export type NeedPage =
-  'adguardhome' | 'banip' | 'data-statistics' | 'dns' | 'mwan3' | 'sqm' | 'tailscale' | 'upnp' | 'wireguard' | 'zram';
+  'adguardhome' | 'banip' | 'data-statistics' | 'dns' | 'iphone' | 'mwan3' | 'sqm' | 'tailscale' | 'upnp' | 'wireguard' | 'zram';
 
 const statusSchema = z.object({ busy: z.boolean(), page: z.string(), ok: z.boolean(), error: z.string() });
 type Status = z.output<typeof statusSchema>;

@@ -620,6 +620,18 @@ export function table_loaded() {
 	return system('nft -t list chain inet banIP _reject > /dev/null 2>&1') == 0;
 };
 
+// A run that was cut off leaves its table without its lists, and then banIP blocks little or nothing.
+// Each run loads the allowlist first and the blocklist last, also when they are empty: a table without
+// one of them, and no run under way, is only half there.
+export function half_loaded() {
+	if (!table_loaded())
+		return false;
+	const pid = trim(readfile('/var/run/banIP/banIP.pid') ?? '');
+	if (match(pid, /^[0-9]+$/s) && stat(`/proc/${pid}`))
+		return false;
+	return system('nft -t list set inet banIP allowlist.v4 > /dev/null 2>&1 && nft -t list set inet banIP blocklist.v4 > /dev/null 2>&1') != 0;
+};
+
 // banIP is on: its rules are there, or a run is making them. Since version 2 its
 // service ends after each run, and its log monitor (a procd instance of its own)
 // runs only with log terms, so neither says whether banIP protects.

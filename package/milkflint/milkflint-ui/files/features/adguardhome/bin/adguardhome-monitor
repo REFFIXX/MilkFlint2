@@ -53,6 +53,9 @@ let state = { state: 'starting', since: time(), reason: 'starting', checked: 0, 
 const VPN_EVERY_S = 10;
 let vpn_at = 0;
 let cf_hash = null, cf_cfg = null, cf_ips = [];
+// the names of the allowed DNS servers: looked up again this often, and sooner while one has no address
+const ALLOWED_EVERY_MS = 300000, ALLOWED_RETRY_MS = 15000;
+let allowed_at = null, allowed_names = '';
 const vpn_uid = (() => {
 	const m = match(readfile('/etc/passwd') ?? '', regexp(`(^|\\n)${agh.VPN_USER}:[^:]*:([0-9]+):`));
 	return m ? +m[2] : null;
@@ -173,7 +176,7 @@ function ruleset() {
 				`\t\tmeta skuid ${vpn_uid} meta mark set meta mark & 0x0fffffff | ${agh.VPN_MARK} counter comment "MilkFlint: the VPN devices' lookups go out through the tunnel"\n` +
 				'\t}\n';
 	}
-	return text + cf.enforcement_rules(cf_cfg, cf_ips) + '}\n';
+	return text + cf.enforcement_rules(cf_cfg, cf_ips, state.allowed_dns) + '}\n';
 }
 
 // ---- devices sent through the VPN ---------------------------------------------
@@ -480,6 +483,21 @@ function vpn_sync() {
 	}
 }
 
+// Port 853 of these servers stays open while encrypted DNS is blocked
+function allowed_dns() {
+	state.allowed_dns = cf.allowed_servers(cf_cfg);
+	const names = filter(keys(state.allowed_dns), (s) => !cf.server_address(s));
+	const missing = length(filter(names, (s) => !length(state.allowed_dns[s])));
+	if (join(' ', names) != allowed_names) {
+		allowed_names = join(' ', names);
+		allowed_at = null;
+	}
+	if (length(names) && (allowed_at == null || agh.mono_ms() - allowed_at >= (missing ? ALLOWED_RETRY_MS : ALLOWED_EVERY_MS))) {
+		allowed_at = agh.mono_ms();
+		system('/usr/libexec/milkflint/dns-allowed >/dev/null 2>&1 &');
+	}
+}
+
 function nft(text) {
 	const f = '/var/run/milkflint/adguardhome.nft';
 	writefile(f, text);
@@ -555,6 +573,7 @@ signal('SIGHUP', () => {
 	zones_at = 0;
 	vpn_at = 0;
 	cf_hash = null;
+	allowed_at = null;
 	follow_lan_address();
 });
 
@@ -586,6 +605,7 @@ for (;;) {
 		const vpn_interval = (state.vpn?.state == 'forwarder') ? 1 : VPN_EVERY_S;
 		if (time() - vpn_at >= vpn_interval)
 			vpn_sync();
+		allowed_dns();
 		redirect(true);
 	}
 	else {

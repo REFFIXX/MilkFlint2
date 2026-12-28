@@ -1265,6 +1265,8 @@ function milkflintStub(object, method, params = {}) {
       };
     case 'milkflint.adguardhome insights':
       return { queries: [], top: [] };
+    case 'milkflint.adguardhome lookups':
+      return { items: [] };
     case 'milkflint.banip status':
       return {
         installed: true,
@@ -1905,6 +1907,7 @@ function milkflintStub(object, method, params = {}) {
           { netdev: 'wwan0', proto: 'qmi', control: '/dev/cdc-wdm0', maker: 'Quectel', product: 'EG25-G', usb_id: '2c7c:0125' },
         ],
         iphone: false,
+        pairing: 'off',
         dialers: { qmi: true, mbim: true },
       };
     case 'milkflint.mwan3 service':

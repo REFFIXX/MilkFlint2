@@ -4,6 +4,7 @@
 'use strict';
 
 import { chmod, lsdir, mkdir, popen, readfile, rename, stat, unlink, writefile } from 'fs';
+import { own_files, save_own_files } from '/usr/libexec/milkflint/own-files.uc';
 import * as packages from '/usr/libexec/milkflint/packages-keep.uc';
 import * as undo from '/usr/libexec/milkflint/undo.uc';
 
@@ -262,6 +263,17 @@ return {
 			call: function() {
 				system('(sleep 2; /sbin/firstboot -r -y) > /dev/null 2>&1 &');
 				return { scheduled: true };
+			}
+		},
+		own_files: {
+			call: function() {
+				return { files: own_files() };
+			}
+		},
+		own_files_save: {
+			args: { files: [] },
+			call: function(req) {
+				return save_own_files(req.args.files);
 			}
 		},
 		snapshots: {

@@ -7,10 +7,13 @@ import { cn } from '@/lib/utils';
 import { Dot, OffNote, Way, Widget, WidgetLink } from './widget';
 import { useWidgetInfo } from './widget-info';
 
+const names = (ssids: readonly string[]): string => (ssids.length > 0 ? ssids.join(', ') : 'No network');
+
 // Each Wi-Fi band: on or off, its networks, channel, power and devices. A band
 // that's off is its name and "Off" (it has no network to show); the bands that
 // are on share the height. Their details go, the last first, when the widget
-// is short of room (fit.ts).
+// is short of room (fit.ts). When a line of names would go too, every band has its
+// names beside it instead: a band without names would look as if it had no network.
 export function RadiosCard({ d }: { d: Dashboard }): ReactElement {
   const radios = d.radios;
   const on = radios.filter((r) => !r.off).length;
@@ -28,7 +31,7 @@ export function RadiosCard({ d }: { d: Dashboard }): ReactElement {
         // each band an equal share of the widget's height (or width), however big its cell
         <ul
           className={cn(
-            'flex flex-1 px-5',
+            'group/radios flex flex-1 px-5',
             narrow ? 'flex-col divide-y' : 'flex-col divide-y @sm:flex-row @sm:divide-x @sm:divide-y-0',
           )}
         >
@@ -43,15 +46,31 @@ export function RadiosCard({ d }: { d: Dashboard }): ReactElement {
               )}
             >
               <div className="flex items-center justify-between gap-3">
-                <span className="font-semibold">{withTwin(r.band ?? r.name, r.twin)}</span>
-                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <span className="shrink-0 font-semibold">{withTwin(r.band ?? r.name, r.twin)}</span>
+                {!r.off && (
+                  <span
+                    className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground group-has-[[data-names][hidden]]/radios:block"
+                    title={r.ssids.join(', ')}
+                  >
+                    {names(r.ssids)}
+                  </span>
+                )}
+                <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
                   <Dot tone={r.off ? 'off' : r.up ? 'success' : 'warning'} />
-                  {r.off ? 'Off' : r.up ? 'On' : 'Down'}
+                  {/* its dot says it when the names need the room */}
+                  <span className={cn(!r.off && r.up && 'group-has-[[data-names][hidden]]/radios:sr-only')}>
+                    {r.off ? 'Off' : r.up ? 'On' : 'Down'}
+                  </span>
                 </span>
               </div>
               {!r.off && (
-                <div data-fit className="truncate text-sm text-muted-foreground" title={r.ssids.join(', ')}>
-                  {r.ssids.length > 0 ? r.ssids.join(', ') : 'No network'}
+                <div
+                  data-fit
+                  data-names
+                  className="truncate text-sm text-muted-foreground group-has-[[data-names][hidden]]/radios:hidden"
+                  title={r.ssids.join(', ')}
+                >
+                  {names(r.ssids)}
                 </div>
               )}
               {r.off ? null : narrow ? (

@@ -7,7 +7,7 @@ import type { FeatureId } from './ids';
 export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   dashboard: 'overview status dashboard home',
   internet:
-    'wan pppoe dhcp vlan provider isp connection link speed duplex 2.5g phy port lan move wan port mt7531 switch usb modem phone tether 4g 5g lte sim apn mobile backup wwan hotspot repeater extender client wireless wisp travel hotel',
+    'wan pppoe dhcp vlan provider isp connection link speed duplex 2.5g phy port lan move wan port mt7531 switch usb modem phone iphone tether 4g 5g lte sim apn mobile backup wwan hotspot repeater extender client wireless wisp travel hotel',
   dns: 'resolver nameserver doh dot quad9 cloudflare pi-hole encrypted',
   mode: 'access point ap bridge router mode',
   wifi: 'wireless ssid password network name channel band 2.4 5 ghz radio country transmit power dfs',
@@ -47,8 +47,8 @@ export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   'luci-access': 'luci access cgi third-party adblock lean darkmoon advanced launcher timer language translation',
   terminal: 'terminal shell console command line ssh ash root cli busybox',
   'content-filtering':
-    'content filter filtering parental controls categories adult gambling malware social media games youtube tiktok roblox safesearch blocklist allowlist doh dot bypass',
-  adguardhome: 'ads adblock filtering dns blocklist trackers',
+    'content filter filtering parental controls categories adult gambling malware social media games youtube tiktok roblox safesearch blocklist allowlist doh dot bypass exception private dns 853',
+  adguardhome: 'ads adblock filtering dns blocklist trackers live query log',
   banip: 'blocklist ban ip country asn threats allow only inbound maxmind license key wireguard',
   upnp: 'upnp nat-pmp pcp ipv6 pinholes ports games console',
   'port-forwards': 'port forward nat dmz open ports games console camera server',
@@ -67,5 +67,5 @@ export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   logs: 'syslog kernel log crash kfence debug',
   'why-slow': 'slow internet lag buffering speed problem bad wifi troubleshoot help doctor',
   history: 'undo changes log restore previous version go back rollback who changed',
-  'backup-reset': 'backup restore factory reset restart reboot',
+  'backup-reset': 'backup restore factory reset restart reboot sysupgrade.conf keep files folders scripts root snapshot',
 };

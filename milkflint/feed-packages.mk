@@ -181,3 +181,12 @@ endef
 define Package/minidlna/install
 	$(INSTALL_BIN) ./files/minidlna.init $(1)/etc/init.d/minidlna
 endef
+
+# Pairs with an iPhone in the USB port. The USB modem card turns it on.
+define Package/usbmuxd
+  DEPENDS:=+libusb-1.0 +libusbmuxd +libopenssl +libimobiledevice +usbutils
+endef
+
+define Package/usbmuxd/install
+	$(INSTALL_BIN) ./files/usbmuxd.init $(1)/etc/init.d/usbmuxd
+endef

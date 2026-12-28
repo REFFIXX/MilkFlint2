@@ -1,6 +1,6 @@
 #!/bin/sh
 # Loads every MilkFlint plugin in OpenWrt in Docker, and calls every method the
-# pages read. Then it tests a pause that is set while the service writes, the history of changes, the shells of the Terminal, the Cloudflare Tunnel plugin, the packages that come back after an upgrade, the newest firmware, and the reading of the mesh. On Linux or a Mac:
+# pages read. Then it tests a pause that is set while the service writes, the history of changes, the shells of the Terminal, the Cloudflare Tunnel plugin, the packages that come back after an upgrade, the newest firmware, the port of Smart Queue, and the reading of the mesh. On Linux or a Mac:
 #   milkflint/router-tests/run-plugins.sh
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -18,6 +18,7 @@ for feature in "$files"/features/*/; do
 	[ ! -f "$feature/acl.json" ] || cp "$feature/acl.json" "$root/acl/milkflint-$id.json"
 	[ ! -d "$feature/bin" ] || cp "$feature"/bin/* "$root/libexec/"
 done
+cp "$files/features/sqm/uci-defaults" "$root/libexec/sqm-uci-defaults"
 chmod -R a+rX "$root"
 chmod a+x "$root"/libexec/*
 
@@ -34,8 +35,12 @@ in_openwrt() {
 # it runs with an internet that lies, so not next to the others in one OpenWrt
 in_openwrt 'ash /tests/upgrade-newest.sh' >"$root/newest" 2>&1 &
 newest=$!
-in_openwrt 'ash /tests/plugins.sh && ucode /tests/bad-input.uc && ucode /tests/pause-race.uc && ucode /tests/history.uc && ucode /tests/terminal.uc && ash /tests/cloudflared.sh && ash /tests/packages.sh && ash /tests/adguardhome.sh && ucode /tests/address.uc && ucode /tests/geo.uc && PATH=/tmp/mesh-bin:$PATH ucode /tests/mesh-status.uc /tmp/mesh-bin'
+# it writes the router's network and sqm, so it has an OpenWrt of its own too
+in_openwrt 'ash /tests/sqm-port.sh /usr/libexec/milkflint/sqm-uci-defaults' >"$root/sqm" 2>&1 &
+sqm=$!
+in_openwrt 'ash /tests/plugins.sh && ucode /tests/bad-input.uc && ucode /tests/pause-race.uc && ucode /tests/history.uc && ucode /tests/terminal.uc && ash /tests/cloudflared.sh && ash /tests/packages.sh && ash /tests/adguardhome.sh && ucode /tests/adguard-lookups.uc && ucode /tests/address.uc && ucode /tests/own-files.uc && ucode /tests/dns-allowed.uc && ucode /tests/geo.uc && ucode /tests/banip-lists.uc && PATH=/tmp/mesh-bin:$PATH ucode /tests/mesh-status.uc /tmp/mesh-bin'
 code=0
 wait "$newest" || code=$?
-cat "$root/newest"
+wait "$sqm" || code=$?
+cat "$root/newest" "$root/sqm"
 exit "$code"

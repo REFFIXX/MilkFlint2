@@ -108,6 +108,49 @@ export function getAdGuardInsights(): Promise<AdGuardInsights> {
   return call('milkflint.adguardhome', 'insights', {}, insightsSchema);
 }
 
+const lookupSchema = z.object({
+  /** When, as AdGuard Home writes it: 2026-12-28T01:15:41.123456789+01:00 */
+  time: z.string(),
+  name: z.string(),
+  type: z.string(),
+  client: z.string(),
+  client_name: z.string(),
+  blocked: z.boolean(),
+  reason: z.string(),
+  rule: z.string(),
+  /** the app of a blocked app */
+  service: z.string(),
+  /** NOERROR, NXDOMAIN, … */
+  status: z.string(),
+  answer: z.string(),
+  cached: z.boolean(),
+  ms: z.number(),
+});
+export type Lookup = z.output<typeof lookupSchema>;
+
+const lookupsSchema = z.object({
+  /** newest first */
+  items: z.array(lookupSchema).optional(),
+  /** its query log is turned off in its own web interface */
+  off: z.boolean().optional(),
+  error: z.string().optional(),
+});
+
+/** The newest lookups, 100 at most. */
+export async function getLookups(search: string, blocked: boolean): Promise<{ items: Lookup[]; off: boolean }> {
+  const r = await call('milkflint.adguardhome', 'lookups', { search, blocked }, lookupsSchema);
+  if (r.error !== undefined) {
+    throw new Error(
+      r.error === 'not_running'
+        ? 'AdGuard Home isn’t running right now.'
+        : r.error === 'search'
+          ? 'That search is too long.'
+          : 'AdGuard Home didn’t give its log. It may still be starting.',
+    );
+  }
+  return { items: r.items ?? [], off: r.off === true };
+}
+
 const resultSchema = z.object({
   ok: z.boolean().optional(),
   error: z.string().optional(),

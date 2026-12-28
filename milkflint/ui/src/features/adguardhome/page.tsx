@@ -43,6 +43,7 @@ import { errorMessage } from '@/lib/utils';
 import { homeDhcp, readDeviceDns } from '../dns/device-dns';
 import { SERVER } from '../remote-access/sections';
 import { InsightsCard } from './insights';
+import { LiveLogCard } from './live-log';
 import { guestLabels, isGuestNetwork } from '../wifi-guest/guest';
 import {
   type AdGuardStatus,
@@ -793,6 +794,7 @@ export function AdGuardHomePage(): ReactElement {
 
         {/* what it's seeing: read once a minute, only while it's on and answering */}
         {s.configured === true && !ap && on && s.running === true && <InsightsCard />}
+        {s.configured === true && !ap && on && s.running === true && <LiveLogCard />}
 
         {s.configured === true && !ap && <FallbackCard s={s} busy={busy} run={run} />}
 

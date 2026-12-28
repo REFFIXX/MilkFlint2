@@ -3,7 +3,6 @@
 # fails without. When a page gets its test, delete its line.
 
 admin-password       run.py sets the password; no more to keep
-backup-reset         run.py puts a snapshot back
 burrow-vpn           needs an account at a VPN provider
 cloudflared          installs its program from the internet; milkflint/router-tests/cloudflared.sh
 dashboard            shows what others set

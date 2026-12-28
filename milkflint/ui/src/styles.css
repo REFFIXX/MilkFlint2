@@ -260,6 +260,11 @@
   }
 }
 
+/* A new line of AdGuard Home's live log. */
+.log-row {
+  animation: mf-fade-in var(--mf-duration-slow) ease-out;
+}
+
 /* Nearby Networks' radar (features/wifi-scan/radar.tsx): the sweep, each
    network pinging as it passes, and sonar rings while it scans. */
 .radar-ping {

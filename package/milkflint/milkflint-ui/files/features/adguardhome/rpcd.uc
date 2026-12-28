@@ -9,6 +9,7 @@
 import { readfile, writefile, access, chmod, mkdir, unlink, lsdir, stat } from 'fs';
 import { cursor } from 'uci';
 import * as agh from '/usr/libexec/milkflint/adguardhome.uc';
+import { lookups } from '/usr/libexec/milkflint/adguard-lookups.uc';
 
 const PAUSE = '/var/run/milkflint/adguardhome.pause';
 const UPDATE = '/var/run/milkflint/adguardhome-update.json';
@@ -380,6 +381,16 @@ return {
 					return { running: false };
 				const i = insights();
 				return (i == null) ? { running: true, error: 'stats' } : { running: true, ...i };
+			}
+		},
+
+		// the newest lookups, for the live log of its page
+		lookups: {
+			args: { search: '', blocked: false },
+			call: function(req) {
+				if (!agh.installed() || !enabled() || running_pid() == null)
+					return { items: [], error: 'not_running' };
+				return lookups(req.args.search, req.args.blocked);
 			}
 		},
 

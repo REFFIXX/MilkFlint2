@@ -87,6 +87,42 @@ export interface ConfigSnapshot {
   size: number;
 }
 
+const ownFileSchema = z.object({ path: z.string(), kb: z.number().nullable() });
+/** A file or folder of the person's own that backups and upgrades keep; kb is null when it is not there. */
+export type OwnFile = z.output<typeof ownFileSchema>;
+
+export async function listOwnFiles(): Promise<OwnFile[]> {
+  return (await call('milkflint.maintenance', 'own_files', {}, z.object({ files: z.array(ownFileSchema) }))).files;
+}
+
+const OWN_FILE_ERRORS: Record<string, string> = {
+  absolute: 'Write the whole path, such as /root/scripts.',
+  letters: 'OpenWrt can’t keep a path with a space or a special character. Rename it, or keep the folder it is in.',
+  here: 'This folder is not part of the router’s own storage, or it is empty after each start.',
+  input: 'The router refused this list.',
+  write: 'The router could not save the list. Its storage may be full.',
+};
+
+/** What is wrong with a path that a person typed, as the router itself decides (bin/own-files.uc). */
+export function ownFileError(path: string): string | undefined {
+  if (!/^\/[^/]/.test(path) || path.length > 255) return OWN_FILE_ERRORS['absolute'];
+  if (!/^[A-Za-z0-9._+@%:=,/*-]+$/.test(path)) return OWN_FILE_ERRORS['letters'];
+  if (/(^|\/)\.\.?(\/|$)/.test(path) || /^\/(dev|proc|sys|tmp|var|rom|overlay|mnt|run)(\/|$)/.test(path))
+    return OWN_FILE_ERRORS['here'];
+  return undefined;
+}
+
+export async function saveOwnFiles(paths: readonly string[]): Promise<OwnFile[]> {
+  const res = await call(
+    'milkflint.maintenance',
+    'own_files_save',
+    { files: [...paths] },
+    z.object({ files: z.array(ownFileSchema).optional(), error: z.string().optional() }),
+  );
+  if (res.error !== undefined) throw new Error(OWN_FILE_ERRORS[res.error] ?? OWN_FILE_ERRORS['write']);
+  return res.files ?? [];
+}
+
 const snapshotSchema = z.object({
   id: z.string(),
   label: z.string(),
