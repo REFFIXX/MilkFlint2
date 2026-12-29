@@ -10,6 +10,7 @@ import { getBuiltinPorts, type NetworkDevice, type NetworkInterface } from '@/li
 import { useDevice } from '@/lib/device';
 import { cn, errorMessage } from '@/lib/utils';
 import { byCase, portList, portsOf, speedText } from '../dashboard/ports';
+<<<<<<< HEAD
 import { SECOND } from './second-port';
 
 /** What a port can become: the internet port, the second line, or a LAN port again. */
@@ -36,6 +37,8 @@ const QUESTION: Record<PortUse, { title: (port: string) => string; body: (port: 
       yes: 'Back to LAN',
     },
   };
+=======
+>>>>>>> c2a1de89fd844a41b2f71c834367a0509bc0eb29
 
 export function InternetPorts({
   devices,
@@ -48,7 +51,7 @@ export function InternetPorts({
   interfaces: readonly NetworkInterface[] | undefined;
   busy: boolean;
   sqmOn: boolean;
-  onUsePort: (device: string, use: PortUse) => Promise<boolean>;
+  onUsePort: (device: string) => Promise<boolean>;
 }): ReactElement {
   const builtin = useLoad(() => getBuiltinPorts().catch(() => []));
   const board = builtin.data ?? [];
@@ -56,18 +59,16 @@ export function InternetPorts({
   const ports = portsOf(portList(board, devices ?? {}, wan), devices ?? {}, interfaces ?? [], () => undefined).sort(byCase);
   const numbered = ports.some((p) => p.casePort !== undefined);
   const wedges = useDevice()?.quirks.includes('wan-needs-power-cycle') === true;
-  const [chosen, setChosen] = useState<{ device: string; use: PortUse }>();
+  const [chosen, setChosen] = useState<string>();
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
-  const second = interfaces?.find((i) => i.interface === SECOND);
-  const text = chosen === undefined ? undefined : QUESTION[chosen.use];
-  const label = ports.find((port) => port.device === chosen?.device)?.label ?? 'This port';
+  const label = ports.find((port) => port.device === chosen)?.label ?? 'This port';
 
   return (
     <Card>
       <CardHeading
         title="Ports"
-        description={`${numbered ? 'The numbers are those on the case. ' : ''}Any of these ports can be the internet port, or a second line that takes over when the internet fails.`}
+        description={`${numbered ? 'The numbers are those on the case. ' : ''}Any of these ports can be the internet port.`}
       />
       <CardContent className="flex flex-col gap-4">
         {devices === undefined ? (
@@ -85,11 +86,6 @@ export function InternetPorts({
             {ports.map((p) => {
               const wedged = wedges && p.device === 'eth1' && p.link && p.mbit === undefined;
               const known = board.some((b) => b.device === p.device);
-              const backup = second?.device === p.device;
-              const ask = (use: PortUse): void => {
-                setError(undefined);
-                setChosen({ device: p.device, use });
-              };
               return (
                 <li
                   key={p.device}
@@ -105,12 +101,7 @@ export function InternetPorts({
                       {p.chip === undefined ? '' : ` · ${p.chip}`}
                     </span>
                   </span>
-                  <span className="text-sm text-muted-foreground">
-                    {p.wan ? 'Internet' : backup ? 'Backup' : 'LAN'}
-                    {backup && (
-                      <span className="block text-xs">{second.up ? 'Ready' : p.link ? 'No address yet' : 'No cable'}</span>
-                    )}
-                  </span>
+                  <span className="text-sm text-muted-foreground">{p.wan ? 'Internet' : 'LAN'}</span>
                   <span className="text-sm tabular">
                     {p.maxMbit === undefined ? 'Speed not rated' : `Up to ${speedText(p.maxMbit)}`}
                   </span>
@@ -125,45 +116,18 @@ export function InternetPorts({
                   {p.wan || !known ? (
                     <span />
                   ) : (
-                    <span className="flex flex-col gap-2 sm:items-stretch">
-                      {backup ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={busy || saving}
-                          onClick={() => {
-                            ask('lan');
-                          }}
-                        >
-                          Back to LAN
-                        </Button>
-                      ) : (
-                        <>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={busy || saving}
-                            onClick={() => {
-                              ask('internet');
-                            }}
-                          >
-                            Use as internet
-                          </Button>
-                          {second === undefined && wan !== undefined && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={busy || saving}
-                              onClick={() => {
-                                ask('backup');
-                              }}
-                            >
-                              Use as backup
-                            </Button>
-                          )}
-                        </>
-                      )}
-                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="sm:justify-self-end"
+                      disabled={busy || saving}
+                      onClick={() => {
+                        setError(undefined);
+                        setChosen(p.device);
+                      }}
+                    >
+                      Use as internet
+                    </Button>
                   )}
                 </li>
               );
@@ -182,8 +146,12 @@ export function InternetPorts({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{text?.title(label)}</DialogTitle>
-            <DialogDescription>{text?.body(label, sqmOn)}</DialogDescription>
+            <DialogTitle>{label} becomes the internet port</DialogTitle>
+            <DialogDescription>
+              Move the internet cable to {label} right after this. The port it’s in now becomes a LAN port: left there, your
+              provider’s line is connected to your home network. A provider VLAN{sqmOn ? ' and Smart Queue' : ''} and the MAC
+              address your provider knows move along. If this computer is on {label}, plug it into another LAN port first.
+            </DialogDescription>
           </DialogHeader>
           {error !== undefined && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
@@ -203,7 +171,7 @@ export function InternetPorts({
                 if (chosen === undefined) return;
                 setSaving(true);
                 setError(undefined);
-                void onUsePort(chosen.device, chosen.use)
+                void onUsePort(chosen)
                   .then((ok) => {
                     if (ok) setChosen(undefined);
                     else setError('The port was not changed. Check the status message above.');
@@ -216,7 +184,7 @@ export function InternetPorts({
                   });
               }}
             >
-              {saving ? 'Saving…' : text?.yes}
+              {saving ? 'Moving…' : 'Use this port'}
             </Button>
           </DialogFooter>
         </DialogContent>

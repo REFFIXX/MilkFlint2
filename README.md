@@ -33,7 +33,7 @@
   <sub><b>Live Traffic</b>, from the demo. Turn the globe, click a country, or replay the last 10 minutes.</sub>
 </p>
 
-**MilkFlint2 1.0.14** is open-source firmware for the **GL.iNet Flint 2 (`GL-MT6000`)**, and only for that router. It is **OpenWrt `main`** with open Wi‑Fi drivers and a fast web UI for everything you do every day.
+**MilkFlint2 1.0.15** is open-source firmware for the **GL.iNet Flint 2 (`GL-MT6000`)**, and only for that router. It is **OpenWrt `main`** with open Wi‑Fi drivers and a fast web UI for everything you do every day.
 
 > [!IMPORTANT]
 > **From an earlier MilkFlint2:** leave **Keep settings** on.
@@ -242,6 +242,10 @@ A release goes out only after it passes all of these:
 - **The image itself**, to see that no package is missing.
 
 ## ![](https://img.shields.io/badge/%E2%97%8F-ffd866?style=flat-square) Releases
+
+### 1.0.15
+
+What is new in MilkFlint4 3.2.13, for the Flint 2. See [`docs/RELEASE-1.0.15.md`](docs/RELEASE-1.0.15.md).
 
 ### 1.0.14
 
